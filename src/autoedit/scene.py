@@ -89,7 +89,7 @@ def cloud_cover(rgb, sky, cfg, cloud=None):
 
 
 def landscape_scene(g, cfg, sky_warmth, warm_share, rose_share, capture_ev, light, night, clouds=None, fog=0.0,
-                    warm_side=0.0):
+                    warm_side=0.0, rendered=False):
     """A compact evidence trail for the scene. Ambiguous evidence uses the broader goal."""
     sky = g.sky_cov >= cfg["min_sky"]
     contrast = g.lum_p90 - g.lum_p10
@@ -100,6 +100,16 @@ def landscape_scene(g, cfg, sky_warmth, warm_share, rose_share, capture_ev, ligh
     metered = capture_ev is not None
     land_tone = float(srgb_to_linear(g.fg_p50 or g.lum_p50))    # fg_p50 is 0 only in stats nobody measured
     land_ev = capture_ev + float(np.log2(max(land_tone, np.finfo(np.float32).eps) / _MID_GREY)) if metered else None
+    # The sky's own light, measured the same way.
+    sky_tone = float(srgb_to_linear(g.sky_lum))
+    sky_ev = capture_ev + float(np.log2(max(sky_tone, np.finfo(np.float32).eps) / _MID_GREY)) if metered else None
+    # The levels below were set on RAW files as the pipeline develops them. A finished picture (a camera
+    # JPEG) shows the same exposure about rendered_ev stops brighter, so its land reads that much more
+    # light and a lakeshore before sunrise passes for day. Under an open sky that is itself at dusk light,
+    # the land is read that much lower. A street in shade under a day sky keeps its reading.
+    # ponytail: one number for every camera and every tone; a curve per camera if a second one disagrees.
+    if metered and rendered and clouds == "open" and sky_ev - cfg["rendered_ev"] <= cfg["dusk_sky_max_ev"]:
+        land_ev -= cfg["rendered_ev"]
     bright_capture = metered and land_ev >= cfg["day_land_min_ev"]
     dim_capture = metered and land_ev <= cfg["dusk_land_max_ev"]
     # A shaded foreground alone is common in midday mountains. When capture metadata is
@@ -138,8 +148,6 @@ def landscape_scene(g, cfg, sky_warmth, warm_share, rose_share, capture_ev, ligh
     # An afterglow over a silhouette. The land is at night light, but the sky is still lit by the sun
     # below the horizon (its own light, measured like the land's) and warm is its main colour. A sky
     # that a town lights at night is far darker, and an orange band under a blue sky is mostly blue.
-    sky_tone = float(srgb_to_linear(g.sky_lum))
-    sky_ev = capture_ev + float(np.log2(max(sky_tone, np.finfo(np.float32).eps) / _MID_GREY)) if metered else None
     afterglow = gold_sky and metered and sky_ev > cfg["afterglow_sky_min_ev"] and warm_side > cfg["afterglow_min_share"]
     if very_dark and not bright_capture and not afterglow:
         label, confidence, reason = "twilight", strong, "night exposure and low ambient light"
@@ -177,7 +185,7 @@ def classify(g: GlobalStatsModel, present: set[str],
              region_stats: dict[str, RegionStatsModel] | None = None,
              override: str | None = None, *, thresholds=None, sky_warmth=0.0, warm_share=0.0,
              light=None, night=False, rose_share=0.0, capture_ev=None, clouds=None, fog=0.0,
-             warm_side=0.0) -> Scene:
+             warm_side=0.0, rendered=False) -> Scene:
     if override:
         broad = "landscape" if override in LANDSCAPES else override
         return Scene(broad, 1.0, override, "scene chosen by the user")
@@ -195,7 +203,7 @@ def classify(g: GlobalStatsModel, present: set[str],
     if present & _LANDSCAPE:
         if thresholds is not None:
             return landscape_scene(g, thresholds, sky_warmth, warm_share, rose_share, capture_ev, light, night, clouds, fog,
-                                   warm_side)
+                                   warm_side, rendered)
         return Scene(name="landscape", confidence=0.6)
     if present & _PEOPLE:  # small skin, no landscape context → still a person-ish frame
         return Scene(name="people", confidence=0.55)

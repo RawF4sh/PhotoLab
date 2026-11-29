@@ -185,3 +185,30 @@ def test_auto_reads_an_afterglow_from_the_pixels_and_an_unreleased_sunset_still_
     assert info.scene == "sunset"
     assert render(band, "auto")[1].scene == "twilight"
     assert np.array_equal(pixels, render(peach, "standard")[0])
+
+
+def test_auto_reads_a_camera_jpeg_before_sunrise_as_twilight_and_the_same_pixels_from_a_raw_file_as_daylight():
+    import numpy as np
+    from autoedit.contract import RunConfig
+    from autoedit.imageio import Image
+    from autoedit.pipeline import Pipeline
+    from autoedit.segment.base import RegionMask
+
+    class Masks:
+        def segment(self, im, words):
+            sky = np.indices(im.rgb.shape[:2])[0] < 18
+            items = {"sky": sky, "mountain": ~sky}
+            return [RegionMask(w, items[w], .99) for w in words if w in items]
+
+    y, x = np.indices((40, 64))
+    rgb = np.stack([.20 + .06*x/64]*3, axis=2).astype(np.float32)   # unlit land, 2.1 stops under mid-grey: 8.5
+    rgb[y < 18] = [.62, .76, .93]                                   # a clear blue sky, at 12.1
+    im = Image(rgb=rgb, exif={"capture_ev100":10.6})
+    def render(path, style):
+        pipe = Pipeline.build(RunConfig(backend="stub", style=style))
+        pipe.segmenter = Masks()
+        return pipe.process_one(path, image=im)
+    pixels, info = render("sample.jpg", "auto")
+    assert info.scene == "twilight"                         # the camera's picture: its land is read 1.7 stops lower
+    assert render("sample.dng", "auto")[1].scene == "daylight"      # a RAW development: read as it is
+    assert np.array_equal(pixels, render("sample.jpg", "standard")[0])

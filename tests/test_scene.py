@@ -415,3 +415,57 @@ def test_sky_colour_counts_the_share_of_the_sky_on_the_warm_side():
     assert scene.sky_colour(rgb, sky, cfg)[3] == 0.0
     assert scene.sky_colour(rgb, np.zeros_like(sky), cfg) == (0.0, 0.0, 0.0, 0.0)
     assert scene.sky_colour(rgb, None, cfg) == (0.0, 0.0, 0.0, 0.0)
+
+
+def test_a_camera_jpeg_before_sunrise_is_twilight_and_a_street_in_shade_under_a_day_sky_stays_daylight():
+    cfg = _thresholds()
+    def detect(g, ev, cfg=cfg, **kw):
+        return scene.classify(g, {"sky"}, thresholds=cfg, capture_ev=ev, sky_warmth=-.17, clouds="open", **kw).finer
+    # F62 ticket 28. A lake before sunrise as the camera rendered it: blue sky, white cloud, the land unlit.
+    # Read off the picture, the land is at 8.5 and the sky at 12.3. As the RAW twin shows them: 6.8 and 10.6.
+    dawn = _stats(sky_cov=.37, sky_lum=.79, sky_sat=.19, lum_p10=.11, lum_p50=.37, lum_p90=.85, fg_p50=.23)
+    assert detect(dawn, 10.56) == "daylight"                    # read as a RAW development: as before
+    assert detect(dawn, 10.56, rendered=True) == "twilight"     # a finished picture: the land is read 1.7 stops lower
+    assert detect(dawn, 10.56, {**cfg, "rendered_ev": 0}, rendered=True) == "daylight"      # 0 switches the rule off
+    twin = _stats(sky_cov=.37, sky_lum=.46, sky_sat=.36, lum_p10=.06, lum_p50=.19, lum_p90=.52, fg_p50=.12)
+    assert detect(twin, 10.56) == "twilight"                    # the RAW file of that frame never needed the rule
+    # A few minutes on, first sun on the peak: the land at 8.8, read as 7.1. Neither dusk nor day.
+    assert detect(dawn, 10.83, rendered=True) == "landscape"
+    # A street in evening shade, the sun still up: land as dark as the lake's (8.6), the sky at 13.4.
+    street = _stats(sky_cov=.32, sky_lum=.88, sky_sat=.20, lum_p10=.07, lum_p50=.25, lum_p90=.92, fg_p50=.18)
+    assert detect(street, 11.32, rendered=True) == "daylight" == detect(street, 11.32)
+    # The sky's own light decides, at the level in the config: the same sky a quarter stop under it and over it.
+    dark = _stats(sky_cov=.37, sky_lum=.79, sky_sat=.19, lum_p10=.07, lum_p50=.30, lum_p90=.85, fg_p50=.15)
+    level = cfg["dusk_sky_max_ev"] + cfg["rendered_ev"] - float(np.log2(scene.srgb_to_linear(.79) / .18))
+    assert detect(dark, level - .25, rendered=True) == "twilight" and detect(dark, level - .25) == "landscape"
+    assert detect(dark, level + .25, rendered=True) == "landscape"
+    # Without an open sky the land's reading stays: a waterfall in forest shade, a cloud deck at dusk light.
+    shade = _stats(sky_cov=0, sky_lum=0, sky_sat=0, lum_p10=.10, lum_p50=.29, lum_p90=.71, fg_p50=.29)
+    assert scene.classify(shade, {"water"}, thresholds=cfg, capture_ev=9.3, rendered=True).finer == "daylight"
+    assert scene.classify(dawn, {"sky"}, thresholds=cfg, capture_ev=10.56, sky_warmth=-.17, clouds="deck",
+                          rendered=True).finer == "mist"
+
+
+def test_the_rendering_rule_reads_only_a_finished_picture_under_a_dusk_sky_and_never_makes_a_daylight_answer():
+    import random
+    cfg = _thresholds()
+    rng = random.Random(28)
+    moved = 0
+    for _ in range(3000):
+        low, mid, high = sorted(rng.uniform(0, 1) for _ in range(3))
+        g = _stats(sky_cov=rng.choice((0., rng.uniform(.04, .9), rng.uniform(.04, .9))), sky_lum=rng.uniform(0, 1),
+                   sky_sat=rng.uniform(0, .5), lum_p10=low, lum_p50=mid, lum_p90=high, fg_p50=rng.uniform(0, .6),
+                   veil=rng.choice((0., rng.uniform(0, .3))), blown_sky=rng.choice((0., rng.uniform(0, 1))))
+        kw = dict(thresholds=cfg, capture_ev=rng.choice((None, rng.uniform(-6, 16), rng.uniform(6, 13))),
+                  sky_warmth=rng.uniform(-.3, .3), warm_share=rng.choice((0., rng.uniform(0, 1))),
+                  warm_side=rng.uniform(0, 1), rose_share=rng.choice((0., rng.uniform(0, .5))), night=rng.random() < .2,
+                  clouds=rng.choice((None, "open", "open", "deck", "ceiling")), fog=rng.choice((0., rng.uniform(0, 1))))
+        raw = scene.classify(g, {"sky"}, **kw)
+        jpeg = scene.classify(g, {"sky"}, rendered=True, **kw)
+        if jpeg != raw:
+            moved += 1
+            sky_ev = kw["capture_ev"] + float(np.log2(max(float(scene.srgb_to_linear(g.sky_lum)), 1e-6) / .18))
+            assert kw["clouds"] == "open" and sky_ev - cfg["rendered_ev"] <= cfg["dusk_sky_max_ev"] + 1e-6
+            assert jpeg.finer != "daylight"                             # less light on the land never makes a day
+            assert raw.finer != "twilight" or jpeg.finer == "twilight"  # and never takes a twilight away
+    assert moved > 20     # the draws do reach the rule

@@ -39,6 +39,15 @@ metered_dusk_median_max = 0.50
 # warm side of neutral: more than half, so an orange band under a blue sky stays twilight.
 afterglow_sky_min_ev = 5.0
 afterglow_min_share = 0.5
+# The levels above were set on RAW files as the pipeline develops them. A finished picture (a camera
+# JPEG) shows the same exposure brighter, so its land reads more light than there was: 1.7 stops in
+# the median of 406 frames that came with both files, 1.4 to 1.8 on the files of a second camera.
+# Under an open sky whose own light, taken rendered_ev lower, is at or below dusk_sky_max_ev, the
+# land of a finished picture is read rendered_ev lower. dusk_sky_max_ev is the land's dusk level
+# plus four stops, about what an open sky has over land that no sun reaches. A street in shade
+# under a day sky keeps its reading, and so does every RAW file. rendered_ev = 0 switches this off.
+rendered_ev = 1.7
+dusk_sky_max_ev = 11.0
 # The camera's own setting, uncorrected: at a sunlit exposure a neutral patch may be a lit cloud,
 # and gold in the sky needs a second witness (a low sun or a warm sky overall).
 sunlit_capture_min_ev = 13.7

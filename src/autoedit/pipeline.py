@@ -552,7 +552,7 @@ class Pipeline:
                                           capture_ev=(proxy.exif or {}).get("capture_ev100"), light=detected_light,
                                           night=night.is_night(gstats, self.night_cfg),
                                           clouds=scene_mod.cloud_cover(proxy.rgb, sky, thresholds, cloud), fog=fog,
-                                          warm_side=warm_side)
+                                          warm_side=warm_side, rendered=not is_raw(path))
             choice = AutoPhoto.select(detected, style, self.auto_cfg, requested_strength, cfg.auto_unreleased,
                                       auto_strength, None if cfg.scene else auto_shoot)
             auto_scene, strength = choice.scene, choice.strength

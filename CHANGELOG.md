@@ -36,6 +36,12 @@ All notable changes to this project are documented here. Format follows
   came out as dark as night, used to read as twilight (`[scenes] afterglow_sky_min_ev` and
   `afterglow_min_share`). On the labelled sets this names 12 of 35 sunsets in the card folder's
   sample, up from 7, and 9 of 13 on the 120, up from 7. No label of another scene lost its answer.
+- Auto reads a camera JPEG taken before sunrise as twilight. Its land read 1.7 stops more light than
+  the RAW file of the same frame, because the levels were set on RAW files, so a blue sky over unlit
+  land passed for daylight or for nothing. Under an open sky that is itself at dusk light, the land
+  of a finished picture is now read that much lower (`[scenes] rendered_ev` and `dusk_sky_max_ev`).
+  On a card folder of 1,581 camera JPEGs this names 54 of the 56 twilight labels of the sample, up
+  from 47, and all 34 frames of a dawn that the owner labelled. No RAW file gets another scene.
 - Colour grading extends to ±200. A new sky-edge check looks for bright ridges introduced by an
   edit. The three experimental F59 landscape styles have been retired.
 - Play Raw collection records the source post, photographer and applicable licence for each original and edit. Downloaded photos stay in the private collection.
