@@ -130,6 +130,11 @@ the broader goal until it has them.
 Until M2 is done, M3 runs on provisional goals (`photos = 0`) drawn from the three examples and
 the F61 twilight originals, so M3 can be built and checked in parallel.
 
+The release rounds (M4) run on these provisional goals too (owner, 2026-11-30): the free pair
+source gave 30 kept pairs of the 180 needed, and the owner's blind vote is what decides a release.
+A scene that later reaches 45 kept pairs gets its measured goal, and goes through its round again
+before that goal ships if it was already released.
+
 ### M3. Auto at run time
 
 - A style `auto` in `configs/styles.toml` with `targets` per scene instead of one `target`. The
@@ -287,6 +292,7 @@ For every task:
 | O4 The visible-difference bar | 5 median, 3 on 80 %, revisited after the first sheet |
 | O5 Blind votes | One gallery per landscape scene, 10 or more photos each |
 | O6 Auto as the default | After the four landscape scenes, the owner decides |
+| O7 Goals for the release rounds | The provisional goals, with the blind vote as the gate (owner, 2026-11-30) |
 
 ## Running the private pair and release rounds
 
@@ -318,7 +324,8 @@ The independent reviewer opens `curated-web/auto-pairs/audit-local/daylight/revi
 Repeat for eligible scenes. Use `--scene landscape` to pool checked landscape pairs. Preserve
 the separate development and held-out shoots in the comparison manifest. After rendering both
 arms, `scripts/auto_release.py measure` reports mean per-pixel OKLab distance ×100 for each
-photo and the median across the scene. The `gallery` command checks measured-goal provenance,
+photo and the median across the scene. The `gallery` command checks measured-goal provenance
+(to be changed so a provisional goal passes, per O7),
 automatic results and the checker's per-render verdicts before publishing a blind gallery.
 Pass the gallery manifest and the owner's downloaded results to `vote`. A tie counts in the
 denominator. The tool reports the result. The scene release flag is a separate recorded decision.

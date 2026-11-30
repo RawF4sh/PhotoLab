@@ -25,3 +25,8 @@ below 45 pairs keeps the broader goal.
 ## Comments
 
 2026-11-25 — The measured-goal writer is implemented. All four scene routes currently point to the provisional landscape goal. The local screen kept 20 daylight, 6 sunset, 2 twilight and 2 mist pairs. Daylight needs at least 25 more kept originals and a passing independent check before it can supply a measured goal. Sunset needs 39 more, and twilight and mist each need 43. No FiveK retouches were used to set product targets.
+
+2026-11-30 (owner): Measured goals are off the release path. The release rounds (16 to 19) run on
+the provisional goals, with the owner's blind vote as the gate. This ticket stays open: a scene that
+reaches 45 kept pairs gets its measured goal here, and if that scene was already released, it goes
+through its round again before the new goal ships.
