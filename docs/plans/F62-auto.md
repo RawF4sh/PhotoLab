@@ -100,7 +100,8 @@ use them.
 
 Check: the Checker labels 120 landscape originals by eye (FiveK originals already on disk and the
 in-repo Dolomites corpus), without seeing the classifier's answer. The classifier must agree on
-85 % or more of them, and must never call a daylight photo twilight or the reverse.
+85 % or more of them, and must never call a daylight photo twilight or the reverse. Only sure
+and owner labels count; unsure labels are reported beside them (owner, 2026-11-29).
 
 ### M2. Goals from before-and-after pairs
 
@@ -197,6 +198,11 @@ daylight/twilight swaps. Daylight scored 58/64, twilight 18/23, sunset 11/13 and
 10/20. The target is 102/120. Bright overcast was the main source of errors. Tickets 02 and
 03 remain open.
 
+2026-11-29: the bar counts sure and owner labels only (owner). On the owner's card folder, after
+tickets 26 to 28, those read 79 of 85 (92.9 %) with no daylight/twilight swap, so ticket 03 is met
+provisionally; all 147 labels read 108 (73.5 %). The sample is spent, so an unused card folder
+confirms it.
+
 ### Development comparison
 
 The 12-photo sheet used six mountain RAW originals and six FiveK originals for research
@@ -247,7 +253,7 @@ same frame, so a blue sky before sunrise passed for daylight.
 | Task | Tier | What | Proof |
 |---|---|---|---|
 | M1-T1 | Builder (Sonnet, medium) | Finer landscape scenes, confidence, fallback, `auto.toml [scenes]`, `--scene`, sidecar note, one scene per shoot | a new `tests/test_scene.py` with synthetic stats per scene; run_all |
-| M1-T2 | Checker (Opus, high) | Label 120 originals blind; measure agreement | 85 % or more, no daylight/twilight swaps |
+| M1-T2 | Checker (Opus, high) | Label 120 originals blind; measure agreement | 85 % or more of sure and owner labels, no daylight/twilight swaps |
 | M2-T1 | Builder (Sonnet, medium) | Pairs mode in `scripts/style_target.py`: split, align, measure, bolder third, limits | `tests/test_style_target.py`: synthetic pairs with a known move |
 | M2-T2 | Builder (Sonnet, medium), after the owner's yes | Collect and screen pairs per scene inside the approved budget | the fetch log and the kept counts |
 | M2-T3 | Checker (Opus, high) | Look at 20 kept and 20 refused pairs per scene; confirm the screen | findings |

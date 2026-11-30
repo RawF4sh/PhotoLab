@@ -1,6 +1,6 @@
 # 03. Check the scenes against 120 labelled originals
 
-Status: needs-info
+Status: done (provisional: met on a spent sample; a fresh card folder confirms or reopens it)
 Blocked by: 02
 Spec: [F62](../F62-auto.md), milestone M1
 Who: Checker (Opus, high)
@@ -13,7 +13,8 @@ the private `out-webloop/` folder; only the counts go here.
 
 ## Done when
 
-- Agreement 85 % or more, and no daylight photo called twilight or the reverse.
+- Agreement 85 % or more on the sure and owner labels, and no daylight photo called twilight or
+  the reverse among them (owner, 2026-11-29). Unsure labels are still reported, not counted.
 - If missed: findings naming the thresholds to change, under Comments. Ticket 02 is reopened.
 
 ## Comments
@@ -37,3 +38,12 @@ The colour-only classifier scored 98/120, with 7/20 mist and 62/64 daylight. On 
 2026-11-26 (session): A fresh check on an unused card folder of the owner's (1,581 frames, details in ticket 25). On a random 320 labelled blind: alone 97 of 147 landscapes (66.0 %), and 72 of 78 sure labels (92.3 %), with no daylight/twilight swap among the sure labels. Sunset is the weak class (7 of 35); its misses are mostly unsure afterglow frames. The two blind labellers disagreed on one interleaved lake run (daylight against twilight), so one labeller is not enough for frames on the daylight/twilight line.
 
 2026-11-26 (owner): The lake run is dawn twilight. With that label: alone 97/147 (66.0 %), and 72/85 sure and owner labels (84.7 %). A frame on the daylight/twilight line needs the owner, or the camera's exposure trend across the run, rather than one blind labeller.
+
+2026-11-29 (owner): The bar counts the sure and owner labels only. An unsure label is a frame the
+labellers themselves doubted, and the classifier is not held to more than they were.
+
+2026-11-29 (session): After tickets 26 to 28 the card folder's random sample reads 79 of 85 sure
+and owner labels (92.9 %) with no daylight/twilight swap, so the bar is met. All 147 labels: 108
+alone (73.5 %), 113 in the batch (76.9 %), 2 swaps, both on unsure labels. The sample was used to
+shape tickets 27 and 28, so this pass is provisional: the next unused card folder, labelled blind
+the same way, confirms it or reopens ticket 02.
