@@ -14,6 +14,11 @@ All notable changes to this project are documented here. Format follows
 - Auto moves a photo outside a goal's range halfway into it, up from a quarter (`aim = 0.5`).
   On the 12-photo development sheet the median difference from Simple rose from 3.72 to 3.81,
   and photos at 3 or more from 6 to 8.
+- Auto's fault check names a white made grey anywhere in the frame (`dulled_white`) and a flat
+  area made uneven (`flat_area_made_uneven`), for Auto alone; a photo that fails is pulled back
+  by the usual factors. On the 31 development daylight photos 13 are pulled back further (median
+  distance from Simple 3.41 to 2.30, photos at 3 or more 19 to 10); on the 12-photo sheet 4 are
+  (median 5.52 to 2.97, photos at 3 or more 8 to 6).
 - Auto reads the scene from the light on the land (capture EV plus how far the land came out from mid-grey)
   instead of the camera's setting alone, asks the segmenter for "mist" to call fog across the frame, and reads
   capture EV from LibRaw for RAW containers Pillow cannot open (metadata only, no change to a render).
@@ -42,6 +47,10 @@ All notable changes to this project are documented here. Format follows
   of a finished picture is now read that much lower (`[scenes] rendered_ev` and `dusk_sky_max_ev`).
   On a card folder of 1,581 camera JPEGs this names 54 of the 56 twilight labels of the sample, up
   from 47, and all 34 frames of a dawn that the owner labelled. No RAW file gets another scene.
+- The private release tool takes a round on a provisional goal. `scripts/auto_release.py gallery
+  --provisional` opens the owner's blind gallery for a goal with no screened pairs, and the round
+  record and the vote line name that goal. Without the option a goal still needs 45 screened pairs.
+  No scene is released by this.
 - Colour grading extends to ±200. A new sky-edge check looks for bright ridges introduced by an
   edit. The three experimental F59 landscape styles have been retired.
 - Play Raw collection records the source post, photographer and applicable licence for each original and edit. Downloaded photos stay in the private collection.

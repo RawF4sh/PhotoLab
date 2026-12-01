@@ -35,6 +35,6 @@ On held-back twilight originals, split by shoot and never used before:
 | 0 | — | — | Pending | 0 / 0 | No |
 
 2026-11-30 (owner): The rounds run on the goals Auto has today, provisional ones included; the
-owner's blind vote decides. `scripts/auto_release.py gallery` still refuses a goal without 45
-screened pairs and needs a planned change first. The held-back originals must come from shoots never
+owner's blind vote decides. `scripts/auto_release.py gallery` refused a goal without 45
+screened pairs; ticket 29 adds `--provisional` for a goal with none. The held-back originals must come from shoots never
 used for M1 to M3, so the owner's card folder of tickets 25 to 28 is out.

@@ -28,6 +28,7 @@ _NUMERIC_FIELDS = _INTEGER_FIELDS | {
     "texture_max_new_plateau", "halo_delta", "halo_percentile", "neutral_chroma_max",
     "neutral_luma_min", "neutral_luma_max", "finite_tolerance", "ridge_radius", "ridge_percentile", "ridge_delta",
     "light_clip_fraction", "light_dull_level", "skin_colour_delta", "skin_colour_percentile",
+    "dulled_white_share", "flat_run_tolerance", "flat_run_rise", "flat_run_share",
 }
 
 
@@ -38,7 +39,7 @@ def _validate_quality_config(cfg: dict) -> dict:
     values unchanged: this validates the existing thresholds, it does not tune them.
     """
     for key, value in cfg.items():
-        if key in ("preserve_exposure", "richer"):
+        if key in ("preserve_exposure", "richer", "auto_checks"):
             if not isinstance(value, bool):
                 raise ValueError(f"quality {key} must be a boolean")
             continue
@@ -73,6 +74,9 @@ def _validate_quality_config(cfg: dict) -> dict:
         raise ValueError("quality light_clip_fraction must be within [0, 1]")
     if cfg["light_dull_level"] > cfg["highlight_level"]:
         raise ValueError("quality light_dull_level must not exceed highlight_level")
+    for field in ("dulled_white_share", "flat_run_tolerance", "flat_run_rise", "flat_run_share"):
+        if cfg[field] > 1:
+            raise ValueError(f"quality {field} must be within [0, 1]")
     return cfg
 
 
@@ -87,6 +91,9 @@ def load_quality_config(path=None) -> dict:
         # Only a style's declared intent may skip the relative colour check, per result
         # (quality_runner.style_thresholds). A config file would switch it off for every run.
         raise ValueError("quality richer is declared by a style, not in a quality config file")
+    if "auto_checks" in cfg:
+        # Only Auto's fault check asks for Auto's own checks. A config file would switch them on for every run.
+        raise ValueError("quality auto_checks is declared by Auto's fault check, not in a quality config file")
     return _validate_quality_config(cfg)
 
 
@@ -281,6 +288,42 @@ def _protected_regions(source, output, masks, cfg, metrics, failures):
                 failures.append(f"skin_colour_shift:{name}")
 
 
+def _auto_faults(source, output, cfg, metrics, failures):
+    """Two faults of a strong regional edit that no other check reads (F62 ticket 31).
+
+    What is white in the source must stay white, anywhere in the frame. And a short run of
+    pixels that the source shows flat must come out flat: an edit that moves its two ends
+    apart has drawn an edge the photograph does not have (a mask over the wrong pixels, a rim
+    beside an edge, a patch). Both read the sampled pictures and no mask.
+    """
+    before, after = luma(source), luma(output)
+    dulled = float(((before > cfg["highlight_level"]) & (after < cfg["light_dull_level"])).mean())
+    metrics["dulled_white_fraction"] = dulled
+    if dulled > cfg["dulled_white_share"]:
+        failures.append("dulled_white")
+    reach = max(2, round(cfg["ridge_radius"] * max(source.shape[:2])))
+    broken = runs = 0
+    for a, b, level in ((source, output, before),
+                        (source.transpose(1, 0, 2), output.transpose(1, 0, 2), before.T)):
+        size = a.shape[0] - reach
+        if size < 1:
+            continue
+        high, low, total = a[:size].copy(), a[:size].copy(), level[:size].astype(np.float64)
+        for k in range(1, reach + 1):
+            np.maximum(high, a[k:k + size], out=high)
+            np.minimum(low, a[k:k + size], out=low)
+            total += level[k:k + size]
+        # Flat for its own level: a dark run is held to a tighter band than a bright one, so
+        # lifted shadow texture is not read as an edge.
+        flat = (high - low).max(axis=-1) <= cfg["flat_run_tolerance"] * total / (reach + 1)
+        rise = np.abs((b[reach:] - b[:size]) - (a[reach:] - a[:size])).max(axis=-1)
+        broken += int((flat & (rise > cfg["flat_run_rise"])).sum())
+        runs += flat.size
+    metrics["flat_runs_broken"] = broken / runs if runs else 0.0
+    if metrics["flat_runs_broken"] > cfg["flat_run_share"]:
+        failures.append("flat_area_made_uneven")
+
+
 def assess_pixels(source, output, masks=None, thresholds=None, prepared=None) -> dict:
     """Return {passed, failures, metrics, scopes}; never modify either RGB input.
 
@@ -399,6 +442,8 @@ def assess_pixels(source, output, masks=None, thresholds=None, prepared=None) ->
     if ridge is not None and ridge > cfg["ridge_delta"]:
         failures.append("sky_edge_halo")
     _protected_regions(sa, sb, sampled_masks, cfg, metrics, failures)
+    if cfg.get("auto_checks"):
+        _auto_faults(sa, sb, cfg, metrics, failures)
     result["passed"] = not failures
     return result
 

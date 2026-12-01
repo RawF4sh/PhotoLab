@@ -55,6 +55,9 @@ def test_quality_rejects_invalid_types_ranges_and_unknown_keys():
         {'remediation_factors': '0.5'}, {'remediation_factors': [False]},
         {'remediation_factors': [float('nan')]}, {'remediation_factors': [1.1]},
         {'preserve_exposure': 1}, {'clip_budet': .005},
+        {'dulled_white_share': 1.5}, {'dulled_white_share': -.1}, {'flat_run_tolerance': 'x'},
+        {'flat_run_rise': float('nan')}, {'flat_run_rise': 1.5}, {'flat_run_share': True}, {'auto_checks': 1},
+        {'flat_run_tolerance': 1.5}, {'flat_run_share': 1.5},
     ]
     for overrides in invalid:
         with pytest.raises(ValueError):
@@ -81,3 +84,12 @@ def test_quality_nan_cannot_disable_clipping_with_a_prepared_source():
     with pytest.raises(ValueError):
         assess_pixels(source, np.full_like(source, .99), thresholds={'clip_budget': float('nan')},
                       prepared=prepared)
+
+
+def test_a_quality_config_file_cannot_switch_the_auto_checks_on(tmp_path):
+    path = tmp_path / 'quality.toml'
+    path.write_text('auto_checks = true\n')
+    with pytest.raises(ValueError, match="declared by Auto's fault check"):
+        load_quality_config(path)
+    assert 'auto_checks' not in load_quality_config()
+    assert assess_pixels(_pixels(), _pixels(), thresholds={'auto_checks': True})['passed']

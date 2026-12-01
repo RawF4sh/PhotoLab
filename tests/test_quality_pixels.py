@@ -408,3 +408,119 @@ def test_auto_quality_uses_the_active_landscape_budget_only():
     for info in ({"scene": "people", "target": "auto_landscape"},
                  {"scene": "sunset", "target": None, "fallback": "Simple"}):
         assert style_thresholds({"local_style": style, "auto": info}, cfg, "auto") == cfg
+
+
+AUTO = {"auto_checks": True}
+UNEVEN, DULLED = "flat_area_made_uneven", "dulled_white"
+
+
+def _sky_over_land():
+    """A flat blue sky with a faint top-to-bottom gradient over flat green land, 240 x 360."""
+    source = np.empty((240, 360, 3), np.float32)
+    source[:120] = (0.45, 0.55, 0.70)
+    source[:120] += np.linspace(-0.01, 0.01, 120, dtype=np.float32)[:, None, None]
+    source[120:] = (0.20, 0.25, 0.15)
+    return source
+
+
+def test_auto_checks_run_only_for_a_caller_that_declares_them():
+    source = _sky_over_land()
+    source[10:40, 20:60] = 1.0                      # a white cloud
+    output = source.copy()
+    output[10:40, 20:60] = 0.70                     # made grey
+    output[60:100, 150:250] += 0.12                 # and a lifted patch inside the flat sky
+    plain = assess_pixels(source, output)
+    assert UNEVEN not in plain["failures"] and DULLED not in plain["failures"]
+    assert "flat_runs_broken" not in plain["metrics"] and "dulled_white_fraction" not in plain["metrics"]
+    assert assess_pixels(source, output, thresholds={"auto_checks": False})["failures"] == plain["failures"]
+    declared = assess_pixels(source, output, thresholds=AUTO)
+    assert UNEVEN in declared["failures"] and DULLED in declared["failures"]
+    assert [f for f in declared["failures"] if f not in (UNEVEN, DULLED)] == plain["failures"]
+    same = assess_pixels(source, source, thresholds=AUTO)
+    assert same["passed"]
+    assert same["metrics"]["flat_runs_broken"] == 0.0 and same["metrics"]["dulled_white_fraction"] == 0.0
+
+
+def test_a_flat_stretch_made_uneven_is_a_fault():
+    source = _sky_over_land()
+    limit = load_quality_config()["flat_run_share"]
+
+    def broken(output):
+        report = assess_pixels(source, np.clip(output, 0.0, 1.0), thresholds=AUTO)
+        assert (UNEVEN in report["failures"]) == (report["metrics"]["flat_runs_broken"] > limit)
+        return report["metrics"]["flat_runs_broken"]
+
+    patch = source.copy()
+    patch[40:100, 100:200] += 0.12                  # a region mask that covers sky: a lifted patch
+    assert broken(patch) > 100 * limit
+    rim = source.copy()
+    rim[112:120] += 0.10                            # a light band in the sky along the ridge
+    assert broken(rim) > 100 * limit
+    blotch = source.copy()
+    blotch[40:100, 100:200, 1] -= 0.10              # the patch in one channel only: a colour blotch
+    assert broken(blotch) > 100 * limit
+    # None of these is a fault of this kind.
+    assert broken(source + 0.12) == 0.0             # the whole frame lifted
+    assert broken(source + np.linspace(0.0, 0.2, 360, dtype=np.float32)[None, :, None]) == 0.0   # a gradient move
+    land = source.copy()
+    land[120:] += 0.15                              # a region moved along an edge the picture has
+    assert broken(land) == 0.0
+    half = source.copy()
+    half[40:100, 100:200] += 0.06                   # the patch after a pull-back to 50 %: under flat_run_rise
+    assert broken(half) == 0.0
+    # Lifted shadow texture is not an edge: such a run is not flat for its own level.
+    rng = np.random.default_rng(31)
+    dark = np.repeat(rng.uniform(0.02, 0.06, (240, 360, 1)).astype(np.float32), 3, axis=2)
+    assert assess_pixels(dark, dark * 4.0, thresholds=AUTO)["metrics"]["flat_runs_broken"] == 0.0
+    loose = assess_pixels(dark, dark * 4.0, thresholds={**AUTO, "flat_run_tolerance": 1.0})
+    assert loose["metrics"]["flat_runs_broken"] > limit     # the tolerance is what keeps it out
+
+
+def test_white_made_grey_anywhere_in_the_frame_is_a_fault():
+    source = np.full((240, 360, 3), 0.46, dtype=np.float32)
+    cloud = np.zeros((240, 360), bool)
+    cloud[20:50, 40:80] = True                      # 1,200 of 86,400 pixels, and no mask is given
+    source[cloud] = 1.0
+
+    def run(level, src=source, where=cloud, **thresholds):
+        out = src.copy()
+        out[where] = level
+        return assess_pixels(src, out, thresholds={**AUTO, **thresholds})
+
+    grey = run(0.75)
+    assert DULLED in grey["failures"]
+    assert abs(grey["metrics"]["dulled_white_fraction"] - 1200 / 86400) < 1e-9
+    assert DULLED not in run(0.95)["failures"]                    # still a white
+    bright = source.copy()
+    bright[cloud] = 0.95
+    assert DULLED not in run(0.60, src=bright)["failures"]        # it was not white in the original
+    speck = np.zeros_like(cloud)
+    speck[20:23, 40:45] = True                                    # 15 pixels: under dulled_white_share
+    small = np.full_like(source, 0.46)
+    small[speck] = 1.0
+    assert DULLED not in run(0.60, src=small, where=speck)["failures"]
+    assert DULLED in run(0.60, src=small, where=speck, dulled_white_share=0.0001)["failures"]
+    assert DULLED not in run(0.75, light_dull_level=0.70)["failures"]
+    assert assess_pixels(source, source, thresholds=AUTO)["passed"]
+
+
+def test_only_an_auto_render_toward_a_goal_asks_for_the_auto_checks():
+    from autoedit.contract import RunConfig
+    from autoedit.pipeline import Pipeline
+    pipe, image = _auto_fixture()
+    fake, seen = _FakeAssess(), []
+
+    def spy(source, output, masks=None, thresholds=None, prepared=None):
+        seen.append((thresholds or {}).get("auto_checks"))
+        return fake(source, output, masks, thresholds, prepared)
+
+    with patch_assess(spy):
+        pipe.process_one("retry.jpg", image=image, batch_group="one shoot")
+        assert seen == [True]
+        del seen[:]
+        pipe.process_one("retry.jpg", image=image, auto_strength=0.0, batch_group="one shoot")
+        assert seen == [False]                      # strength 0 is the Simple render
+        del seen[:]
+        simple = Pipeline.build(RunConfig(backend="stub", compose=False, concepts=["sky"]))
+        simple.process_one("retry.jpg", image=image)
+        assert seen == []                           # a Simple run never reaches the check

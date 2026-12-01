@@ -351,6 +351,21 @@ def test_capture_ev_falls_back_to_libraw_only_for_its_own_key():
     assert imageio._ev100(1/200, 14, 200) == pytest.approx(np.log2(19600))
     assert imageio._ev100(.125, 0, 100) is None and imageio._ev100(.125, 8, 0) is None
     assert imageio._raw_capture_ev("no-such-file.raf") is None
+    # The fallback itself: a RAW container Pillow cannot read gains capture_ev100 and nothing else
+    # (an ISO from here would change a default run's sharpening); one Pillow can read is left alone.
+    saved = imageio._decode_raw, imageio._raw_capture_ev, imageio._read_exif, imageio.PILImage.open
+    def unreadable(path):
+        raise OSError("not a container Pillow knows")
+    try:
+        imageio._decode_raw = lambda path, decode, report: (np.zeros((2, 2, 3), np.float32), 16, 0.0)
+        imageio._raw_capture_ev = lambda path: 11.97
+        imageio.PILImage.open = unreadable
+        assert imageio._load_image("sample.raf").exif == {"capture_ev100": 11.97}
+        imageio.PILImage.open = lambda path: None
+        imageio._read_exif = lambda pil: {"iso": 400, "capture_ev100": 9.5}
+        assert imageio._load_image("sample.cr2").exif == {"iso": 400, "capture_ev100": 9.5}
+    finally:
+        imageio._decode_raw, imageio._raw_capture_ev, imageio._read_exif, imageio.PILImage.open = saved
 
 
 def test_an_afterglow_over_unlit_land_is_sunset_and_a_band_under_a_blue_sky_stays_twilight():

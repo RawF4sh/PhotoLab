@@ -154,7 +154,9 @@ before that goal ships if it was already released.
   styles that ask for darker) and the clipping budget is the scene's own, from `auto.toml`. Every
   scene keeps the fault checks: banding, a blown light source, a light made grey (white in the original, below 0.90 after), a wrong skin colour, and a new
   **halo** check: a light band along the sky edge that the edit made brighter than both sides,
-  measured on the proxy. A photo that fails a fault check is pulled back to the strength that
+  measured on the proxy. Two checks run for Auto alone (ticket 31): `dulled_white` (white in the
+  original and below 0.90 after, on more than 0.02 % of the frame) and `flat_area_made_uneven` (a
+  short run the original shows flat whose two ends the edit moves more than 0.08 apart). A photo that fails a fault check is pulled back to the strength that
   passes, and the reason goes to `notes`. Auto answers only for what it adds: a check the Simple
   render of the photo already fails is held, at the same limit, against the Simple render instead
   of the original (`fault_check["inherited"]` lists them), so a fault Simple has never costs Auto
@@ -234,7 +236,7 @@ calibration should examine those cases before a held-out round.
 |---|---:|---:|---:|---:|---|---:|---|
 | Twilight | 0 | 0 | — | — | Pending | 0 | No |
 | Sunset | 0 | 0 | — | — | Pending | 0 | No |
-| Daylight | 0 | 0 | — | — | Pending | 0 | No |
+| Daylight | 0 | 13 | 1.98 | 4 of 13 | Not reached: the visible-difference bar was missed | 0 | No |
 | Mist or overcast | 0 | 0 | — | — | Pending | 0 | No |
 
 Free on-device screening kept 30 of the 96 licensed Play Raw pairs (192 files, 3.03 GB). It kept 20 of 51 daylight, 2 of 17 twilight, 2 of 18 mist or overcast and 6 of 10 sunset examples. Daylight has a blind 40-pair sample ready for an independent reviewer. No scene has the 45 kept originals needed for a measured goal. Ticket 12 records the collection and calibration results. All four scenes use
@@ -245,7 +247,7 @@ their shoots can be excluded from eventual release rounds.
 ## Tasks
 
 Tiers as in [AGENT_ROUTING.md](../AGENT_ROUTING.md). M1 and M3 can be built while the owner's M2
-steps are pending. The tickets are one file each in [F62-tickets/](F62-tickets/), 01 to 28, each
+steps are pending. The tickets are one file each in [F62-tickets/](F62-tickets/), 01 to 31, each
 with its `Blocked by:` line; ticket 01 is the thin end-to-end path the others plug into. Tickets 21
 to 24 came after the first development sheet and deal with Auto's fault checks: 21 and 22 end
 pull-backs for faults Auto does not add or need not make, 23 names a fault no check saw, and 24
@@ -253,7 +255,15 @@ pull-backs for faults Auto does not add or need not make, 23 names a fault no ch
 26 keeps a photo that fell back to the broader scene from taking a scene from its neighbours.
 Ticket 27 is M1's classifier again: an afterglow over land in shadow counts as a sunset. Ticket 28
 is the classifier once more: a camera JPEG shows more light on its land than the RAW file of the
-same frame, so a blue sky before sunrise passed for daylight.
+same frame, so a blue sky before sunrise passed for daylight. Ticket 29 is M4's way in: the release
+tool takes a round on a provisional goal, the originals still held back are counted per scene, and
+the daylight round is laid out step by step up to the owner's vote. Ticket 30 is what the first
+daylight round showed: the provisional goal holds no daylight edit, six ways out measured on
+development photos miss the bar or add faults, and the daylight round waits for a goal of its own,
+which is an owner step. Ticket 31 is what a blind panel on those development photos showed about
+the fault checks: they read region boundaries and lamps while the faults sit in flat areas and on
+whites, so two checks for Auto alone name a flat area made uneven and a white made grey, and the
+casts and darkened land stay with the goal.
 
 | Task | Tier | What | Proof |
 |---|---|---|---|
@@ -324,11 +334,12 @@ The independent reviewer opens `curated-web/auto-pairs/audit-local/daylight/revi
 Repeat for eligible scenes. Use `--scene landscape` to pool checked landscape pairs. Preserve
 the separate development and held-out shoots in the comparison manifest. After rendering both
 arms, `scripts/auto_release.py measure` reports mean per-pixel OKLab distance ×100 for each
-photo and the median across the scene. The `gallery` command checks measured-goal provenance
-(to be changed so a provisional goal passes, per O7),
+photo and the median across the scene. The `gallery` command checks what the goal rests on (a measured goal
+needs 45 or more screened pairs; a provisional goal has none and needs `--provisional`),
 automatic results and the checker's per-render verdicts before publishing a blind gallery.
 Pass the gallery manifest and the owner's downloaded results to `vote`. A tie counts in the
-denominator. The tool reports the result. The scene release flag is a separate recorded decision.
+denominator. The tool reports the result with the goal the round ran on. The scene release flag is a
+separate recorded decision, and it names that goal.
 
 ## Left out, and what brings each back
 

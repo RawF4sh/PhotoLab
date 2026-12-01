@@ -1419,7 +1419,8 @@ class Pipeline:
                                    and r.score >= meta_for(name, self.meta).min_score]
                         if trusted:
                             masks[name] = np.logical_or.reduce(trusted)
-                    limits = {**safety, "preserve_exposure": auto_active, "richer": auto_active}
+                    limits = {**safety, "preserve_exposure": auto_active, "richer": auto_active,
+                              "auto_checks": auto_active}
                     check = quality.assess_pixels(reference.rgb, post_proxy.rgb, masks, limits)
                     ridge = check["metrics"].get("sky_edge_halo")
                     kept = _retry_inputs if _retry_inputs is not None else {}

@@ -34,7 +34,9 @@ def test_holdout_rejects_reused_captures_and_shoots():
             release.held_out([dev, {**rows[0], **change}, *rows[1:]], "mist")
 
 
-def test_private_round_binds_checker_findings_to_candidate_and_opens_blind_gallery(tmp_path):
+def _round(tmp_path, pairs=45):
+    """Ten held-out sunsets of ten shoots beside one development capture, each rendered as Simple and
+    as Auto. `pairs`: the screened pairs behind the goal, as the Auto sidecars record them."""
     rows = [{"capture_id": "previous", "source_sha256": digest("dev"), "group": "used", "split": "development"}]
     for i in range(10):
         grey = np.full((18, 24, 3), 65+i, dtype=np.uint8)
@@ -46,7 +48,7 @@ def test_private_round_binds_checker_findings_to_candidate_and_opens_blind_galle
             Image.fromarray(grey if method == "baseline" else grey+32).save(output)
             audit = {"run_config": {"style": style, "intensity": 1 if style == "auto" else .8}, "output": output.name, "config_digest": "same"}
             if method == "autoedit":
-                audit["auto"] = {"scene": "sunset", "target": "auto_sunset", "photos": 45,
+                audit["auto"] = {"scene": "sunset", "target": "auto_sunset", "photos": pairs,
                                  "fallback": "", "fault_check": {"failures": []}}
             sidecar = output.with_suffix(".json")
             sidecar.write_text(json.dumps(dict(scene="sunset", style=style, confidence=1, image=source.name, audit=audit)))
@@ -55,6 +57,11 @@ def test_private_round_binds_checker_findings_to_candidate_and_opens_blind_galle
                          scene="sunset", group=f"shoot{i}", split="holdout", methods=methods))
     manifest = tmp_path / "gallery-comparisons.json"
     manifest.write_text(json.dumps({"entries": rows}))
+    return manifest, rows
+
+
+def test_private_round_binds_checker_findings_to_candidate_and_opens_blind_gallery(tmp_path):
+    manifest, rows = _round(tmp_path)
     report = release.measure(manifest, "sunset")
     assert report["visible"] and report["automatic_checks"]
     panel = {p["render_sha256"]: [] for p in report["photos"]}
@@ -127,3 +134,61 @@ def test_high_bit_distance_uses_the_same_decoded_samples_as_the_gallery(tmp_path
     for view, name in zip(views, files):
         assert np.array_equal(view, load_image(str(name)).rgb)
     assert release.visible_distance(*views) > 5
+
+
+def _clean_panel(manifest):
+    return {p["render_sha256"]: [] for p in release.measure(manifest, "sunset")["photos"]}
+
+
+def test_a_goal_with_fewer_than_45_screened_pairs_opens_no_gallery(tmp_path):
+    for pairs in (0, 44):
+        folder = tmp_path / str(pairs)
+        folder.mkdir()
+        manifest, _ = _round(folder, pairs)
+        with pytest.raises(ValueError, match="at least 45 screened pairs"):
+            release.gallery(manifest, "sunset", _clean_panel(manifest), folder / "gallery")
+        assert not (folder / "gallery").exists()
+
+
+def test_a_provisional_round_says_so_in_its_record_and_in_the_vote_line(tmp_path):
+    # F62 ticket 29: the owner's vote may release a scene on a goal with no screened pairs.
+    manifest, _ = _round(tmp_path, 0)
+    release.gallery(manifest, "sunset", _clean_panel(manifest), tmp_path / "gallery", provisional=True)
+    record_file = tmp_path / "gallery/scene-round.json"
+    record = json.loads(record_file.read_text())
+    assert (record["goal"], record["target"], record["calibration_pairs"]) == ("provisional", "auto_sunset", 0)
+    gallery_manifest = tmp_path / "gallery/manifest.csv"
+    with gallery_manifest.open() as f:
+        cards = [c for c in csv.DictReader(f) if c["method"] == "autoedit"]
+
+    def vote(wins):
+        results = tmp_path / "fixture-votes.csv"
+        with results.open("w", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=["gallery_id", "photo", "best_slot"])
+            writer.writeheader()
+            for n, card in enumerate(cards):
+                writer.writerow(dict(gallery_id=card["gallery_id"], photo=card["photo"],
+                                     best_slot=card["slot"] if n < wins else "tie"))
+        return release.vote_line(gallery_manifest, results)
+
+    assert vote(7) == (True, "sunset: owner vote passed on the provisional goal auto_sunset (0 screened pairs).")
+    assert vote(6) == (False, "sunset: owner vote has not passed on the provisional goal auto_sunset (0 screened pairs).")
+    # A round record that does not name its goal is not from a checked round.
+    record_file.write_text(json.dumps({k: v for k, v in record.items() if k != "goal"}))
+    with pytest.raises(ValueError, match="checked scene round"):
+        vote(7)
+
+
+def test_provisional_is_only_for_a_goal_without_screened_pairs_and_a_measured_round_says_measured(tmp_path):
+    rounds = {}
+    for pairs in (44, 45):
+        folder = tmp_path / str(pairs)
+        folder.mkdir()
+        rounds[pairs] = manifest, out = _round(folder, pairs)[0], folder / "gallery"
+        with pytest.raises(ValueError, match="without --provisional"):
+            release.gallery(manifest, "sunset", _clean_panel(manifest), out, provisional=True)
+        assert not out.exists()
+    manifest, out = rounds[45]
+    release.gallery(manifest, "sunset", _clean_panel(manifest), out)
+    record = json.loads((out / "scene-round.json").read_text())
+    assert (record["goal"], record["target"], record["calibration_pairs"]) == ("measured", "auto_sunset", 45)

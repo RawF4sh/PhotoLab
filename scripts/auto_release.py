@@ -7,8 +7,12 @@ only provenance. A detached or renamed render/sidecar pair must pin both files w
 and sidecar_sha256 in its method entry. Panel JSON maps each Auto render's SHA256 to a list of visible faults (empty
 after inspecting a clean photo). Files and individual results stay in the private round folder.
 
+A goal with no screened pairs is provisional. Its round opens a gallery only with --provisional;
+the round record and the vote line then name the goal, and so does the release decision.
+
   python -I scripts/auto_release.py measure twilight comparisons.json report.json
   python -I scripts/auto_release.py gallery twilight comparisons.json panel.json gallery
+  python -I scripts/auto_release.py gallery --provisional twilight comparisons.json panel.json gallery
   python -I scripts/auto_release.py vote gallery/manifest.csv gallery/results.csv
 """
 
@@ -149,11 +153,18 @@ def measure(manifest, scene):
             "automatic_checks": not any(p["faults"] or p["new_review"] or p["new_review_mark"] for p in photos)}
 
 
-def gallery(manifest, scene, panel, out):
+def gallery(manifest, scene, panel, out, provisional=False):
     report = measure(manifest, scene)
     if not report["visible"] or not report["automatic_checks"]:
         raise ValueError("visible difference or automatic checks missed the release bar")
-    if any(p["calibration_pairs"] < 45 for p in report["photos"]):
+    # A measured goal rests on 45 or more screened pairs. A goal with none is provisional. The
+    # owner's vote may release a scene on it (owner, 2026-11-30), but only in a round that says so.
+    first = report["photos"][0]     # measure() holds every photo of the round to one goal and one count
+    target, pairs = first["target"], first["calibration_pairs"]
+    if provisional and pairs:
+        raise ValueError("a provisional round needs a goal without screened pairs; "
+                         "a measured goal runs without --provisional")
+    if not provisional and pairs < 45:
         raise ValueError("the owner gallery requires measured goals backed by at least 45 screened pairs")
     hashes = {p["render_sha256"] for p in report["photos"]}
     if (not isinstance(panel, dict) or len(hashes) != len(report["photos"]) or set(panel) != hashes
@@ -181,7 +192,9 @@ def gallery(manifest, scene, panel, out):
     if result["failed"] or result["photos"] != len(rows):
         raise ValueError("blind gallery is incomplete")
     write_json(out / "scene-round.json", {"scene": scene, "gallery_id": result["gallery_id"],
-                                         "manifest_sha256": checksum(out / "manifest.csv")})
+                                         "manifest_sha256": checksum(out / "manifest.csv"),
+                                         "goal": "provisional" if provisional else "measured",
+                                         "target": target, "calibration_pairs": pairs})
 
 
 def vote_passes(result):
@@ -190,10 +203,16 @@ def vote_passes(result):
             and total == expected and expected >= 10 and 0 <= wins <= total and wins * 10 >= 7 * expected)
 
 
-def score_round(manifest, results):
+def round_record(manifest):
     record = json.loads((manifest.parent / "scene-round.json").read_text())
-    if record["scene"] not in LANDSCAPES or record["manifest_sha256"] != checksum(manifest):
+    if (record["scene"] not in LANDSCAPES or record["manifest_sha256"] != checksum(manifest)
+            or record.get("goal") not in {"measured", "provisional"}):
         raise ValueError("votes must use the manifest from this checked scene round")
+    return record
+
+
+def score_round(manifest, results):
+    record = round_record(manifest)
     with manifest.open(newline="") as fh:
         for row in csv.DictReader(fh):
             photo, slot = row["photo"], row["slot"]
@@ -206,6 +225,14 @@ def score_round(manifest, results):
     return vote_passes(score(str(results), str(manifest), pair=("autoedit", "baseline")))
 
 
+def vote_line(manifest, results):
+    """The owner's result and the goal the round ran on: the line a release decision quotes."""
+    passed = score_round(manifest, results)
+    record = round_record(manifest)
+    return passed, (f"{record['scene']}: owner vote {'passed' if passed else 'has not passed'} on the "
+                    f"{record['goal']} goal {record['target']} ({record['calibration_pairs']} screened pairs).")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -215,6 +242,8 @@ if __name__ == "__main__":
         sub.add_argument("manifest", type=Path)
         if command == "gallery":
             sub.add_argument("panel", type=Path)
+            sub.add_argument("--provisional", action="store_true",
+                             help="the goal has no screened pairs; the round record and the vote line say so")
         sub.add_argument("out", type=Path)
     sub = commands.add_parser("vote")
     sub.add_argument("manifest", type=Path)
@@ -223,8 +252,8 @@ if __name__ == "__main__":
     if args.action == "measure":
         write_json(args.out, measure(args.manifest, args.scene))
     elif args.action == "gallery":
-        gallery(args.manifest, args.scene, json.loads(args.panel.read_text()), args.out)
+        gallery(args.manifest, args.scene, json.loads(args.panel.read_text()), args.out, args.provisional)
     else:
-        passed = score_round(args.manifest, args.results)
-        print("Owner vote passed." if passed else "Owner vote has not passed.")
+        passed, line = vote_line(args.manifest, args.results)
+        print(line)
         raise SystemExit(0 if passed else 1)

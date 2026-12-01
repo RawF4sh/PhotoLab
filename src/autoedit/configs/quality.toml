@@ -41,5 +41,16 @@ light_clip_fraction = 0.04
 # below this luma; the share is of the lamp or sun itself, the same light_clip_fraction
 # as for a newly blown light.
 light_dull_level = 0.90
+# Auto's own checks (F62 ticket 31). They run only where Auto's fault check asks for them
+# (auto_checks, never set in this file). Shares are of the sampled frame.
+# At most this share may be white in the original (luma above highlight_level) and below
+# light_dull_level after the edit.
+dulled_white_share = 0.0002
+# A run of pixels as long as the ridge radius is flat when no channel varies over it by more
+# than flat_run_tolerance times the run's mean luma. The edit breaks it when it moves the two
+# ends apart by more than flat_run_rise. At most flat_run_share of all runs may be broken.
+flat_run_tolerance = 0.04
+flat_run_rise = 0.08
+flat_run_share = 0.00003
 skin_colour_delta = 0.065
 skin_colour_percentile = 90.0
