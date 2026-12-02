@@ -19,6 +19,11 @@ F37 was added on 2026-11-16 and is built ahead of F21's open tasks at the owner'
 F37 first"), because those tasks wait for the measurement on the owner's photos. Its spec is
 [F37](plans/F37-point-and-tell.md).
 
+Extended on 2026-12-02 with phase 13 (F63 to F70), because F1 to F62 are built or closed and
+every open ticket of Auto (F62) waits for the owner. Six features need nothing from the owner and
+come first: what Auto records, what a pull-back costs it, a release that installs, and setup and
+scenes in the app. Two need the owner: installers, and a Style from your own edits.
+
 ## Order and status
 
 | ID | Feature | Size | Status |
@@ -71,7 +76,7 @@ F37 first"), because those tasks wait for the measurement on the owner's photos.
 | F46 | Lens fixes: colour fringes | S | done, off by default (`--lens-ca`); vignette correction left out, a per-lens median over a shoot is an owner decision; spec [F46](plans/F46-lens-fixes.md) |
 | F47 | Copy edits to similar photos | M | done (`autoedit sync PHOTO`); spec [F47](plans/F47-copy-edits.md) |
 | F48 | Watermark and gallery | M | done (watermark keys in an export preset, off unless set; `autoedit gallery`); spec [F48](plans/F48-watermark-and-gallery.md) |
-| F49 | A minimal interface, on the desktop and in the browser (replaces Studio and the Lab) | L | done (U0–U11; installers U12 wait for the owner's signing decision); spec [UI-minimal](plans/UI-minimal.md) |
+| F49 | A minimal interface, on the desktop and in the browser (replaces Studio and the Lab) | L | done (U0–U11; installers U12 wait for the owner's signing decision and are planned as F69); spec [UI-minimal](plans/UI-minimal.md) |
 | F54 | A saved editing workspace | L | done: saved controls, projects/history, quick previews, visual looks/reference, comparison/zoom, folder/review navigation, selective sync and recovered highlight detail. 1,185 tests and both 110-photo RAW tone gates pass; spec [F54](plans/F54-editing-workspace.md) |
 | F50 | Sky detail: a highlight roll-off that keeps faint cloud | M | done, off by default (`--highlight-detail`); with `raw_recover` 0066 and 0103 keep their full edit; tone gate 0 and 0; replaces the unreleased `recover_detail` step (owner, 2026-11-22); default by blind vote; spec [F50](plans/F50-sky-highlight-pull.md) |
 | F51 | Faster previews: half-size analysis, quicker WebP, half-size thumbnails | M | done; `fast_analysis` off by default (tone gate 0 and 0, no photo newly pulled back, 0051 moves 1.7 levels); WebP and thumbnails always on (owner's yes on thumbnails); spec [F51](plans/F51-fast-analysis-decode.md) |
@@ -83,8 +88,16 @@ F37 first"), because those tasks wait for the measurement on the owner's photos.
 | F58 | Original-first photo editor and RAW import | L | built on 2026-11-24 on the fallback of its decision D1 (AutoEdit's photo screen is the editor, LightCraft opens as Fine-tune), then checked by a second session with eight fixes. Automatic edit and Photo editor share the local edit. The editor has the split comparison, Isolate, Learn and optional Ask Gemini. Fine-tune restores LightCraft's settings from the project and exports at full size through AutoEdit. Open, the owner's: the RAW brightness default (D6), whether Automatic evens a folder's brightness (D12), and LightCraft's remove and fill tools (D4); spec and results [F58](plans/F58-editor-sidebar-and-cr2.md), [probe](plans/F58-probe.md) |
 | F59 | Photographer-directed local styles | L | engine built on 2026-11-24 and checked by a second session with six fixes; **no specialized style is released**. Each landscape candidate ran one round and missed its bars. Against Standard on 24 held-back photos, better / same / worse was 5 / 9 / 10 for Blue hour, 2 / 19 / 3 for Sunset glow and 3 / 0 / 21 for Moody landscape. Standard is unchanged. Next: round two in [F61](plans/F61-style-round-two.md). Open: finished portraits for Natural portrait; spec and results [F59](plans/F59-local-styles.md) |
 | F60 | Web photo evaluation loop | L | tools built and first run done on 2026-11-24, checked by a second session with eleven fixes: 491 files fetched inside the approved budgets, 186 of 190 format samples opened and exported at full size, one round per landscape style, six blind galleries for the owner's vote. FiveK is used for measuring only. One photographer is on both sides of the frozen split; round two does not use the group that crossed; spec and results [F60](plans/F60-web-photo-loop.md) |
-| F61 | Style round two: unedited originals and four engine changes | L | engine changes and loop tools (T1 to T8) built and checked on 2026-11-24. The FiveK originals were fetched the same day (101 pairs, 6.1 GB) and the **Blue hour round ran on 16 night originals: no release, stopped for an owner decision**, held-back photos still shut. Without its sky range the candidate won 10 of the 10 photos that differ; the owner kept that change, and it is in the packaged candidate with a fix of the lamp rule. Against Standard it stands at 1 / 8 / 7 on night frames and 4 / 9 / 3 on dusk frames, where it wins on twilight with buildings. The first round tuned and judged the styles on finished photos, where the right edit is close to none, so round two tests on RAW originals and starts from the owner's examples again. Built: a style aims inside its range, every searched control has a limit, a move may work inside several regions, a band is placed on a waterline only, FiveK pairs by time of day, a split by shoot, and the release bar as a command. On the owner's three examples the start values of round two bring the distance from the photographer's result from 0.52 to 0.42, from 0.70 to 0.37 and from 0.86 to 0.80 stops. On the owner's answer to O8 Blue hour ran a round on twilight frames (the last 49 FiveK pairs fetched): on 24 held-back photos it beats Standard on 11 of 15 decided and is closer to the retoucher, and misses the bar by one clear loss (a lit fountain blown to white). In the owner's blind vote (O9, 2026-11-25) all 24 pairs looked the same, so Blue hour is not released. Next: Moody waits for the owner's own RAW files; spec and results [F61](plans/F61-style-round-two.md) |
+| F61 | Style round two: unedited originals and four engine changes | L | engine changes and loop tools (T1 to T8) built and checked on 2026-11-24. The FiveK originals were fetched the same day (101 pairs, 6.1 GB) and the **Blue hour round ran on 16 night originals: no release, stopped for an owner decision**, held-back photos still shut. Without its sky range the candidate won 10 of the 10 photos that differ; the owner kept that change, and it is in the packaged candidate with a fix of the lamp rule. Against Standard it stands at 1 / 8 / 7 on night frames and 4 / 9 / 3 on dusk frames, where it wins on twilight with buildings. The first round tuned and judged the styles on finished photos, where the right edit is close to none, so round two tests on RAW originals and starts from the owner's examples again. Built: a style aims inside its range, every searched control has a limit, a move may work inside several regions, a band is placed on a waterline only, FiveK pairs by time of day, a split by shoot, and the release bar as a command. On the owner's three examples the start values of round two bring the distance from the photographer's result from 0.52 to 0.42, from 0.70 to 0.37 and from 0.86 to 0.80 stops. On the owner's answer to O8 Blue hour ran a round on twilight frames (the last 49 FiveK pairs fetched): on 24 held-back photos it beats Standard on 11 of 15 decided and is closer to the retoucher, and misses the bar by one clear loss (a lit fountain blown to white). In the owner's blind vote (O9, 2026-11-25) all 24 pairs looked the same, so Blue hour is not released. No round follows here: F62 retired the three landscape styles on 2026-11-25; spec and results [F61](plans/F61-style-round-two.md) |
 | F62 | Auto edits toward a scene goal | L | Implemented behind per-scene release checks. Simple is the default. The scene check is met provisionally: 79/85 sure and owner labels (92.9 %) on a card folder, with an unused folder to confirm it. Free local screening kept 30 of 96 licensed Play Raw pairs. Daylight has a 40-pair blind review ready. The release rounds run on provisional goals (owner, 2026-11-30); measured goals wait for pairs. The rounds are pending. [Spec and evidence](plans/F62-auto.md) |
+| F63 | Auto says why each control stopped | S | planned |
+| F64 | A release that installs | S | planned |
+| F65 | Auto's time per photo | M | planned (measure first) |
+| F66 | Auto keeps the rest of its edit when one part fails a check | M | planned (measure first) |
+| F67 | Selection setup inside the app | M | planned |
+| F68 | Scenes across a folder | M | planned |
+| F69 | Installers (U12 of F49) | L | planned; waits for F64, F67 and the owner: signing, a yes to the build tool, who opens the Windows and Linux builds |
+| F70 | A Style saved from your own edits | M | planned; waits for Auto's first released scene (F62) and the owner's finished photos |
 
 Size: S is a few files and one short spec; M is a new op or module with its tests; L is a new
 subsystem. Status values: planned, spec, building, checking, done. Two more exist since the
@@ -738,28 +751,292 @@ specialized style has passed yet.
 
 ### Next
 
-1. Standard on night frames (O6 of F61): its review rule marks a black sky, and it lifts night
-   shadows to a grey.
-2. The round of Sunset glow, on its own dusk originals.
-3. The owner's own RAW files of overcast and mist for Moody landscape (O2 of F61), and which
-   finished photos have each look (O4).
-5. Finished portraits from the owner or a photographer, for Natural portrait.
+Rewritten on 2026-12-02. F62 retired Blue hour, Sunset glow and Moody landscape (ticket 08): they
+can no longer be run by name, and their rounds are closed. Sunset and mist are scenes of Auto now.
+
+1. Simple on night frames (O6 of F61, which calls it Standard): its review rule marks a black sky,
+   and it lifts night shadows to a grey. Still open, as an item of its own.
+2. The release rounds for sunset and mist are tickets 17 and 19 of F62. They wait for the owner's
+   photos of those scenes (ticket 29, O2).
+3. Finished portraits from the owner or a photographer, for Natural portrait. Portraits under Auto
+   come after the first released landscape scene (F62, "Left out").
+
+## Phase 13: ready for other photographers (added 2026-12-02)
+
+F1 to F62 are built or closed. Two things still stand between the app and a photographer who is
+not its owner.
+
+- **Auto is released for no scene.** It is the style meant to become what the app gives when
+  nothing is chosen, and today it gives Simple on every photo. Every open ticket of
+  [F62](plans/F62-auto.md) waits for the owner: what a daylight edit is, photos for three rounds,
+  the blind votes.
+- **The app installs from a clone of the repository, with a terminal.** So does SAM 3.
+
+The order follows one rule: the loop never idles on the owner. F63 to F68 need no photo, vote or
+decision from the owner. Each is proven by tests and on the development photos that are on disk
+(`out-webloop/f62/`, private). F69 and F70 need the owner, and say what for. The tickets of F62 go
+on as they are; nothing here plans one again. F63, F65 and F66 release no scene. They make the
+next round cheaper to run, readable from its sidecars, and less likely to stop for a reason that
+lies in the engine.
+
+The rules at the end of this file hold for every feature: the spec first, both test suites, the
+stub run with byte-identical default images, the public-repo check. "Done when" names what is
+particular to the feature. Nothing in this phase chooses Auto by default, so no default pixel
+changes. Every gap below was checked against the code on 2026-12-02.
+
+### F63. Auto says why each control stopped (S)
+
+The first feature, small on purpose. It changes no pixel, it is proven on photos that are on disk,
+and what follows on Auto's side is specified and judged from what it records.
+
+- **Why:** a round that stops at the visible-difference bar cannot be explained from its sidecars.
+  `edit/style_target.py::fit` notes a goal measure only when it moved, so "inside its range" and
+  "outside, and nothing helped" look the same, and nothing records the aim or what held a control.
+  Ticket 30 needed a private copy of the fit with counters in it to explain the first daylight
+  round, and left this record out until a round stops at the bar again. With the checks of ticket
+  31 every scene sits under the bar on development photos (medians of 2.11 to 2.46 against 5), so
+  the next round will.
+- **Build:** `fit` fills an optional record, one row per goal measure: its range, where it
+  started, the aim, where it ended, the control with its amount before and after, and one reason
+  from a fixed list (inside the range at the start, reached, the control's limit, the clipping
+  budget, the goal crossed, no gain, scaled back at the last step). `pipeline.py` writes the rows
+  as `audit.auto.measures` on an Auto photo; the notes and the stage order stay as they are.
+  `scripts/auto_release.py why FOLDER` prints the counts and the median share of the way per
+  measure, from sidecars alone, so a held-back round can be read without opening a picture. No
+  config key: the reasons are names, not tuning values.
+- **Done when:** tests in `tests/test_style_target.py` give each reason once on made-up frames;
+  `fit` returns the same settings and notes with and without the record; a Simple sidecar is
+  unchanged; on the 31 development daylight photos Auto's exports are byte-identical before and
+  after, and the table that `why` prints stands in the spec's result beside ticket 30's. No tone
+  report: no op, rule or pixel changes.
+- **Owner:** nothing.
+- **Then:** the table says whether the search itself needs work. On a goal that holds a move, the
+  fit delivered 32 % of the asked rise in brightness, 28 % of the contrast and 12 % of the chroma
+  (ticket 30). Why: not known.
+
+### F64. A release that installs (S)
+
+- **Why:** nobody outside can install a release, because there is none. The version is still
+  0.2.0, the checkout holds no release tag, and `CHANGELOG.md` has 42 sections marked unreleased.
+  The release job would stop at its own check, which looks in the wheel for
+  `autoedit/web/static/index.html`, a page that F49 deleted. Nothing installs the built wheel and
+  runs it. CI runs the tests from the checkout on Linux and macOS; Windows, one of the three
+  platforms the owner named for the app, is not checked.
+- **Build:** `tests/test_packaging.py`: every file under `src/autoedit/configs` and
+  `src/autoedit/web/static` is matched by a `package-data` pattern in `pyproject.toml`, and
+  `__version__` equals the project's version; it needs no build. `release.yml` checks for files
+  that exist. A CI job builds the wheel, installs it with the `ui` extra outside the checkout, and
+  runs `autoedit doctor`, the stub run on a generated smoke corpus and one request for the app's
+  page. `windows-latest` joins the test matrix; a test that fails there is fixed, or listed with
+  its reason. README: installing a release with `pipx`, then `autoedit app`. No new runtime
+  dependency.
+- **Done when:** the packaging test passes, and fails on a copy of `pyproject.toml` that loses a
+  pattern; on the development machine a wheel built into a scratch folder and installed into a
+  fresh environment, with no download, completes the stub run outside the checkout and serves the
+  app's page. Open until the owner's next push and tag: the Windows job and the release job
+  themselves.
+- **Owner:** the version number and the tag; PyPI, or the GitHub release page only (table at the
+  end).
+
+### F65. Auto's time per photo (M, measure first)
+
+- **Why:** when Auto's fault check fails, the edit is applied again at full size for every
+  strength tried: the first render, Simple, then 75, 50, 25 and 12.5 %, and Simple at the end.
+  That is up to seven renders for one export (`pipeline.py::_retry_auto_faults`), though the check
+  reads its picture at analysis size. A render took 5 to 17 seconds on the development sheet
+  (ticket 21). Of the 30 development daylight photos with a goal, 17 end below full strength, so
+  each was rendered at least three times. An Auto folder against the same folder under Simple: not
+  measured. What the app gives by default cannot cost several times what it replaces, and every
+  development round pays the same price.
+- **Build:** measure first: seconds and full-size renders per photo, Simple against Auto, on the
+  31 development daylight photos and the 12-photo sheet. Then the loop tries its strengths on the
+  analysis picture, the way the pipeline already renders a small picture for the app's preview
+  (`process_one(image=...)`), judged by the same `quality.assess_pixels` and `added_faults`. The
+  photo is rendered at full size once, at the strength found, and judged as today; if it fails
+  there, the lower strengths follow at full size.
+  The strengths stay `remediation_factors`. `quality.py`, `quality.toml` and the stage order do
+  not change. The loop decides which render a safety check lets out, so the Planner writes the
+  spec and the Checker reviews it, as for a protected area.
+- **Spec must settle:** the two pictures do not always agree. They gave the same strength on 24 of
+  30 photos in ticket 30's replay; in ticket 31's, one photo of 13 failed at analysis size and
+  passed at full size. No photo may end at a lower strength than today for that reason.
+- **Done when:** the timing table, before and after, stands in the spec; every development photo
+  ends at the strength it ends at today, or is listed with both checks; none ends with a failure
+  in `fault_check`; tests with the fake check of ticket 21 count the full-size renders per case;
+  the tone report on the default run is at 0 and 0. First aim: an Auto folder takes at most twice
+  as long as the same folder under Simple. The measurement may move it.
+- **Owner:** nothing.
+
+### F66. Auto keeps the rest of its edit when one part fails a check (M, measure first)
+
+- **Why:** a photo that fails a fault check is pulled back as a whole: one factor scales every
+  control of the frame and of every region. Both checks of ticket 31 fail for one part of the
+  edit.
+  - `flat_area_made_uneven`: a region's outline lies where the photo has no edge. That is behind
+    8 of the 13 pull-backs on the 31 development daylight photos. On three of them the land region
+    takes in sky between branches; it is every pixel no other region claimed
+    (`segment/resolve.py::landscape_regions`).
+  - `dulled_white`: the goal's brightest percentile reads a clipped sky as 1.0, above its range,
+    and the fit pulls `whites` down. Of the 35 development photos with white on more than 0.02 %
+    of the frame, Auto at full strength takes it under 0.90 on 26.
+  - The price: the 31 fall from a median distance of 3.41 from Simple to 2.30, and the 66 other
+    development photos from 4.22 to 2.32. The patch stays, only fainter: the second blind panel
+    still named a clear halo or blotch on 2 of the 8 photos the flat-area check had pulled back,
+    and greyed or tinted cloud on all 3 that the white check alone had.
+- **Build** (Auto only; each remedy is measured on the 97 development photos before it is kept):
+  1. Whites: the measure of the brightest tones leaves out what is clipped in the original, or
+     the fit holds `whites` there (`edit/style_target.py`).
+  2. Flat areas: the region whose move breaks the flat runs loses that move alone, found by trying
+     the edit without each region on the analysis picture (cheap after F65). Or a region outline
+     that crosses a flat area of the photo is trimmed before the fit (`segment/resolve.py`). The
+     spec takes the one that keeps more of the edit; `flat_runs_broken` is the score.
+  - The whole-edit factors stay as the fallback. A new limit is a key in `auto.toml`. `quality.py`
+    and `quality.toml` do not change, and no check is loosened. The Planner writes the spec and
+    the Checker reviews it, as for a protected area.
+- **Done when:** per remedy, on the 97 development photos, before and after: photos pulled back,
+  the median distance from Simple and photos at 3 or more (today 2.30 and 10 of 31 on daylight,
+  2.32 and 27 of 66 on the rest). A remedy is kept when fewer photos are pulled back, no photo
+  ends with a failure in `fault_check` or a new review mark against Simple, and a fresh blind
+  panel names a clear fault of these kinds on fewer of the photos it acted on than ticket 31's
+  second panel did. A close count goes to a second panel. A golden test holds the fit of a frame
+  without a clipped pixel. Simple, 0 % and an unreleased scene stay byte-identical; the tone
+  report on the default run is at 0 and 0.
+- **Owner:** nothing to build it. Whether a scene then passes is the owner's vote, in the rounds
+  of F62.
+- **Not here:** colour casts, darker land, and highlights lowered that were not white. They come
+  from the goal (ticket 30, O1). Ticket 24 stays on hold as it says.
+
+### F67. Selection setup inside the app (M)
+
+- **Why:** editing a thing the user names is what AutoEdit is for, and it needs SAM 3. Without it
+  the app works on the stub's rough regions and says so. The setup cannot be finished in the app:
+  the Download button in Settings answers missing packages with `pip install '.[sam]'`
+  (`models._hub`) and a refused gated download with `huggingface-cli login`
+  (`models.download`). A photographer without a terminal stops there. The weights are 3.4 GB on
+  the development machine (`models.status`).
+- **Build:** `models.status` names the missing steps in order: the packages, the accepted licence
+  and sign-in, the weights. A tool `models_install` in `web/tools_jobs.py` installs the packages
+  of the `sam` extra into the environment the app runs in, on a click, with the size said first;
+  where that cannot be done, the step shows the one command to copy. `models.download(token=...)`
+  takes a Hugging Face token pasted for this one download and keeps it nowhere. The licence page
+  opens in the browser; the app never accepts a licence for the user. Settings › Region finder
+  and the readiness card show the steps. `models.py` stays lazy, the core dependencies stay as
+  they are, and the stub keeps the app usable throughout. This is a second place where the app
+  reaches the network, on a click only; the Checker reviews what is sent.
+- **Done when:** tests against a fake hub and a fake installer, as in F14: each missing part
+  gives its step; a refused download gives the sign-in step and no terminal command; after a
+  download the token is in no profile file, job log, response or browser storage (a test searches
+  them). A walk through the steps in the browser, against the fakes.
+- **Owner:** one real setup on a machine without the packages, with the owner's own Hugging Face
+  account. Two choices in the table at the end. The older decision "gated SAM 3 flow, or a second
+  segmenter?" stays open; this feature serves the gated flow as it is.
+
+### F68. Scenes across a folder (M)
+
+- **Why:** under Auto the scene chooses the goal, so a wrong scene is a wrong edit. The scene is
+  shown and corrected on one photo at a time, in Photo editor. The folder grid and Automatic edit
+  show none (`static/app/folder.js`, `modes.js`), though every job item carries it. On the owner's
+  card folder the scene matched 79 of 85 sure and owner labels (92.9 %) and, in a batch, 113 of
+  all 147 labels (76.9 %). None of this shows while no scene is released. It shows with the first
+  one.
+- **Build:** the job item gains what the sidecar's `audit.auto` holds: whether Auto was sure,
+  fell back to the broader scene or took the scene from its neighbours, and whether it used
+  Simple (`web/jobs.py`). Folder grid: the scene on each tile, a filter per scene, the unsure
+  photos first, and "Set scene" for the checked photos, which writes the per-photo `scene` that
+  the project stores and a batch passes on today. Automatic edit's result: photos per scene, and
+  the unsure ones as a list that opens in Photo editor. No engine change and no new setting.
+- **Done when:** a test in `tests/test_jobs.py`: a batch reports each photo's scene and how sure
+  Auto was, and a scene set for two photos reaches their sidecars; a walk in the browser with the
+  stub, on the sample set and on a scratch copy of the smoke corpus: tiles, filter, "Set scene",
+  undo, in light and dark and at 375 px.
+- **Owner:** nothing.
+
+### F69. Installers (L, owner)
+
+- **Why:** installing needs Python and a terminal, also after F64. U12 of
+  [F49](plans/UI-minimal.md) has waited since 2026-11-22 for one answer, signing. `autoedit app`
+  has been opened on macOS (F58); on Windows and Linux: not checked.
+- **Waits for:** F64, F67, and the three items under Owner.
+- **Build:** one build per platform that brings its own Python and opens the desktop window: a
+  `.dmg` for macOS on Apple Silicon, an installer for Windows, an AppImage for Linux, made by a
+  job on the release tag. A build holds the core, the app and the stub: no weights, no photo.
+  SAM 3 and its packages come on first use, on a click (the owner's answer of 2026-11-22), and
+  LightCraft as it does today.
+- **Spec must settle:** how an installed app takes torch on first use. F67 installs into a Python
+  environment, and a frozen program has none.
+- **Done when:** on each platform a person without Python installs the build, opens it, takes
+  "Try a sample set" through Automatic edit to an export, and reaches the first step of selection
+  setup; a test lists what a build holds. macOS is checked on the development machine; Windows and
+  Linux by the job and by one person each on a real machine.
+- **Owner:** pay for signing (an Apple Developer ID with notarisation, a Windows certificate), or
+  ship unsigned builds that warn on first open; a yes to installing the build tool; who opens the
+  Windows and the Linux build.
+
+### F70. A Style saved from your own edits (M, owner)
+
+- **Why:** the glossary names a Style that the user saves from their own fine-tuned edits. It does
+  not exist. A user can save a look (F11), accept a habit as a look (F27), save a Recipe (F56), or
+  train the recipe model on pairs (slider values for the whole photo; no evidence yet). None holds
+  a goal per scene. Only the built-in `auto` style may name goals per scene
+  (`styles.py::load_styles`), and the tool that measures a goal from before-and-after pairs is a
+  script of the private rounds (`scripts/style_target.py --pairs`).
+- **Waits for:** the first released scene of Auto (F62, "Left out"). A release is the proof that a
+  goal and the fit beat Simple by eye. And for the owner's photos and vote, below.
+- **Build:** the user's finished photos with their originals (finished in Photo editor, or two
+  folders paired as `autoedit dataset` pairs them) are measured per region as the pairs mode
+  measures a pair, and grouped by scene; that code moves from `scripts/pair_goals.py` into the
+  package. One goal table per scene goes into the profile's `targets.toml` and a style into its
+  `styles.toml`; `load_styles` accepts goals per scene on a profile style. A scene with fewer
+  pairs than `[save] min_photos` in `style.toml` uses Auto's goal and says so. Only numbers are
+  written: no pixels, no file names. The Style stands beside Simple and Auto under Local style and
+  in `--style`; limits, fault checks and strength are Auto's. Landscape scenes first.
+- **Spec must settle:** a goal is a range, and edits that differ much give a wide range that asks
+  little (ticket 30 of F62). Ranges, or the user's median move: decided on F63's record.
+- **Done when:** made-up edits with one planted move per scene give a Style whose render of a
+  fresh frame lies nearer the planted result than Simple's; a scene with too few pairs falls back
+  and says so; a hostile profile file is refused, as in F28; a test finds numbers only in the
+  written files. Then the owner's blind sheet, the Style against Simple on photos it was not
+  measured from: preferred on 7 of 10 or better, the bar of F62.
+- **Owner:** a dozen or more own finished photos of one scene with their originals; the blind
+  vote; the number in `min_photos` (proposed 12, the bar F27 uses for a habit).
+
+### Looked at, and left where it is
+
+- **Portraits under Auto.** They wait for the first released landscape scene and for
+  before-and-after pairs of people (F62, "Left out"). The web loop does not fetch photos of people
+  (F60).
+- **Rounds for twilight, sunset and mist.** Their camera originals have to come from the owner
+  (ticket 29, O2): 6, 1 and 5 are on disk. Of the approved web budgets, Commons has room (323 of
+  600 files) and holds finished pictures; a round on finished pictures goes to the edit that does
+  least (F61). Play Raw has room (96 of 300 pairs), and 769 topics gave those 96 (ticket 12).
+  raw.pixls.us stands at 4.5 of 5 GB and FiveK at its 150 pairs.
+- **A goal that holds a move, not a range.** It waits for ticket 30's O1.
+- **A second segmenter without a gated download.** The owner's decision; every licence is
+  unverified (table at the end).
+- **More genre packs, tested on web photos.** The owner names the kinds first (table at the end).
+- **A switch that evens a folder's brightness in Automatic edit** (D12 of F58). The owner's
+  choice first.
+- **From the ideas below:** Display P3 output, print help, a watch folder, brighter-than-white
+  output, speech, a client's picks, a release checklist. None is built (checked on 2026-12-02),
+  and none stands between the app and another photographer.
 
 ## Ideas, not planned yet (added 2026-11-16)
 
-None has a spec. Whether people want them was not researched, except where it says so.
+None has a spec. Whether people want them was not researched, except where it says so. Checked on
+2026-12-02: three were built since and say so below, and phase 13 takes none of the others.
 
 - **A record of what was edited.** The sidecar already proves that nothing was generated. Two
   uses: a one-page "edit declaration" for photo contests and news desks that limit editing, and
   Content Credentials (the C2PA standard) signed into the export. The second needs a signing
   certificate; how other programs show a self-made one has to be checked first. This fits the
-  product rule better than any other idea here.
+  product rule better than any other idea here. The declaration is built as F42; signing is still
+  an idea.
 - **Search by what is in the photo.** The run already knows the regions of every photo. An index
   over the sidecars answers "all photos with snow and a lake". The same list can be written as
   keywords into the file for stock agencies, and as a first draft of an image description for
-  websites.
+  websites. Built as F41.
 - **Timelapse flicker.** A folder of frames evened in brightness from frame to frame. The
-  machinery is the burst evening of F9.
+  machinery is the burst evening of F9. Built as F43.
 - **Learn from a photo you admire.** Give a reference photo and get, in plain words, how it
   differs from yours (the reference matching exists). It belongs with teaching mode.
 - **Speak instead of type.** A microphone button on the instruction box. Speech must be turned
@@ -768,18 +1045,23 @@ None has a spec. Whether people want them was not researched, except where it sa
   (gain-map JPEG and AVIF). The engine works in standard range; this is a large change.
 - **Print help.** Sharpening for the print size, a warning for colours a printer cannot make,
   a border.
-- **A delivery page.** The contact-sheet pages exist; a client gallery with picks is close.
+- **A delivery page.** The contact-sheet pages exist; a client gallery with picks is close. The
+  page is built as F48 (`autoedit gallery`); a client's picks are not.
 - **Release check.** After the reveal check: "people found in 40 photos; is a signed release on
   file?" A checklist, nothing more.
 - **Needs an owner decision under the content rule, proposed to stay out:** background blur
   (fake shallow focus), skin smoothing and blemish removal, light leaks, dust, frames and
-  watermarks laid over the photo, repairing dust and scratches on scans.
+  watermarks laid over the photo, repairing dust and scratches on scans. One has been decided
+  since: a watermark that the user sets in an export preset was allowed on 2026-11-19 and is built
+  as F48.
 
 ## Later, or not planned
 
 - **Later:** lens corrections for RAW, Display P3 output, a watch folder. (Film grain moved into
-  the plan as F23.)
-- **Proposed by the unattended run of 2026-11-11** (each is a feature of its own, none is built):
+  the plan as F23. Of the lens corrections, colour fringes are built as F46 and vignette profiles
+  as F52; distortion is not built.)
+- **Proposed by the unattended run of 2026-11-11** (each is a feature of its own; three are built
+  since: RAW highlight recovery as F44, masks to the frame edge as F39, the exit code as F40):
   - *RAW highlight recovery.* The RAW files hold cloud detail that the default decode clips to
     flat white (seen with LibRaw's blend mode, [F6 result](plans/F6-highlights.md)). LibRaw's
     own modes are not usable as they are: one darkens every frame, the other turns skies purple.
@@ -801,7 +1083,8 @@ None has a spec. Whether people want them was not researched, except where it sa
   Hiding a region is allowed when the user asks for it, and is always reported (F22, decided
   2026-11-22). Straightening or cropping (F32) asks the owner for a bounded exception too; it
   generates nothing and is reported in the sidecar.
-- **After this plan:** the website (the Studio rebuild and the desktop shell are done as F49).
+- **After this plan:** the website (the Studio rebuild and the desktop shell are done as F49;
+  installers are planned as F69).
 
 ## Rules for every feature
 
@@ -824,7 +1107,7 @@ Open decisions. Each is a one-line change once it is made; the evidence is named
 | Noise reduction on by default? | 100 % crops in `out-features/F7/`; [F7 result](plans/F7-noise.md) | `denoise = true` under `[run]` |
 | Black point on by default? | `out-features/F5/`; [F5 result](plans/F5-black-white-point.md). The run's recommendation: leave it off | `levels = true` under `[run]` |
 | RAW development default | Blind gallery `out-features/galleries/raw-mode/`; table in the [F8 result](plans/F8-defaults.md) | `raw_mode = "preview_ev_headroom"` under `[decode]` |
-| Default backend `sam3` when it is installed? | `autoedit models status`, `autoedit doctor` | `backend = "auto"` under `[segment]` |
+| Default backend `sam3` when it is installed? This is the default of the command line; the app already asks for `auto` (Settings › Region finder) | `autoedit models status`, `autoedit doctor` | `backend = "auto"` under `[segment]` |
 | May a moody look opt out of the darkness check? | [F8 spec](plans/F8-defaults.md) | `preserve_exposure = true` under the look in `looks.toml` |
 | Bursts mode as the default consistency? | [F9 result](plans/F9-shoot-consistency.md) | `consistency = "bursts"` under `[run]` |
 | Gated SAM 3 flow, or a second segmenter? | The candidate list in `ARCHITECTURE.md`, "Adding a segmenter" (licences unverified) | F14 follow-up |
@@ -851,7 +1134,12 @@ Open decisions. Each is a one-line change once it is made; the evidence is named
 | Is grain 25 the right light grain, and should a packaged look carry grain? (F23, unattended run) | `out-features/F23/crops.jpg`; [F23 result](plans/F23-grain.md) | `_GRAIN_SIGMA` in `edit/ops.py`; `grain = N` in a look of `looks.toml` |
 | Fill the holes inside a marked thing? | [F37 result](plans/F37-point-and-tell.md), "Found on the way": SAM 3's mask has holes on dark, even surfaces. Filling them changes what a mark edits against what SAM 3 returned | A small task of its own |
 | The editor (F58): the RAW brightness default (D6); should Automatic edit even a folder's brightness again, or keep exporting each photo on its own as the build does (D12); may LightCraft's remove and fill tools be used in the manual stage (D4) | [F58](plans/F58-editor-sidebar-and-cr2.md), "Decisions for the owner" | The editor's neutral original, Automatic's exports, the edit declaration |
-| Styles (F61): own RAW files of overcast and mist for Moody landscape (O2); which finished photos have the look you mean, per style (O4, started from the three examples); Standard's review marks on low-key photos as an item of its own (O6). Answered on 2026-11-24: FiveK originals may be test photos, the bar counts decided photos, no vote on the galleries of round one | [F61](plans/F61-style-round-two.md), "Decisions for the owner" | The photos, the targets and the start of round two |
+| Styles (F61): the review marks of Simple (Standard, there) on low-key photos, as an item of its own (O6). O2 and O4 asked for photos per style; F62 retired the three landscape styles, and photos are now asked per scene, in the next row. Answered on 2026-11-24: FiveK originals may be test photos, the bar counts decided photos, no vote on the galleries of round one | [F61](plans/F61-style-round-two.md), "Decisions for the owner" | An item of its own for the improvement loop |
+| Auto (F62): what a daylight edit is, as two or three own before-and-after examples of a clear day (ticket 30, O1); camera originals of twilight, sunset and mist from trips nothing here has used (ticket 29, O2); the labels of the daylight pair review (ticket 13); then the blind vote per scene, and whether Auto becomes what the app gives when nothing is chosen (ticket 20) | [F62](plans/F62-auto.md), "Owner steps", and its tickets 13, 20, 29 and 30 | A goal table for daylight; `released = true` per scene in `auto.toml`; the default style |
+| The first release since 0.2.0 (F64): which version number, and PyPI or the GitHub release page only? The tag is the owner's push | F64. Whether the name is free on PyPI was not checked: nothing was fetched | `version` in `pyproject.toml` and `__version__`; a Trusted Publisher on PyPI |
+| Selection setup in the app (F67): may the app install the SAM 3 packages into its own environment on a click, and take a Hugging Face token for the one download, kept nowhere? One real setup on a machine without them is the owner's step | F67; 3.4 GB of weights on the development machine | Both steps stay in the app, or it shows the commands as today |
+| Installers (F69): pay for an Apple Developer ID and a Windows signing certificate, or ship unsigned builds that warn on first open? A yes to installing the build tool. Who opens the Windows and the Linux build? | [UI-minimal](plans/UI-minimal.md), "Decisions for the owner"; F69 | Signing in the release job, or a README line about the warning |
+| A Style from your own edits (F70): how many finished photos of a scene before it gets a goal of its own (proposed 12, as for a habit in F27)? A dozen or more own finished photos of one scene with their originals, and the blind vote | F70; ticket 30 of F62 on what a few examples give | `[save] min_photos` in `style.toml` |
 
 Things only the owner can do, left open by the unattended run:
 
