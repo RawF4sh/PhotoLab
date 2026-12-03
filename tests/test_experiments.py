@@ -9,6 +9,8 @@ import numpy as np
 from PIL import Image as PILImage
 import pytest
 
+pytest.importorskip("resource", reason="autoedit.experiments reads peak memory from `resource`, "
+                                       "which Windows lacks; the tool serves the quality benchmark")
 from autoedit import experiments as ex
 from autoedit.captures import sha256_file, stable_hash
 from autoedit.contract import RunConfig

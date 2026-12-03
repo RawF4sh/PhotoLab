@@ -45,7 +45,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "autoedit" = ["configs/*.toml"]
-"autoedit.web" = ["static/*", "static/app/*"]
+"autoedit.web" = ["static/app/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

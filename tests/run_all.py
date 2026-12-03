@@ -120,6 +120,11 @@ def main(argv=None) -> int:
             skipped += 1
             print(f"SKIP {tf.name}: {why}")
             continue
+        except fails:            # a file that cannot be imported fails as one; the rest still run
+            failed += 1
+            print(f"FAIL {tf.name}: cannot be imported")
+            traceback.print_exc()
+            continue
         for name, fn in inspect.getmembers(mod, inspect.isfunction):
             if not name.startswith("test_"):
                 continue

@@ -1,0 +1,41 @@
+"""The wheel ships every data file the package reads, and the version is said once (F64). No build."""
+import tomllib
+from pathlib import Path
+
+import autoedit
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
+
+
+def _pyproject():
+    return tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+
+
+def data_files():
+    """The files the package reads from its data folders, hidden files apart, as wheel paths."""
+    return {p.relative_to(SRC).as_posix() for folder in ("autoedit/configs", "autoedit/web/static")
+            for p in (SRC / folder).rglob("*") if p.is_file() and not p.name.startswith(".")}
+
+
+def problems(package_data):
+    """What `package-data` gets wrong: data files no pattern ships, and patterns that ship nothing.
+    A pattern selects as setuptools reads it: a glob in the package's folder."""
+    selected = {(package, pattern): {p.relative_to(SRC).as_posix()
+                                     for p in (SRC / package.replace(".", "/")).glob(pattern) if p.is_file()}
+                for package, patterns in package_data.items() for pattern in patterns}
+    shipped = set().union(*selected.values())
+    return sorted(data_files() - shipped) + [f"{package}: {pattern} ships nothing"
+                                             for (package, pattern), files in selected.items() if not files]
+
+
+def test_every_data_file_is_shipped_and_losing_any_pattern_is_caught():
+    package_data = _pyproject()["tool"]["setuptools"]["package-data"]
+    assert data_files() and problems(package_data) == []
+    for package, patterns in package_data.items():
+        for pattern in patterns:
+            assert problems({**package_data, package: [p for p in patterns if p != pattern]}), pattern
+
+
+def test_the_package_version_is_the_projects():
+    assert autoedit.__version__ == _pyproject()["project"]["version"]

@@ -3,6 +3,21 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses [SemVer](https://semver.org/).
 
+## [Unreleased] — A release that installs (F64)
+
+- `tests/test_packaging.py` checks, without a build, that the `package-data` patterns select every
+  file under `autoedit/configs` and `autoedit/web/static`, that every pattern selects a file, and
+  that `__version__` is the project's version. The pattern `static/*`, empty since F49, is gone.
+- The release job checks the wheel against the checkout's data files, not a list that had gone
+  stale, and stops when the tag is not `v` plus the project's version. PyPI waits for the
+  repository variable `PUBLISH_TO_PYPI`; without it a tag makes a GitHub release.
+- CI builds the wheel, installs it with the `ui` extra outside the checkout, and runs
+  `autoedit doctor`, a stub run on a generated smoke corpus and one request for the app's page.
+  Windows joins the test matrix. `tests/run_all.py` counts a test file that cannot be imported as
+  a failure and runs the rest; `tests/test_experiments.py` is skipped where Python has no
+  `resource` module.
+- README: installing a release with `pipx`, then `autoedit app`.
+
 ## [Unreleased] — Auto says why each control stopped (F63)
 
 - An Auto photo's sidecar records its fit under `audit.auto.measures`: per goal measure of the

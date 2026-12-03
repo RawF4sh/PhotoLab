@@ -49,6 +49,21 @@ explained in a `<name>.autoedit.json` sidecar (detected concepts, stats, setting
 
 ## Install
 
+**A release** needs Python 3.11 or later and [pipx](https://pipx.pypa.io). Pick a version on the
+[releases page](https://github.com/RawF4sh/AutoEdit/releases) and put it in place of `X.Y.Z`:
+
+```bash
+pipx install "autoedit[app] @ https://github.com/RawF4sh/AutoEdit/releases/download/vX.Y.Z/autoedit-X.Y.Z-py3-none-any.whl"
+autoedit app                # the desktop window; `autoedit ui` opens the same app in a browser tab
+```
+
+pipx keeps AutoEdit in an environment of its own and puts `autoedit` on your path. If pipx itself
+runs on an older Python, add `--python python3.12` (any 3.11 or later). The extras below go in the
+brackets too, for example `autoedit[app,sam]`. On Linux the window also needs a GTK or Qt backend
+(for Qt: `pipx inject autoedit "pywebview[qt]"`); `autoedit ui` needs neither.
+
+**From a checkout:**
+
 ```bash
 pip install -e .            # core: numpy, Pillow, pydantic (runs now with the stub segmenter)
 pip install -e '.[sam]'     # + torch + SAM 3 (real open-vocab masks; GPU recommended)
