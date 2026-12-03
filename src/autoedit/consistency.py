@@ -479,12 +479,14 @@ def median_fit(plans):
     """Per-region medians of the controls that were fitted on at least one frame.
 
     Only frames containing that region vote. An absent control on an existing region is zero.
+    Regions and controls keep the order they are first met in: `pull_fit` adds the controls in
+    that order, and a shoot photo's notes list them so.
     """
     medians = {}
-    for region in {r for plan in plans for r in plan}:
+    for region in dict.fromkeys(r for plan in plans for r in plan):
         votes = [plan[region] for plan in plans if region in plan]
         medians[region] = {key: _median([v.get(key, 0.0) for v in votes])
-                           for key in {k for v in votes for k in v}}
+                           for key in dict.fromkeys(k for v in votes for k in v)}
     return medians
 
 

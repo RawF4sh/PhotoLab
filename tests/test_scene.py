@@ -56,6 +56,14 @@ def test_shoot_mist_consensus_preserves_sunset_twilight_transition_and_people():
     assert np.allclose(results, [.45, .5, .55]) and medians["sky"]["exposure"] == -.7
 
 
+def test_shoot_medians_keep_the_order_their_regions_and_controls_are_first_met_in():
+    # The order reaches a shoot photo's notes; iterating a set made it follow the hash seed.
+    keys = ["exposure", "contrast", "highlights", "shadows", "whites", "blacks", "vibrance", "curve"]
+    medians = consistency.median_fit([{"global": dict.fromkeys(keys[:5], .1), "sky": {"exposure": .1}},
+                                      {"land": {"vibrance": 2.0}, "global": dict.fromkeys(keys[3:], .2)}])
+    assert list(medians) == ["global", "sky", "land"] and list(medians["global"]) == keys
+
+
 def test_a_frame_without_its_own_sky_takes_its_neighbours_and_a_frame_with_one_keeps_it():
     cfg = dict(window_min=10, min_frames=2, min_share=.75)
     take = consistency.neighbour_scenes
