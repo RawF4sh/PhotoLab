@@ -18,6 +18,17 @@ CONTROLS = {"p50": "exposure", "p10": "shadows_ev", "p90": "highlights", "lstd":
             "blue_sat": "hsl_blue_sat", "p99": "whites", "interquartile": "curve",
             "highlight_warmth": "grade_highlights_temp", "shadow_warmth": "grade_shadows_temp"}
 
+# Why a goal measure ended where it did (F63), one per measure in `fit`'s record:
+#   inside       it started inside its range, so nothing was asked of it
+#   reached      the search stopped where its next step would carry the measure past its aim,
+#                or the measure was at its aim when its turn came
+#   limit        its control ran to, or stood at, the end of its travel, or the region forbids it
+#   clipping     the next step clipped more pixels than the budget allows
+#   crossed      another control had carried it past its aim, and its own control did not bring it back
+#   no_gain      a further step of its control brought the measures as a whole no nearer their aims
+#   scaled_back  its control moved, and the check on the whole picture kept less of the plan, or none
+REASONS = ("inside", "reached", "limit", "clipping", "crossed", "no_gain", "scaled_back")
+
 
 def features(rgb, mask=None, keys=None):
     """Reference features plus Auto's tonal range and split-colour measurements."""
@@ -108,6 +119,28 @@ def _loss(features, goals):
     return sum(abs(features[k] - value) for k, value in goals.items())
 
 
+def _rows(goals, ranges, first, end, strength, aim, base, search, final, stops, kept):
+    """`fit`'s record: one row per goal measure, measured on the sample the search reads. The aim is
+    where the requested strength asks the measure to go; `kept` is the share of the plan the check on
+    the whole picture let through (None: none of it)."""
+    rows = []
+    for key in goals:
+        lo, hi = ranges[key]
+        control = CONTROLS[key]
+        before = float(base.get(control, 0.0))
+        if lo <= first[key] <= hi:
+            reason = "inside"
+        elif kept != 1 and search.get(control, before) != before:
+            reason = "scaled_back"
+        else:
+            reason = stops.get(key, "reached")
+        rows.append({"measure": key, "range": [float(lo), float(hi)], "start": first[key],
+                     "aim": first[key] + strength * (_aimed(first[key], lo, hi, aim) - first[key]),
+                     "end": end[key], "control": control, "before": before,
+                     "after": float(final.get(control, 0.0)), "reason": reason})
+    return rows
+
+
 def held_settings(settings, frame_ev, base_ev, ceiling=None):
     """Take back an additional frame lift, leaving a lamp's original highlight rolloff in place."""
     before = settings.get("exposure", 0.0)
@@ -160,13 +193,16 @@ def bound_fit(frame, regions, base_frame, base_regions, limits):
 
 
 def fit(source, base, ranges, strength, limits, safety, mask=None, global_after=None, held_regions=(),
-        caps=None, forbidden=(), aim=0.0, auto=False):
+        caps=None, forbidden=(), aim=0.0, auto=False, record=None):
     """Search the existing edit controls toward the nearest edges. A successful step must
     improve the requested measurements without crossing its target or the clipping budget.
 
     `caps` ({op: largest magnitude}) and `forbidden` (op names) are the region's own rails from
     concepts.toml. The search stays inside them, so what it measures and reports is what the
     region policy lets through afterwards.
+
+    `record`, a list, receives one row per goal measure (`_rows`, with a reason from REASONS).
+    It changes nothing the fit returns.
     """
     if not ranges or ranges.get("hold") or strength <= 0:
         return base, []
@@ -195,13 +231,25 @@ def fit(source, base, ranges, strength, limits, safety, mask=None, global_after=
     fit_strength = 1.0 if auto else strength
     goals = {k: first[k] + fit_strength * (_aimed(first[k], lo, hi, aim) - first[k])
              for k, interval in ranges.items() if k in CONTROLS for lo, hi in [interval]}
+    stops, carried = {}, set()      # the record's reasons, from what ended each control's search
+
+    def done(final, notes, search=base, kept=None):
+        if record is not None:
+            end = first if final == base else features(render(small, final), sample_mask, ranges.keys())
+            record.extend(_rows(goals, ranges, first, end, strength, aim, base, search, final, stops, kept))
+        return final, notes
+
     if not goals or _loss(first, goals) < 1e-6:
-        return base, []
+        return done(base, [])
     current_features = first
     for key, goal in goals.items():
         control = CONTROLS[key]
         start = current_features[key]
+        if (start - goal) * np.sign(goal - first[key]) > 1e-5:
+            carried.add(key)
+        stops[key] = "limit"
         if abs(goal - start) < 1e-5:
+            stops[key] = "reached"
             continue
         if control in forbidden:
             continue
@@ -220,7 +268,7 @@ def fit(source, base, ranges, strength, limits, safety, mask=None, global_after=
         bound = upper if goal > start else lower
         if (bound - initial) * (goal - start) <= 0:
             continue
-        near, far = 0.0, 1.0
+        near, far, took = 0.0, 1.0, 0.0
         before = dict(best)
         error = _loss(current_features, goals)
         for _ in range(8):
@@ -231,14 +279,22 @@ def fit(source, base, ranges, strength, limits, safety, mask=None, global_after=
             crossed = (measured[key] - goal) * (goal - start) > 0
             if crossed or not clipping_ok(small, rgb, safety, sample_mask):
                 far = fraction
+                stops[key] = "reached" if crossed else "clipping"   # the nearest refusal is what held it
             else:
                 near = fraction
                 loss = _loss(measured, goals)
                 if loss < error:
                     best, current_features, error = trial, measured, loss
+                    took = fraction
+        if near > took:
+            stops[key] = "no_gain"
+    for key in carried:
+        if stops[key] != "reached":
+            stops[key] = "crossed"
 
     if best == base:
-        return base, []
+        return done(base, [])
+    search = dict(best)
     if auto:
         for key in best:
             initial = base.get(key, 0.0)
@@ -279,5 +335,5 @@ def fit(source, base, ranges, strength, limits, safety, mask=None, global_after=
             moves.append(f"shadow lift {candidate['shadows_ev'] - base.get('shadows_ev', 0):+.2f} EV")
         explanation = [f"{k} {original[k]:.3f} → {measured[k]:.3f} (range {ranges[k][0]:g}..{ranges[k][1]:g})"
                        for k in goals if abs(original[k] - measured[k]) > .001]
-        return candidate, [*moves, *explanation] or ["adjusted toward measured range"]
-    return base, []
+        return done(candidate, [*moves, *explanation] or ["adjusted toward measured range"], search, factor)
+    return done(base, [], search)

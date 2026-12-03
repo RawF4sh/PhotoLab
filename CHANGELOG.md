@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses [SemVer](https://semver.org/).
 
+## [Unreleased] — Auto says why each control stopped (F63)
+
+- An Auto photo's sidecar records its fit under `audit.auto.measures`: per goal measure of the
+  frame and of each region, its range, where it started, the aim, where it ended, its control's
+  amount before and after, and why the control stopped (`inside`, `reached`, `limit`,
+  `clipping`, `crossed`, `no_gain` or `scaled_back`). No pixel, setting or note changes.
+- `scripts/auto_release.py why FOLDER` prints those counts per goal measure, with the median
+  share of the way to the aim, from the sidecars alone: no picture is opened and no file named.
+- Fixed: an Auto photo in a shoot lists its fitted controls in the same order on every run. The
+  shoot's medians were built by iterating Python sets, so the order followed the hash seed. No
+  value or pixel depended on it.
+
 ## [Unreleased] — Scene-based Auto (F62)
 
 - The local editor and Automatic workspace offer Simple and Auto. Simple is the default.

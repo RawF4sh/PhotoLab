@@ -749,6 +749,7 @@ class Pipeline:
                         auto_audit["fallback"] or f"Auto goal: {style.target}, strength {strength:.0%}."]
                        if auto_audit else [])
         style_cap = None    # the style's lift budget in EV, when one applies to this photo
+        measures = []       # F63: each goal measure of Auto's fit, and why its control stopped
         if target:
             if not is_raw(path) or img.source_bits <= 8 or not cfg.denoise:
                 limits["exposure"] = min(2.0, limits.get("exposure", 2.0))
@@ -758,9 +759,11 @@ class Pipeline:
             before_ev = global_settings.get("exposure", 0.0)
             base_global = global_settings.copy()
             base_regions = {k: dict(v) for k, v in region_settings.items()}
+            rows = [] if auto_active else None
             global_settings, moves = style_target.fit(proxy.rgb, global_settings,
                 target.get("global", {}), strength, limits, safety, held_regions=held_regions,
-                aim=style.aim, auto=auto_active)
+                aim=style.aim, auto=auto_active, record=rows)
+            measures += [{"region": "global", "table": "global", **row} for row in rows or ()]
             if moves:
                 style_notes.append(f"{style.label}, frame: " + ", ".join(moves))
             elif target.get("global"):
@@ -780,9 +783,13 @@ class Pipeline:
                         style_notes.append(f"{style.label}: held {region.name} back from the frame lift by {reduction:.2f} EV")
                     continue
                 rails = meta_for(region.name, self.meta)
+                rows = [] if auto_active else None
                 fitted, changes = style_target.fit(proxy.rgb, current, ranges, strength, limits, safety,
                                                    mask=region.mask, global_after=global_settings,
-                                                   caps=rails.max_ops, forbidden=rails.forbidden_ops, aim=style.aim, auto=auto_active)
+                                                   caps=rails.max_ops, forbidden=rails.forbidden_ops, aim=style.aim,
+                                                   auto=auto_active, record=rows)
+                table = region.name if region.name in target else "sky" if region.name == "cloud" else "land"
+                measures += [{"region": region.name, "table": table, **row} for row in rows or ()]
                 if changes:
                     region_settings[region.name] = fitted
                     style_notes.append(f"{style.label}, {region.name}: " + ", ".join(changes))
@@ -814,6 +821,7 @@ class Pipeline:
             changes = {"global": changed(base_global, global_settings)}
             changes.update({name: changed(base_regions.get(name, {}), vals) for name, vals in region_settings.items()})
             auto_audit["controls"] = {name: vals for name, vals in changes.items() if vals}
+            auto_audit["measures"] = measures
             for name, vals in auto_audit["controls"].items():
                 style_notes.append(f"Auto fitted {name}: " + ", ".join(f"{k} {v:+.3g}" for k, v in vals.items()))
 

@@ -175,3 +175,127 @@ def test_pair_limit_uses_the_slider_that_recreates_a_known_colour_edit():
     rgb = np.random.default_rng(61).uniform(.1, .75, (20, 24, 3)).astype(np.float32)
     for controls in ({"tint": 50.}, {"grade_highlights_temp": 100.}):
         assert infer_controls(rgb, apply_ops(rgb, controls)) == controls
+
+
+# F63: Auto's fit says why each control stopped.
+
+def _noisy(level, size=(60, 80)):
+    import numpy as np
+    return np.clip(np.random.default_rng(3).normal(level, .03, (*size, 3)), 0, 1).astype(np.float32)
+
+
+def _one_frame_per_reason():
+    """(reason, frame, ranges, limits, options, the measure that shows the reason)."""
+    import numpy as np
+    clip = _noisy(.25)
+    clip[::3] = .93                 # a third of the frame just under the clipping level
+    strip = _noisy(.30)
+    strip[:, :12] = .10             # sets the 10th percentile, which the frame's lift carries past its aim
+    wide = np.concatenate([_noisy(.30, (60, 60)), _noisy(.60, (60, 20))], axis=1)
+    lamps = _noisy(.25, (320, 320))
+    lamps[1::2, 1::2] = .95         # bright pixels between the ones the search's sample reads
+    return [
+        ("inside", _noisy(.30), {"p50": [.2, .6]}, {"exposure": 1.5}, {}, "p50"),
+        ("reached", _noisy(.30), {"p50": [.4, .5]}, {"exposure": 1.5}, {}, "p50"),
+        ("limit", _noisy(.30), {"p50": [.4, .5]}, {"exposure": .05}, {}, "p50"),
+        ("clipping", clip, {"p50": [.6, .7]}, {"exposure": 1.5}, {}, "p50"),
+        ("crossed", strip, {"p50": [.4, .5], "p10": [.11, .12]}, {"exposure": 1.5, "shadows_ev": 1},
+         {"forbidden": ("shadows_ev",)}, "p10"),
+        ("no_gain", wide, {"p50": [.4, .5], "p90": [.3, .32]}, {"exposure": 1.5, "highlights": 50}, {}, "p50"),
+        ("scaled_back", lamps, {"p50": [.4, .5]}, {"exposure": 1.5}, {}, "p50"),
+    ]
+
+
+def test_the_fit_record_gives_each_reason_once_and_changes_nothing():
+    from autoedit.edit import style_target as fitting
+    from autoedit.quality import load_quality_config
+    quality = load_quality_config()
+    seen = []
+    for reason, rgb, ranges, limits, options, measure in _one_frame_per_reason():
+        for auto in (False, True):      # the record changes nothing, under either set of rules
+            assert (fitting.fit(rgb, {}, ranges, .7, limits, quality, auto=auto, record=[], **options)
+                    == fitting.fit(rgb, {}, ranges, .7, limits, quality, auto=auto, **options))
+        record = []
+        result = fitting.fit(rgb, {}, ranges, 1.0, limits, quality, auto=True, record=record, **options)
+        assert result == fitting.fit(rgb, {}, ranges, 1.0, limits, quality, auto=True, **options)
+        assert [row["measure"] for row in record] == list(ranges)
+        row = next(row for row in record if row["measure"] == measure)
+        assert row["reason"] == reason, (reason, row)
+        assert row["control"] == fitting.CONTROLS[measure] and row["range"] == ranges[measure]
+        assert row["before"] == 0.0 and row["after"] == result[0].get(row["control"], 0.0)
+        seen.append(reason)
+        if reason == "inside":
+            assert row["start"] == row["aim"] == row["end"]
+        if reason == "reached":
+            assert abs(row["end"] - row["aim"]) < .01 < row["aim"] - row["start"]
+        if reason == "crossed":
+            assert row["end"] > row["aim"] > row["start"]     # carried past its aim by the lift
+        if reason == "scaled_back":
+            assert result == ({}, [])                         # the whole picture let none of it through
+    assert sorted(seen) == sorted(fitting.REASONS)
+    # A fit that does not run records nothing.
+    for ranges, strength in (({}, 1.0), ({"hold": True}, 1.0), ({"p50": [.4, .5]}, 0.0)):
+        record = []
+        fitting.fit(_noisy(.30), {}, ranges, strength, {"exposure": 1.5}, quality, record=record)
+        assert record == []
+
+
+def test_a_row_takes_one_reason_by_precedence():
+    """inside, then scaled_back, then crossed, then what ended the control's own search."""
+    import numpy as np
+    from autoedit.edit import style_target as fitting
+    from autoedit.quality import load_quality_config
+    quality = load_quality_config()
+
+    def reasons(rgb, ranges, limits):
+        record = []
+        settings, _ = fitting.fit(rgb, {}, ranges, 1.0, limits, quality, auto=True, record=record)
+        return settings, {row["measure"]: row for row in record}
+
+    # Lamps between the sample's pixels let half the plan through. The colour stays inside its range,
+    # so its vibrance, moved to hold it against the lift, is still `inside`.
+    lamps = _noisy(.25, (320, 320)) * np.float32([1.15, 1.0, .85])
+    lamps[1::2, 1::2] = .70
+    chroma = fitting.features(lamps[::2, ::2])["chroma"]
+    settings, rows = reasons(lamps, {"p50": [.4, .5], "chroma": [chroma - .02, chroma + .02]},
+                             {"exposure": 1.5, "vibrance": 60})
+    assert rows["p50"]["reason"] == "scaled_back" and 0 < settings["exposure"] == rows["p50"]["after"]
+    assert rows["chroma"]["reason"] == "inside" and rows["chroma"]["after"] < 0
+    # The lift carries the 10th percentile past its aim; shadows may move back 0.1 EV only.
+    strip = _noisy(.30, (320, 320))
+    strip[:, :48] = .10
+    limits = {"exposure": 1.5, "shadows_ev": .1}
+    _, rows = reasons(strip, {"p50": [.4, .5], "p10": [.11, .12]}, limits)
+    assert rows["p10"]["reason"] == "crossed" and rows["p10"]["end"] > rows["p10"]["aim"]
+    _, rows = reasons(strip, {"p50": [.4, .5], "p10": [.11, .12]}, {**limits, "shadows_ev": 1})
+    assert rows["p10"]["reason"] == "reached"           # its own control brought it back
+    strip[1::2, 1::2] = .80
+    _, rows = reasons(strip, {"p50": [.4, .5], "p10": [.11, .12]}, limits)
+    assert rows["p10"]["reason"] == rows["p50"]["reason"] == "scaled_back"
+
+
+def test_an_auto_photo_records_its_fit_per_region_and_simple_records_nothing():
+    import numpy as np
+    from unittest.mock import Mock
+    from autoedit.contract import RunConfig
+    from autoedit.edit.style_target import REASONS
+    from autoedit.imageio import Image
+    from autoedit.pipeline import Pipeline
+    from autoedit.segment.base import RegionMask
+    rgb = np.clip(np.random.default_rng(5).normal(.3, .04, (96, 128, 3)), 0, 1).astype(np.float32)
+    rgb[:40] = np.clip(rgb[:40] * [.9, 1.0, 1.25] + .15, 0, 1)
+    sky = np.zeros(rgb.shape[:2], bool)
+    sky[:40] = True
+
+    def audit(**options):
+        pipe = Pipeline.build(RunConfig(backend="stub", scene="daylight", **options))
+        pipe.segmenter = Mock()
+        pipe.segmenter.segment.return_value = [RegionMask("sky", sky, .9), RegionMask("mountain", ~sky, .9)]
+        return pipe.process_one("scene.jpg", image=Image(rgb), do_apply=False)[1].audit
+
+    measures = audit(style="auto", auto_unreleased=True)["auto"]["measures"]
+    assert {(row["region"], row["table"]) for row in measures} == {("global", "global"), ("sky", "sky"),
+                                                                     ("mountain", "land")}
+    assert {row["reason"] for row in measures} <= set(REASONS)
+    assert "measures" not in audit(style="auto")["auto"]           # an unreleased scene gives Simple
+    assert "auto" not in audit(style="standard")

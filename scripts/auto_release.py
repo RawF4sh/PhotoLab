@@ -10,10 +10,15 @@ after inspecting a clean photo). Files and individual results stay in the privat
 A goal with no screened pairs is provisional. Its round opens a gallery only with --provisional;
 the round record and the vote line then name the goal, and so does the release decision.
 
+`why` reads what Auto's fit recorded in the sidecars of a folder (F63) and prints, per goal
+measure, where it started, the reasons its control stopped and the median share of the way. It
+opens no picture and names no file, so a round held back at the bar can be read.
+
   python -I scripts/auto_release.py measure twilight comparisons.json report.json
   python -I scripts/auto_release.py gallery twilight comparisons.json panel.json gallery
   python -I scripts/auto_release.py gallery --provisional twilight comparisons.json panel.json gallery
   python -I scripts/auto_release.py vote gallery/manifest.csv gallery/results.csv
+  python -I scripts/auto_release.py why round/auto
 """
 
 import argparse
@@ -23,6 +28,7 @@ import tempfile
 import json
 import statistics
 import sys
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -33,6 +39,7 @@ from blindtest import _load_entries, render_comparison, score
 from web_round import checksum, review_kinds
 from autoedit.contract import Result, RunConfig
 from autoedit.edit.oklab import linear_to_oklab
+from autoedit.edit.style_target import REASONS
 from autoedit.imageio import downscale_long_edge, load_image, srgb_to_linear
 from autoedit.quality_runner import write_json
 from autoedit.scene import LANDSCAPES
@@ -233,6 +240,38 @@ def vote_line(manifest, results):
                     f"{record['goal']} goal {record['target']} ({record['calibration_pairs']} screened pairs).")
 
 
+def why(folder):
+    """The fit's record (`audit.auto.measures`) of every Auto sidecar in `folder`, as a table:
+    per goal measure, where it started against its range (and how often a measure inside its range
+    still had its control moved, to hold it against another control's move), whether it ended
+    inside, how often each reason held its control, and the median share of the way to its aim of
+    those that started outside."""
+    scenes, groups = Counter(), {}
+    for path in sorted(Path(folder).glob("*.autoedit.json")):
+        auto = json.loads(path.read_text()).get("audit", {}).get("auto") or {}
+        if auto.get("measures"):
+            scenes[auto.get("scene")] += 1
+            for row in auto["measures"]:
+                groups.setdefault(f"{row['table']} {row['measure']}", []).append(row)
+    if not groups:
+        raise ValueError("no Auto sidecar in this folder records its fit")
+    lines = [f"{sum(scenes.values())} photos with a recorded fit, by scene: {dict(sorted(scenes.items()))}", "",
+             "| Goal measure | Rows | Inside at the start | Inside, its control moved | Below / above | Ended inside | "
+             + " | ".join(r.replace("_", " ") for r in REASONS[1:]) + " | Median share of the way |",
+             "|---|" + "---:|" * (len(REASONS) + 5)]
+    for name, rows in groups.items():
+        outside = [r for r in rows if r["reason"] != "inside"]
+        held = sum(r["after"] != r["before"] for r in rows if r["reason"] == "inside")
+        below = sum(r["start"] < r["range"][0] for r in outside)
+        ended = sum(r["range"][0] <= r["end"] <= r["range"][1] for r in outside)
+        counts = Counter(r["reason"] for r in rows)
+        shares = [(r["end"] - r["start"]) / (r["aim"] - r["start"]) for r in outside if r["aim"] != r["start"]]
+        share = f"{round(100 * statistics.median(shares))} %" if shares else "–"
+        lines.append(f"| {name} | {len(rows)} | {counts['inside']} | {held} | {below} / {len(outside) - below} | "
+                     f"{ended} | " + " | ".join(str(counts[r]) for r in REASONS[1:]) + f" | {share} |")
+    return "\n".join(lines)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -248,11 +287,14 @@ if __name__ == "__main__":
     sub = commands.add_parser("vote")
     sub.add_argument("manifest", type=Path)
     sub.add_argument("results", type=Path)
+    commands.add_parser("why").add_argument("folder", type=Path)
     args = parser.parse_args()
     if args.action == "measure":
         write_json(args.out, measure(args.manifest, args.scene))
     elif args.action == "gallery":
         gallery(args.manifest, args.scene, json.loads(args.panel.read_text()), args.out, args.provisional)
+    elif args.action == "why":
+        print(why(args.folder))
     else:
         passed, line = vote_line(args.manifest, args.results)
         print(line)

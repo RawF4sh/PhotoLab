@@ -3,6 +3,7 @@ import csv
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import sys
 
 import numpy as np
@@ -192,3 +193,32 @@ def test_provisional_is_only_for_a_goal_without_screened_pairs_and_a_measured_ro
     release.gallery(manifest, "sunset", _clean_panel(manifest), out)
     record = json.loads((out / "scene-round.json").read_text())
     assert (record["goal"], record["target"], record["calibration_pairs"]) == ("measured", "auto_sunset", 45)
+
+
+def test_why_reads_the_fit_record_from_sidecars_alone(tmp_path):
+    def row(table, measure, start, end, reason, after=0.0, lo=.4, hi=.5):
+        aim = start if lo <= start <= hi else .45
+        return {"region": table, "table": table, "measure": measure, "range": [lo, hi], "start": start,
+                "aim": aim, "end": end, "control": "exposure", "before": 0.0, "after": after, "reason": reason}
+    photos = [[row("global", "p50", .30, .45, "reached"), row("sky", "chroma", .2, .3, "limit")],
+              [row("global", "p50", .45, .45, "inside", after=-.3), row("sky", "chroma", .6, .6, "no_gain")],
+              [row("global", "p50", .20, .25, "clipping")]]
+    for i, measures in enumerate(photos):
+        (tmp_path / f"secret-{i}.autoedit.json").write_text(
+            json.dumps({"audit": {"auto": {"scene": "daylight", "measures": measures}}}))
+    (tmp_path / "secret-simple.autoedit.json").write_text(json.dumps({"audit": {}}))
+    text = release.why(tmp_path)
+    assert text.splitlines()[0] == "3 photos with a recorded fit, by scene: {'daylight': 3}"
+    # Shares of the way: 100 % and 20 % for the frame, 40 % and 0 % for the sky. The frame's inside
+    # measure had its control moved, to hold it against another control's move.
+    assert "| global p50 | 3 | 1 | 1 | 2 / 0 | 1 | 1 | 0 | 1 | 0 | 0 | 0 | 60 % |" in text
+    assert "| sky chroma | 2 | 0 | 0 | 1 / 1 | 0 | 0 | 1 | 0 | 0 | 1 | 0 | 20 % |" in text
+    assert "secret" not in text
+    run = subprocess.run([sys.executable, "-I", str(Path(release.__file__)), "why", str(tmp_path)],
+                         capture_output=True, text=True)
+    assert run.returncode == 0 and run.stdout.strip() == text
+    empty = tmp_path / "simple"
+    empty.mkdir()
+    (tmp_path / "secret-simple.autoedit.json").rename(empty / "secret-simple.autoedit.json")
+    with pytest.raises(ValueError, match="records its fit"):
+        release.why(empty)

@@ -365,8 +365,9 @@ def test_auto_is_pulled_back_for_a_fault_it_adds():
     assert audit["safety_attempts"][0] == {"strength": 1.0, "failures": [halo]}
     assert halo in result.notes[-1] and decisions == segmentations == 1
     with patch_assess(fake):
-        plain, _ = pipe.process_one("retry.jpg", image=image, auto_strength=.75, batch_group="one shoot")
+        plain, again = pipe.process_one("retry.jpg", image=image, auto_strength=.75, batch_group="one shoot")
     assert np.array_equal(pixels, plain)
+    assert audit["measures"] and audit["measures"] == again.audit["auto"]["measures"]   # the accepted fit's record (F63)
     # Simple already fails the check and Auto's own step fails it again at full strength.
     fake.table = {(None, 0.0): [texture], (None, .75): [texture], (None, 1.0): [texture], (0.0, 1.0): [texture]}
     (pixels, result), *_ = _run(pipe, image, fake)
