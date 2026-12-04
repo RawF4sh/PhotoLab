@@ -32,7 +32,7 @@ REASONS = ("inside", "reached", "limit", "clipping", "crossed", "no_gain", "scal
 
 def features(rgb, mask=None, keys=None):
     """Reference features plus Auto's tonal range and split-colour measurements."""
-    result = reference_features(rgb, mask)
+    result = reference_features(rgb, mask, keys)
     needed = (CONTROLS.keys() if keys is None else keys) - result.keys()
     if not needed:
         return result

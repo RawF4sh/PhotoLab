@@ -299,3 +299,33 @@ def test_an_auto_photo_records_its_fit_per_region_and_simple_records_nothing():
     assert {row["reason"] for row in measures} <= set(REASONS)
     assert "measures" not in audit(style="auto")["auto"]           # an unreleased scene gives Simple
     assert "auto" not in audit(style="standard")
+
+
+def test_the_fit_measures_only_what_is_asked_and_reads_the_same():
+    """F65: `features` and `reference_features` compute only the measures named in `keys`, each
+    bit for bit as when every measure is computed, and the twelve keep their order without keys."""
+    import numpy as np
+    from autoedit.edit import style_target as fitting
+    from autoedit.edit.reference import reference_features
+
+    rng = np.random.default_rng(65)
+    rgb = rng.random((40, 56, 3)).astype(np.float32) * 1.1 - .05     # past 0 and 1, as a trial render can be
+    mask = np.zeros((40, 56), bool)
+    mask[:24, 8:] = True
+    twelve = ["p10", "p50", "p90", "lstd", "sat", "chroma", "warmth", "tint", "detail",
+              "green_sat", "green_lum", "blue_sat"]
+    asked = [{k} for k in fitting.CONTROLS] + [
+        {"p50", "p99", "interquartile", "chroma", "highlight_warmth", "shadow_warmth"},
+        {"p50", "highlight_warmth", "chroma"}, {"p50", "chroma"}, set(fitting.CONTROLS)]
+    for region in (None, mask):
+        whole = reference_features(rgb, region)
+        assert list(whole) == twelve                            # every measure, in this order, when none is named
+        everything = fitting.features(rgb, region)
+        assert set(everything) == set(fitting.CONTROLS)
+        for keys in asked:
+            got = fitting.features(rgb, region, keys)
+            assert all(got[k] == everything[k] for k in keys)   # bit for bit
+            assert not (got.keys() & set(twelve)) - keys        # and no measure of the twelve it was not asked for
+            named = {k: whole[k] for k in twelve if k in keys}
+            keyed = reference_features(rgb, region, keys)
+            assert keyed == named and list(keyed) == list(named)   # and in the same order

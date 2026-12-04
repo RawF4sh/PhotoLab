@@ -92,7 +92,7 @@ scenes in the app. Two need the owner: installers, and a Style from your own edi
 | F62 | Auto edits toward a scene goal | L | Implemented behind per-scene release checks. Simple is the default. The scene check is met provisionally: 79/85 sure and owner labels (92.9 %) on a card folder, with an unused folder to confirm it. Free local screening kept 30 of 96 licensed Play Raw pairs. Daylight has a 40-pair blind review ready. The release rounds run on provisional goals (owner, 2026-11-30); measured goals wait for pairs. The rounds are pending. [Spec and evidence](plans/F62-auto.md) |
 | F63 | Auto says why each control stopped | S | done 2026-12-02: `fit` records one row per goal measure with one of seven reasons, written as `audit.auto.measures` on an Auto photo, and `scripts/auto_release.py why FOLDER` counts them from sidecars alone. No pixel changes: 31 of 31 development exports byte-identical. On the 31: colour is held by vibrance's limit and its shared budget, contrast by its cost to the other measures, cooler shadows by the clipping budget, and a measure inside its range can cost its control a large move (the highlight grade up to +162) to hold it; spec and result [F63](plans/F63-why-each-control-stopped.md) |
 | F64 | A release that installs | S | built 2026-12-02; open until the owner's next push and tag, because the Windows jobs, the install job and the release job have not run on GitHub. `tests/test_packaging.py` checks the `package-data` patterns and the version; the release job checks the wheel against the checkout and the tag against the version, and goes to PyPI only with `PUBLISH_TO_PYPI`; CI installs the built wheel outside the checkout and runs it; Windows joins the tests; the README installs a release with pipx. On this Mac a wheel built and installed with no download ran the stub run and served the app's page; spec and result [F64](plans/F64-a-release-that-installs.md) |
-| F65 | Auto's time per photo | M | planned (measure first) |
+| F65 | Auto's time per photo | S | done 2026-12-02, measured first: an Auto folder took 6.6 and 7.2 times the Simple folder on the 31 development daylight photos and the 12-photo sheet, most of it the safety loop's later renders. The plan's loop on the analysis picture was measured and not built. A try costs half a full-size render or more, so under the plan's rule it is slower than today's loop, and without the rule 6 of the 43 photos end lower. Built instead: Auto's fit measures only what its goal names. Every export is byte-identical, and Auto / Simple fell to 4.6 and 5.9. Twice Simple needs F66, the loop planned again after it, and one analysis per photo; spec and result [F65](plans/F65-autos-time-per-photo.md) |
 | F66 | Auto keeps the rest of its edit when one part fails a check | M | planned (measure first) |
 | F67 | Selection setup inside the app | M | planned |
 | F68 | Scenes across a folder | M | planned |
@@ -887,7 +887,9 @@ and what follows on Auto's side is specified and judged from what it records.
   1. Whites: the measure of the brightest tones leaves out what is clipped in the original, or
      the fit holds `whites` there (`edit/style_target.py`).
   2. Flat areas: the region whose move breaks the flat runs loses that move alone, found by trying
-     the edit without each region on the analysis picture (cheap after F65). Or a region outline
+     the edit without each region on the analysis picture (F65 measured such a try at half a
+     full-size Auto render or more: about half of a render is work on the analysis picture, and a
+     try does all of it again). Or a region outline
      that crosses a flat area of the photo is trimmed before the fit (`segment/resolve.py`). The
      spec takes the one that keeps more of the edit; `flat_runs_broken` is the score.
   - The whole-edit factors stay as the fallback. A new limit is a key in `auto.toml`. `quality.py`

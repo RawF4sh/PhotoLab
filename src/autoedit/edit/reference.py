@@ -98,13 +98,16 @@ def _mean_weighted(values: np.ndarray, weights: np.ndarray) -> float:
     return float((values * weights).sum() / denom)
 
 
-def reference_features(rgb01: np.ndarray, mask: np.ndarray | None = None) -> dict[str, float]:
+def reference_features(rgb01: np.ndarray, mask: np.ndarray | None = None, keys=None) -> dict[str, float]:
     """Compact look descriptor used by the reference feedback tuner.
 
     These are scene-level statistics, not pixel correspondence, so the reference can be a
     different crop or photo. The loop intentionally learns broad edit direction: tone depth,
     contrast, color cast, saturation, greenery/sky color, and perceived local detail.
+
+    `keys`: only these measures are computed and returned (None: all twelve).
     """
+    want = (lambda *names: True) if keys is None else (lambda *names: any(n in keys for n in names))
     rgb = np.clip(rgb01, 0.0, 1.0).astype(np.float32)
     lum = luma(rgb)
     if mask is not None and mask.shape == lum.shape:
@@ -113,41 +116,51 @@ def reference_features(rgb01: np.ndarray, mask: np.ndarray | None = None) -> dic
             sample = np.ones_like(lum, dtype=bool)
     else:
         sample = np.ones_like(lum, dtype=bool)
-    lab = rgb_to_lab(rgb)
-    sat = _pixsat(rgb)
-    green_w, blue_w = _hue_masks(rgb)
-    detail = np.zeros_like(lum, dtype=np.float32)
-    if lum.shape[1] > 1:
-        d = np.abs(np.diff(lum, axis=1))
-        detail[:, 1:] += d
-        detail[:, :-1] += d
-    if lum.shape[0] > 1:
-        d = np.abs(np.diff(lum, axis=0))
-        detail[1:, :] += d
-        detail[:-1, :] += d
-    chroma = np.sqrt(lab[..., 1] ** 2 + lab[..., 2] ** 2)
+    out = {}
     lum_s = lum[sample]
-    sat_s = sat[sample]
-    lab_s = lab[sample]
-    chroma_s = chroma[sample]
-    detail_s = detail[sample]
-    green_s = green_w[sample]
-    blue_s = blue_w[sample]
-
-    return {
-        "p10": float(np.percentile(lum_s, 10)),
-        "p50": float(np.percentile(lum_s, 50)),
-        "p90": float(np.percentile(lum_s, 90)),
-        "lstd": float(lum_s.std()),
-        "sat": float(sat_s.mean()),
-        "chroma": float(chroma_s.mean() / 100.0),
-        "warmth": float(lab_s[:, 2].mean() / 100.0),
-        "tint": float(lab_s[:, 1].mean() / 100.0),
-        "detail": float(detail_s.mean()),
-        "green_sat": _mean_weighted(sat_s, green_s),
-        "green_lum": _mean_weighted(lum_s, green_s),
-        "blue_sat": _mean_weighted(sat_s, blue_s),
-    }
+    if want("p10"):
+        out["p10"] = float(np.percentile(lum_s, 10))
+    if want("p50"):
+        out["p50"] = float(np.percentile(lum_s, 50))
+    if want("p90"):
+        out["p90"] = float(np.percentile(lum_s, 90))
+    if want("lstd"):
+        out["lstd"] = float(lum_s.std())
+    if want("sat", "green_sat", "blue_sat"):
+        sat_s = _pixsat(rgb)[sample]
+    if want("sat"):
+        out["sat"] = float(sat_s.mean())
+    if want("chroma", "warmth", "tint"):
+        lab = rgb_to_lab(rgb)
+    if want("chroma"):
+        out["chroma"] = float(np.sqrt(lab[..., 1] ** 2 + lab[..., 2] ** 2)[sample].mean() / 100.0)
+    if want("warmth", "tint"):
+        lab_s = lab[sample]
+    if want("warmth"):
+        out["warmth"] = float(lab_s[:, 2].mean() / 100.0)
+    if want("tint"):
+        out["tint"] = float(lab_s[:, 1].mean() / 100.0)
+    if want("detail"):
+        detail = np.zeros_like(lum, dtype=np.float32)
+        if lum.shape[1] > 1:
+            d = np.abs(np.diff(lum, axis=1))
+            detail[:, 1:] += d
+            detail[:, :-1] += d
+        if lum.shape[0] > 1:
+            d = np.abs(np.diff(lum, axis=0))
+            detail[1:, :] += d
+            detail[:-1, :] += d
+        out["detail"] = float(detail[sample].mean())
+    if want("green_sat", "green_lum", "blue_sat"):
+        green_w, blue_w = _hue_masks(rgb)
+        green_s, blue_s = green_w[sample], blue_w[sample]
+    if want("green_sat"):
+        out["green_sat"] = _mean_weighted(sat_s, green_s)
+    if want("green_lum"):
+        out["green_lum"] = _mean_weighted(lum_s, green_s)
+    if want("blue_sat"):
+        out["blue_sat"] = _mean_weighted(sat_s, blue_s)
+    return out
 
 
 _LOSS_WEIGHTS = {

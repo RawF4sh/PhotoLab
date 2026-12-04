@@ -3,6 +3,23 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses [SemVer](https://semver.org/).
 
+## [Unreleased] — Auto's time per photo (F65)
+
+- Measured on the 31 development daylight photos and the 12-photo sheet: an Auto folder took 6.6
+  and 7.2 times as long as the same folder under Simple. Most of it is the safety loop. A photo
+  that fails its fault check is rendered at full size again for every strength tried, and every
+  render repeats the fit on the analysis picture.
+- Auto's fit measures only what its goal names. `reference_features(rgb, mask, keys)` computes
+  just the measures in `keys`, each with today's expression, and `style_target.features` passes
+  its keys on. Auto's goal reads 2 of the 12 measures. No pixel changes: every export of both sets
+  is byte-identical, after the same attempts. An Auto folder took 25 and 37 % less time, and Auto
+  / Simple fell to 4.6 and 5.9. The runs are noisy; the spec separates the drift.
+- Not built: the plan's loop that tries its strengths on the analysis picture. A try costs half a
+  full-size render or more. So under the rule that no photo ends at a lower strength than today,
+  the loop is slower than today's; without the rule, 6 of the 43 photos end lower.
+- Tests: the measures are checked bit for bit with and without keys, and ticket 21's tests count
+  the full-size renders in every case.
+
 ## [Unreleased] — A release that installs (F64)
 
 - `tests/test_packaging.py` checks, without a build, that the `package-data` patterns select every

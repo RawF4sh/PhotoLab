@@ -342,9 +342,10 @@ def test_auto_keeps_its_strength_when_simple_already_has_the_fault():
             plain, _ = pipe.process_one("retry.jpg", image=image, auto_strength=strength, batch_group="one shoot")
         assert np.array_equal(pixels, plain)
     stages = []
-    (shown, result), *_ = _run(pipe, image, fake, on_stage=lambda name, rgb: stages.append(name))
+    (shown, result), *_, renders = _run(pipe, image, fake, on_stage=lambda name, rgb: stages.append(name))
     assert stages.count("candidate_decode") == stages.count("final_float") == 1
     assert "safety_attempts" not in result.audit["auto"]
+    assert renders == 4         # the three attempts, and the accepted one again for the observer
 
 
 def patch_assess(fake):
@@ -359,9 +360,10 @@ def test_auto_is_pulled_back_for_a_fault_it_adds():
     _record(pipe, image, fake)
     # Auto adds a fault at full strength only.
     fake.table = {(None, 1.0): [halo], (0.0, 1.0): [halo]}
-    (pixels, result), decisions, segmentations, _ = _run(pipe, image, fake)
+    (pixels, result), decisions, segmentations, renders = _run(pipe, image, fake)
     audit = result.audit["auto"]
     assert audit["strength"] == .75 and len(audit["safety_attempts"]) == 2
+    assert renders == 3         # the first render, Simple, 75 %
     assert audit["safety_attempts"][0] == {"strength": 1.0, "failures": [halo]}
     assert halo in result.notes[-1] and decisions == segmentations == 1
     with patch_assess(fake):
@@ -370,12 +372,12 @@ def test_auto_is_pulled_back_for_a_fault_it_adds():
     assert audit["measures"] and audit["measures"] == again.audit["auto"]["measures"]   # the accepted fit's record (F63)
     # Simple already fails the check and Auto's own step fails it again at full strength.
     fake.table = {(None, 0.0): [texture], (None, .75): [texture], (None, 1.0): [texture], (0.0, 1.0): [texture]}
-    (pixels, result), *_ = _run(pipe, image, fake)
+    (pixels, result), *_, renders = _run(pipe, image, fake)
     audit = result.audit["auto"]
-    assert audit["strength"] == .75 and audit["safety_attempts"][0]["failures"] == [texture]
+    assert audit["strength"] == .75 and audit["safety_attempts"][0]["failures"] == [texture] and renders == 3
     stages = []
-    (shown, replay), *_ = _run(pipe, image, fake, on_stage=lambda name, rgb: stages.append(name))
-    assert stages.count("candidate_decode") == stages.count("final_float") == 1
+    (shown, replay), *_, renders = _run(pipe, image, fake, on_stage=lambda name, rgb: stages.append(name))
+    assert stages.count("candidate_decode") == stages.count("final_float") == 1 and renders == 4
     assert np.array_equal(pixels, shown)
 
 
@@ -386,9 +388,10 @@ def test_auto_ends_on_simple_when_every_strength_adds_a_fault():
     _record(pipe, image, fake)
     above = (.125, .25, .5, .75, 1.0)
     fake.table = {(None, s): [halo] for s in above} | {(0.0, s): [halo] for s in above}
-    (pixels, result), *_ = _run(pipe, image, fake)
+    (pixels, result), *_, renders = _run(pipe, image, fake)
     audit = result.audit["auto"]
     assert audit["strength"] == 0 and audit["fault_check"]["failures"] == [] and not result.needs_review
+    assert renders == 7         # the first render, Simple, 75, 50, 25 and 12.5 %, Simple
     with patch_assess(fake):
         simple, _ = pipe.process_one("retry.jpg", image=image, auto_strength=0.0, batch_group="one shoot")
     assert np.array_equal(pixels, simple)
@@ -525,3 +528,16 @@ def test_only_an_auto_render_toward_a_goal_asks_for_the_auto_checks():
         simple = Pipeline.build(RunConfig(backend="stub", compose=False, concepts=["sky"]))
         simple.process_one("retry.jpg", image=image)
         assert seen == []                           # a Simple run never reaches the check
+
+
+def test_auto_renders_once_when_nothing_fails():
+    pipe, image = _auto_fixture()
+    fake = _FakeAssess()
+    _record(pipe, image, fake)
+    (pixels, result), decisions, segmentations, renders = _run(pipe, image, fake)
+    audit = result.audit["auto"]
+    assert audit["strength"] == 1.0 and "safety_attempts" not in audit and audit["fault_check"]["failures"] == []
+    assert decisions == segmentations == renders == 1
+    stages = []
+    *_, renders = _run(pipe, image, fake, on_stage=lambda name, rgb: stages.append(name))
+    assert renders == 2         # once more for the observer
