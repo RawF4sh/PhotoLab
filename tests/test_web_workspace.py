@@ -275,3 +275,21 @@ def test_projects_routes_reopen_and_guard(tmp_path):
         with patch.object(service, "NATIVE_PICKER", lambda kind: str(folder)):
             assert second.post("/api/v1/pick?kind=folder").json() == {"path": str(folder)}
         assert second.get("/api/v1/project", params={"dir": str(folder)}).json() == {"project": data}
+
+
+def test_projects_keep_the_scene_an_export_used(tmp_path):
+    folder = tmp_path / "photos"; folder.mkdir()
+    profile = tmp_path / "profile"; profile.mkdir()
+    path = str(folder / "a.jpg")
+    service.approve_root(str(folder))
+    data = {"version": 1, "folder": {}, "photos": {path: {"scene": "sunset", "history": [], "future": []}},
+            "files": {path: {"checked": True, "status": "finished", "out": str(folder / "out.jpg"),
+                             "sceneUsed": "night", "sceneHow": "broader", "autoSimple": True}}, "last_index": 0}
+    projects.save(str(folder), data, str(profile))
+    assert projects.load(str(folder), str(profile)) == data
+    entry = data["files"][path]
+    for key, bad in (("sceneHow", "certain"), ("sceneHow", ""), ("autoSimple", "yes"), ("autoSimple", 1),
+                     ("sceneUsed", 7), ("sceneUsed", "x" * 41), ("sceneGuess", "sunset")):
+        with pytest.raises(ValueError):
+            projects.save(str(folder), {**data, "files": {path: {**entry, key: bad}}}, str(profile))
+    assert projects.load(str(folder), str(profile)) == data

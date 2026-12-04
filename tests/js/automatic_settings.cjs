@@ -46,6 +46,7 @@ const vm = require('node:vm');
   const source = fs.readFileSync(path.resolve(__dirname, '../../src/autoedit/web/static/app/modes.js'), 'utf8');
   const module = new vm.SourceTextModule(source, { context });
   await module.link(name => {
+    if (name === './scenes.js') return new vm.SourceTextModule(fs.readFileSync(path.resolve(__dirname, '../../src/autoedit/web/static/app/scenes.js'), 'utf8'), { context });
     const given = name === './main.js' ? exports : { runTool() {} };
     return new vm.SyntheticModule(Object.keys(given), function () {
       for (const [key, value] of Object.entries(given)) this.setExport(key, value);
@@ -138,5 +139,31 @@ const vm = require('node:vm');
   await find(root, 'Run AI Edit & export').click();
   assert(!('reference' in calls.filter(([url]) => url === '/jobs').at(-1)[1]));
   assert.equal(state.settings.reference, reference, 'removing a reference leaves the Settings default intact');
-  console.log('Automatic local styles, original previews, references and old job receipts pass.');
+  // F68: photos per scene, and the ones Auto was not sure of as a list into Photo editor.
+  await find(root, 'Choose more photos').click();
+  await find(root, 'Try a sample set').click();
+  await new Promise(resolve => setImmediate(resolve));
+  nextJob = { ...nextJob, id: 'job3', items: [
+    { name: 'a.jpg', src: '/photos/a.jpg', out: '/out/a.jpg', scene: 'landscape', scene_how: 'broader', auto_simple: true },
+    { name: 'b.cr2', src: '/photos/b.cr2', out: '/out/b.jpg', scene: 'mist', scene_how: 'direct', auto_simple: false },
+    { name: 'c.jpg', src: '/photos/c.jpg', out: '/out/c.jpg', scene: 'landscape', scene_how: 'user', auto_simple: true },
+    { name: 'd.jpg', src: '/photos/d.jpg', scene: 'people', error: 'unreadable' },
+  ] };
+  await find(root, 'Run AI Edit & export').click();
+  const text = node => typeof node === 'string' ? node : (node.children || []).map(text).join('');
+  const scenes = find(root, n => n.class === 'automatic-scenes');
+  assert.deepEqual(find(scenes, n => n.tag === 'ul').children.map(text),
+    ['Overcast or mist · 1 photo', 'Landscape · 2 photos · 1 unsure · edited with Simple'], 'a photo that failed has no scene to count');
+  const check = find(root, n => n.tag === 'summary' && text(n) === 'Check the scene of 1 photo');
+  assert(check, 'the unsure photos are a list of their own');
+  const rows = find(root, n => n.tag === 'details' && n.children.includes(check)).children[1].children;
+  assert.deepEqual(rows.map(text), ['a.jpg Landscape · unsure']);
+  assert.equal(rows[0].children[0].tag, 'button', 'each opens in Photo editor');
+  nextJob = { ...nextJob, id: 'job4', items: [{ name: 'a.jpg', out: '/out/a.jpg' }] };
+  await find(root, 'Choose more photos').click();
+  await find(root, 'Try a sample set').click();
+  await new Promise(resolve => setImmediate(resolve));
+  await find(root, 'Run AI Edit & export').click();
+  assert(!find(root, n => n.class === 'automatic-scenes'), 'a job record from before F68 shows no scene list');
+  console.log('Automatic local styles, original previews, references, scenes and old job receipts pass.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -9,6 +9,7 @@ import { exportsDir } from './share.js';
 import { getPhoto, updatePhoto, undoPhoto, redoPhoto, canUndo, canRedo, subscribeProject, persistProject, recordManualSave } from './project.js';
 import { createPhotoTools } from './photo_tools.js';
 import { openPhotoPresets } from './presets.js';
+import { SCENES, noteScene } from './scenes.js';
 
 const MAX_TEXT = 2000, MAX_MARKS = 20, MIN_SIDE = 0.01;
 const DATA = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/, PNG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
@@ -75,7 +76,7 @@ function hasLocalStage(photo) {
 function options() {   // the Folder's merge, then this photo's own look and strength
   const o = runOptions(), p = getPhoto(v.file.path);
   if (p.style) o.style = p.style;
-  if (o.style === 'auto' && p.scene) o.scene = p.scene;
+  if (p.scene) o.scene = p.scene;   // under every style, as Edit N photos sends it (F68)
   if (v.primary) Object.assign(o, {local_only: true, decider: 'rules', allow_cloud: false, translator: 'off'});
   if (p.look !== undefined) { if (p.look) o.look = p.look; else delete o.look; }
   if (p.intensity !== undefined) o.intensity = p.intensity;
@@ -175,7 +176,7 @@ function metaLine(j) {
   v.scene = r.scene || ''; title();
   if (u.sceneNote) {
     const info = r.audit?.auto;
-    u.sceneNote.textContent = info ? [info.reason, info.fallback].filter(Boolean).join(' ') : '';
+    u.sceneNote.textContent = info ? [info.reason, info.fallback].filter(Boolean).join(' ') : 'Only Auto uses the finer scenes. Here the scene tells people, landscape and other photos apart.';
   }
 }
 function title() {
@@ -706,6 +707,7 @@ async function save() {
     const j = await api('/run-one', b), out = String(j.image_out || ''), name = out.split(/[\\/]/).pop() || 'the photo';
     toast('Saved ' + name + ' in AutoEdit Exports');
     me.file.exported = out; me.file.status = (j.result || {}).needs_review ? 'review' : 'finished';
+    noteScene(me.file, j);
     me.file.dirty = savedState !== JSON.stringify({ photo: getPhoto(me.file.path), run: runOptions() });
     await persistProject(); if (v === me) copyState();
     if (v === me) { u.saved.textContent = me.file.dirty ? 'Saved the earlier version. New changes still need saving.' : 'Saved to ' + (out || 'AutoEdit Exports'); u.saved.title = out;
@@ -831,7 +833,6 @@ function syncEditControls() {
   const p = getPhoto(v.file.path), u = v.u;
   if (u.style) {
     u.style.value = [...u.style.options].some(o => o.value === p.style) ? p.style : 'standard';
-    u.sceneField.hidden = u.style.value !== 'auto';
     u.sceneOverride.value = p.scene || '';
   }
   if (u.look) u.look.value = p.look === undefined ? state.look : p.look;
@@ -1092,6 +1093,8 @@ const neighbour = d => { const i = neighbourIndex(d); if (i >= 0) go('photo', { 
 
 export const screen = {
   mount(root, { index, editor = false }) {
+    // One use, also when the photo is gone: Automatic edit's unsure list asks for 'ai' (F68).
+    const tool = state.editorTool; state.editorTool = '';
     const file = state.files[index];
     if (!file) {
       setBar(backButton('Folder', 'folder'), el('span', { class: 'grow' }), gearButton());
@@ -1138,13 +1141,11 @@ export const screen = {
     if (editor) {
       u.sidebar = createEditorSidebar(el, selectSection);
       u.style = el('select', {id:'photo-local-style'}, el('option', {value:'standard'}, 'Simple'));
-      const scenes = [['','Detect automatically'], ['sunset','Sunset'], ['twilight','Twilight'], ['daylight','Daylight'],
-        ['mist','Overcast or mist'], ['landscape','Landscape'], ['people','People'], ['other','Other']];
       u.sceneOverride = el('select', {id:'photo-scene', on:{change:e => {
         if (me.editing) updatePhoto(file.path, {scene:e.target.value || undefined});
-      }}}, ...scenes.map(([value,label]) => el('option',{value},label)));
+      }}}, ...SCENES.map(([value,label]) => el('option',{value},label)));
       u.sceneNote = el('span', {role:'status'});
-      u.sceneField = el('div', {class:'field', hidden:true},
+      u.sceneField = el('div', {class:'field'},
         el('label',{htmlFor:'photo-scene'},'Scene'), u.sceneOverride, u.sceneNote);
       api('/local-styles').then(({styles}) => {
         if (v !== me) return;
@@ -1153,13 +1154,10 @@ export const screen = {
       }).catch(() => {});
       function applyStyle() {
         const style = u.style.value || 'standard';
-        updatePhoto(file.path, {style, scene:style === 'auto' ? (u.sceneOverride.value || undefined) : undefined, ai_enabled:true});
+        updatePhoto(file.path, {style, scene:u.sceneOverride.value || undefined, ai_enabled:true});
         if (!me.editing) startEditing(); else refresh();
       }
-      u.style.addEventListener('change', () => {
-        u.sceneField.hidden = u.style.value !== 'auto';
-        if (me.editing) applyStyle();
-      });
+      u.style.addEventListener('change', () => { if (me.editing) applyStyle(); });
       u.run = button('Run AI Edit', applyStyle, {class:'primary'});
       u.aiActions = el('div', {class:'field'}, el('label',{htmlFor:'photo-local-style'},'Local style'), u.style, u.sceneField, u.run);
       const drops = store.get('browserDrops', []), drop = Array.isArray(drops) && drops.find(x => x.path === file.path);
@@ -1182,6 +1180,7 @@ export const screen = {
         onSaved(manual) { if (v === me) recordManualSave(file.path,manual); },
         async onExport(result) {
           file.exported = result.image_out; file.status = result.result?.needs_review ? 'review' : 'finished';
+          noteScene(file, result);   // the AI stage's scene; none when the photo was developed by hand alone
           file.dirty = false; await persistProject(); toast('Saved ' + file.exported.split(/[/\\]/).pop());
           if (v === me && me.editing) copyState();
         },
@@ -1315,7 +1314,7 @@ export const screen = {
       if (editor) workspace.dataset.tool = 'adjust';
       startEditing();
     }
-    if (editor) selectSection('adjust');
+    if (editor) selectSection(tool || 'adjust');
   },
   beforeLeave() { return v?.leavingManual || (v?.u.native?.active ? v.u.native.leave() : null); },
   focus() { if (v && !v.primary) v.u.frame.focus({ preventScroll: true }); },

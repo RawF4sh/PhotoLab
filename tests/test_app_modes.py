@@ -24,3 +24,18 @@ def test_editor_download_waits_for_a_click_and_names_its_size():
 
 def test_selection_setup_shows_each_step_and_keeps_no_token():
     _run("selection_setup.cjs")
+
+
+def test_folder_scenes_tiles_filter_set_scene_and_undo():
+    _run("folder_scenes.cjs")
+
+
+def test_the_scene_choices_are_the_engines():
+    import re
+    from typing import get_args
+    from autoedit.contract import RunConfig
+    source = (Path(__file__).parents[1] / "src" / "autoedit" / "web" / "static" / "app" / "scenes.js").read_text(encoding="utf-8")
+    block = source[source.index("export const SCENES = ["):source.index("];", source.index("export const SCENES = ["))]
+    offered = re.findall(r"\['([a-z]*)', '", block)
+    engine = [value for part in get_args(RunConfig.model_fields["scene"].annotation) for value in get_args(part)]
+    assert offered[0] == "" and sorted(offered[1:]) == sorted(engine), (offered, engine)

@@ -3,6 +3,26 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses [SemVer](https://semver.org/).
 
+## [Unreleased] — Scenes across a folder (F68)
+
+- The Folder grid shows the scene each export used, on its tile: "Daylight", "Daylight · a
+  guess", "Overcast or mist · from neighbours", "Landscape · unsure", "Sunset · set by you". A
+  scene that is set and not exported yet says so. The tile's tooltip has the whole sentence and
+  whether Simple or Auto made the edit.
+- A **Scene** filter beside **Show**: every scene in the folder with its count, **Unsure** for
+  the photos Auto was not sure of, and **No scene yet**. Inside a scene the unsure photos come
+  first.
+- **Set scene** sets the scene of the ticked photos in the current view, or hands them back to
+  detection, in one step. **Undo** takes it back for the photos that were not changed since.
+- Automatic edit's result lists the photos per scene and the ones to check. Each opens in Photo
+  editor on AI Edit, where the Scene field is.
+- Photo editor's **Scene** field shows under every style. A scene set by hand now reaches the
+  preview under every style, as it already reached a batch. Before, the preview used it only
+  under Auto, so a preview and its export could differ.
+- A job item, the answer of `/run-one` and the manual export say how the scene was reached
+  (`scene_how`) and, under Auto, whether Simple made the edit (`auto_simple`). The project keeps
+  both with the export. No engine change: `autoedit run` writes the same files.
+
 ## [Unreleased] — Selection setup inside the app (F67)
 
 - Settings › Object selection setup shows the three steps to SAM 3 in order, and the readiness

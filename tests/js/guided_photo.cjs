@@ -39,7 +39,7 @@ async function check() {
     location: { assign: value => { destination = value; } },
   });
   const routes = {
-    './main.js': { el, api: async (url, body) => { requests.push([url, body]); return url === '/local-styles' ? {styles:[{id:'standard',label:'Simple'}]} : {result:{}}; },
+    './main.js': { el, api: async (url, body) => { requests.push([url, body]); return url === '/local-styles' ? {styles:[{id:'standard',label:'Simple'}]} : url === '/run-one' ? {image_out:'/out/next.jpg', result:{scene:'people'}, scene:'people', scene_how:'user'} : {result:{}}; },
       state: { files, settings: {}, folderSliders: {} }, store: { get: (_key, fallback) => fallback }, nice: String,
       thumbUrl: path => path, loadPhotoPath: noop, go: (screen,params) => { destination = [screen,params?.index].join('/'); }, toast: noop, getSchema: () => pending, setBar: noop, backButton: noop, gearButton: noop, openSheet: noop },
     './settings.js': { runOptions: () => ({}) }, './tools.js': { runTool: noop }, './share.js': { exportsDir: noop },
@@ -51,7 +51,7 @@ async function check() {
     './presets.js': { openPhotoPresets: noop },
   };
   const module = new vm.SourceTextModule(fs.readFileSync(path.resolve(__dirname, '../../src/autoedit/web/static/app/photo.js'), 'utf8'), { context });
-  for (const name of ['editor_sidebar','editor_manual']) {
+  for (const name of ['editor_sidebar','editor_manual','scenes']) {
     const part = new vm.SourceTextModule(fs.readFileSync(path.resolve(__dirname,'../../src/autoedit/web/static/app/'+name+'.js'),'utf8'), {context});
     await part.link(() => {}); await part.evaluate();
     routes['./'+name+'.js'] = part.namespace;
@@ -138,6 +138,42 @@ async function check() {
   await tabs[3].fire('click');
   assert(requests.some(([route,b])=>route==='/preview' && b.steps),'Learn loads the per-photo steps directly');
   assert(!requests.some(([route])=>route==='/assist'));
+  // F68: the Scene field is there under Simple too, and a scene set by hand goes with every style.
+  await tabs[1].fire('click');
+  const scene = find(n => n.id === 'photo-scene');
+  assert.equal(find(n => n.children.includes(scene)).hidden, false);
+  assert.deepEqual(scene.options.map(o => o.children[0]),
+    ['Detect automatically', 'Sunset', 'Twilight', 'Daylight', 'Overcast or mist', 'Landscape', 'People', 'Other']);
+  scene.value = 'people'; await scene.fire('change');
+  assert.equal(activePhoto.scene, 'people');
+  requests.length = 0;
+  await button('Run AI Edit').fire('click');
+  for (const fn of [...timers.values()]) fn();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests.find(([route]) => route === '/preview')[1].scene, 'people', 'the preview gets the scene as Edit N photos sends it');
+  assert.equal(activePhoto.style, 'standard'); assert.equal(activePhoto.scene, 'people', 'running under Simple keeps the scene');
+  // An export from here says which scene it used, for the tile in the folder.
+  await button('Export').fire('click');
+  assert.deepEqual([files[1].sceneUsed, files[1].sceneHow, files[1].autoSimple], ['people', 'user', undefined]);
+  // The manual stage's export says the scene of its AI stage. Developed by hand alone it says none, and the file forgets.
+  await tabs[0].fire('click');
+  let answer = {image_out:'/out/hand.jpg', scene:'mist', scene_how:'direct', auto_simple:false};
+  native.contentWindow.autoeditManual.exportPhoto = async () => answer;
+  await button('Export').fire('click');
+  assert.deepEqual([files[1].exported, files[1].sceneUsed, files[1].sceneHow, files[1].autoSimple], ['/out/hand.jpg', 'mist', 'direct', false]);
+  answer = {image_out:'/out/hand.jpg'};
+  await button('Export').fire('click');
+  assert.deepEqual([files[1].sceneUsed, files[1].sceneHow, files[1].autoSimple], [undefined, undefined, undefined]);
+  screen.unmount();
+  // Automatic edit's unsure list opens the photo on AI Edit, once.
+  shared.editorTool = 'ai';
+  screen.mount(root,{index:1,editor:true});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(button('AI Edit')['aria-expanded'], 'true'); assert.equal(shared.editorTool, '');
+  screen.unmount();
+  screen.mount(root,{index:1,editor:true});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(button('Adjust')['aria-expanded'], 'true');
   screen.unmount();
 }
 check().then(() => console.log('Guided and primary original-first screens, local edit and sidebar controls pass.')).catch(error => { console.error(error); process.exitCode = 1; });

@@ -43,6 +43,8 @@ class Item:
     ai_reason: str = ""
     auto_shoot: dict | None = None
     reopen: dict = field(default_factory=dict)
+    scene_how: str = ""              # one of SCENE_HOW, or "" when nothing says how the scene was reached
+    auto_simple: bool | None = None  # under Auto: whether Simple made the edit; None without Auto
 
 
 @dataclass
@@ -94,6 +96,47 @@ def _safety(result) -> tuple[str, str]:
         if getattr(post, "shadow_clip", 0.0) > 0.12:
             return "review", "shadow clipping"
     return "finished", ""
+
+
+# How a photo's scene was reached (F68), as the app shows it beside the scene.
+SCENE_HOW = ("user", "direct", "default", "neighbours", "broader")
+# The words AutoPhoto.select adds to its reason when a photo takes the scene of its shoot. The audit
+# has no field for it and F68 changes no engine code, so the words are read here. A test in
+# tests/test_jobs.py runs the real select and fails when the two part ways.
+_FROM_SHOOT = "; shoot agrees on "
+
+
+def scene_how(auto, chosen) -> str:
+    """`auto`: the sidecar's audit.auto, or None when the style has no Auto goals. `chosen`: the
+    scene the user set (audit.run_config.scene), or None.
+
+    "user": set by hand, under any style. The others are Auto's: "broader" (it could not tell the
+    light and fell back to `landscape`), "neighbours" (the frame gave no sign of its own and took
+    the scene of the frames around it), "direct" (the frame's own sky or light decided), "default"
+    (daylight, because nothing in the frame said otherwise). "": no statement (Simple, or people
+    and other subjects)."""
+    if chosen:
+        return "user"
+    if not auto:
+        return ""
+    if auto.get("scene") == "landscape":
+        return "broader"
+    if _FROM_SHOOT in (auto.get("reason") or ""):
+        return "neighbours"
+    if auto.get("direct"):
+        return "direct"
+    return "default" if auto.get("scene") == "daylight" else ""
+
+
+def scene_report(result) -> dict:
+    """What a job item and the answer of /run-one say about a photo's scene, read from the result
+    as its sidecar holds it."""
+    auto = result.audit.get("auto")
+    out = {"scene": result.scene,
+           "scene_how": scene_how(auto, (result.audit.get("run_config") or {}).get("scene"))}
+    if auto:
+        out["auto_simple"] = not auto.get("target")
+    return out
 
 
 MAX_PHOTO_EDITS = 10_000            # entries in one job's photo_edits map (F19)
@@ -447,7 +490,9 @@ def _run(job: Job, configs_dir, profile=None, ai=None) -> None:
                 if item.auto_shoot:
                     item.reopen = {k: opts[k] for k in ("look", "reference", "reference_strength") if opts.get(k) is not None}
                 emit.write_outputs(out_rgb, result, image_out, sidecar, cfg_i, item.src)
-                item.out, item.scene = image_out, result.scene
+                report = scene_report(result)
+                item.scene, item.scene_how, item.auto_simple = report["scene"], report["scene_how"], report.get("auto_simple")
+                item.out = image_out          # last: a snapshot that shows the export shows its scene
                 item.ai_status, item.ai_reason = ai_status, ai_reason
                 item.status, item.quality_warn = _safety(result)
                 item.warn = item.quality_warn
@@ -504,8 +549,9 @@ def snapshot(job: Job) -> dict:
         "done": done, "review": review, "failed": failed,
         "current": job.cur, "eta_s": eta,
         "items": [{"name": i.name, "status": i.status, "src": i.src, "out": i.out,
-                   "scene": i.scene, "warn": i.warn, "quality_warn": i.quality_warn,
+                   "scene": i.scene, "scene_how": i.scene_how, "warn": i.warn, "quality_warn": i.quality_warn,
                    "object_checks": i.object_checks, "error": i.error,
+                   **({"auto_simple": i.auto_simple} if i.auto_simple is not None else {}),
                    **({"auto_shoot": i.auto_shoot, "reopen": i.reopen} if i.auto_shoot else {}),
                    **({"ai_status": i.ai_status} if i.ai_status else {}),
                    **({"ai_reason": i.ai_reason} if i.ai_reason else {})} for i in job.items],

@@ -164,7 +164,16 @@ def check_project(folder, project):
             if key == "photos":
                 _photo(value, table)
             else:
-                _object(value, {"checked", "status", "out", "dirty", "recipeReview", "qualityReason", "objectChecks"}, "file")
+                _object(value, {"checked", "status", "out", "dirty", "recipeReview", "qualityReason", "objectChecks",
+                                "sceneUsed", "sceneHow", "autoSimple"}, "file")
+                if "sceneUsed" in value:          # the scene of the export in `out` (F68)
+                    _text(value["sceneUsed"], "sceneUsed", 40)
+                if "sceneHow" in value:
+                    from .jobs import SCENE_HOW
+                    if value["sceneHow"] not in SCENE_HOW:
+                        raise ValueError("unsupported sceneHow")
+                if "autoSimple" in value and type(value["autoSimple"]) is not bool:
+                    raise ValueError("autoSimple must be true or false")
                 if "qualityReason" in value:
                     _text(value["qualityReason"], "qualityReason", 2048)
                 if "objectChecks" in value:

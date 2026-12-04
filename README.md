@@ -160,8 +160,10 @@ at `127.0.0.1:8765`, or `autoedit app` for a desktop window.
   download of LightCraft 0.21.1 (about 75 MB). [App guide](APP_GUIDE.md)
 
 **Simple** is the default local edit. In **AI Edit**, choose **Auto** to see which scene the editor
-detects. You can correct the scene and undo the correction. Auto uses Simple until that scene has
-passed its blind evaluation. [Auto release plan](docs/plans/F62-auto.md)
+detects. You can correct the scene and undo the correction, on one photo or, in the folder grid,
+for all ticked photos at once (**Set scene**). The grid names each export's scene and filters by
+it, with the photos Auto was not sure of first. Auto uses Simple until that scene has passed its
+blind evaluation. [Auto release plan](docs/plans/F62-auto.md)
 
 Run without installing:
 ```bash

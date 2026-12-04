@@ -50,7 +50,7 @@ async function fixture() {
       history: [{ sliders: {} }], future: [] },
   }, files: {}, last_index: 1 };
   const before = JSON.stringify(saved), requests = [], timers = new Map();
-  let timer = 0, approved = false, picked = null, failure = null;
+  let timer = 0, approved = false, picked = null, failure = null, scenes = null;
   const body = new Element('body');
   for (const id of ['bar', 'view', 'sheet', 'toast']) { const element = new Element('div'); element.id = id; body.append(element); }
   const document = { body, createElement: tag => new Element(tag), addEventListener() {},
@@ -85,7 +85,7 @@ async function fixture() {
       }
       if (route.pathname.endsWith('/jobs/auto-job')) {
         return answer(200, { ...lastJob, status: 'done', processed: lastJob.total, done: lastJob.total,
-          items: lastJob.items.map((i, n) => ({ ...i, out: lastJob.out_dir + '/' + n + '.jpg' })) });
+          items: lastJob.items.map((i, n) => ({ ...i, out: lastJob.out_dir + '/' + n + '.jpg', ...scenes })) });
       }
       if (route.pathname.endsWith('/list')) return answer(200, []);
       throw new Error('Unexpected request: ' + url);
@@ -104,7 +104,8 @@ async function fixture() {
       const stub = stubs[name];
       modules.set(name, stub ? new vm.SyntheticModule(Object.keys(stub), function () {
         for (const [key, value] of Object.entries(stub)) this.setExport(key, value);
-      }, { context }) : new vm.SourceTextModule(fs.readFileSync(path.join(app, name), 'utf8'), { context, identifier: name }));
+      }, { context }) : new vm.SourceTextModule(fs.readFileSync(path.join(app, name), 'utf8'),
+        { context, identifier: name, importModuleDynamically: moduleFor }));   // modes.js imports folder.js and project.js on a click
     }
     return modules.get(name);
   }
@@ -115,7 +116,7 @@ async function fixture() {
     view: document.querySelector('#view'),
     get sheet() { return document.querySelector('#sheet'); }, get toast() { return document.querySelector('#toast').textContent; },
     button: label => document.querySelector('#sheet').find(e => e.tagName === 'BUTTON' && e.textContent === label),
-    pick: value => { picked = value; }, fail: value => { failure = value; },
+    pick: value => { picked = value; }, fail: value => { failure = value; }, tell: value => { scenes = value; },
   };
 }
 
@@ -144,6 +145,42 @@ async function fixture() {
     await button('Choose more photos').click(); assert(button('Choose photo'));
     assert.equal(mode.context.sessionStorage.getItem('autoedit.automatic.job'), undefined);
   }
+  // F68: the unsure list opens a photo on AI Edit. Without a shoot receipt it starts from Auto alone, with one it
+  // takes the fit of its shoot, and saved edits stay.
+  async function unsureList(told) {
+    const mode = await fixture(); mode.tell(told);
+    const press = text => mode.view.find(e => e.tagName === 'BUTTON' && e.textContent === text);
+    mode.navigate('automatic');
+    mode.pick(mode.folderPath); await press('Choose folder').click();
+    await press('Run AI Edit & export').click();
+    mode.open = async n => {
+      mode.navigate('start'); mode.navigate('automatic');
+      await new Promise(resolve => setImmediate(resolve));
+      await mode.view.find(e => e.tagName === 'DETAILS' && e.textContent.startsWith('Check the scene of 2 photos'))
+        .find(e => e.tagName === 'UL').children[n].find(e => e.tagName === 'BUTTON').click();
+    };
+    mode.values = path => JSON.stringify(mode.project.getPhotoValues(path));   // through text: the page's objects are another realm's
+    return mode;
+  }
+  const told = { scene: 'landscape', scene_how: 'broader', auto_simple: true };
+  const unsure = await unsureList(told);
+  await unsure.open(0);
+  assert.equal(unsure.context.location.hash, '#/edit/0');
+  assert.equal(unsure.main.state.editorTool, 'ai', 'Photo editor reads this once and opens on AI Edit');
+  assert.equal(unsure.values(unsure.folderPath + '/first.jpg'), JSON.stringify({ style: 'auto', ai_enabled: true }));
+  assert.equal(unsure.project.getPhoto(unsure.folderPath + '/first.jpg').history.length, 0, 'opening is no step to undo');
+  await unsure.open(1);
+  assert.equal(unsure.context.location.hash, '#/edit/1');
+  assert(unsure.toast.includes('Opened this photo with its saved edits.'));
+  assert.equal(unsure.values(unsure.photoPath), JSON.stringify({ sliders: { exposure: .25 }, region_settings: { sky: { highlights: -8 } } }));
+  const shoot = { scene: 'landscape', median: {}, intensity: .8, scene_override: null };
+  const fitted = await unsureList({ ...told, auto_shoot: shoot });
+  await fitted.open(0);
+  const opened = JSON.parse(fitted.values(fitted.folderPath + '/first.jpg'));
+  assert.equal(opened.style, 'auto'); assert.equal(opened.intensity, .8);
+  assert.equal(JSON.stringify(opened.base.auto_shoot), JSON.stringify(shoot), 'with a receipt the fit of its shoot comes along');
+  assert.equal(fitted.project.getPhoto(fitted.folderPath + '/first.jpg').history.length, 0);
+
   const f = await fixture();
   await assert.rejects(f.main.api('/groups?dir=locked'), error => error.status === 403 && error.code === 'forbidden');
   await f.folder.loadFolderPath(f.folderPath);

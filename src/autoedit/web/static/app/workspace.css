@@ -8,8 +8,19 @@
 .folder .tools label { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 40px; }
 .folder .statusline { margin: 0 0 var(--sp-3); }
 .burst-control { display: flex; align-items: center; gap: var(--sp-2); }
-.cell-name { position: absolute; left: 0; right: 0; bottom: 0; padding: var(--sp-2); color: #fff; font-size: var(--fs-s); background: linear-gradient(transparent, rgb(0 0 0 / .72)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
-.burst-label { position: absolute; right: var(--sp-2); bottom: 32px; border-radius: var(--r-s); padding: 2px 5px; font-size: 11px; color: #fff; background: rgb(0 0 0 / .65); pointer-events: none; }
+.cell-name { position: absolute; left: 0; right: 0; bottom: 0; padding: var(--sp-2); color: #fff; font-size: var(--fs-s); background: linear-gradient(transparent, rgb(0 0 0 / .72)); pointer-events: none; }
+.cell-file { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Above the name: the Sequence mark to the right, then the scene the export used (F68). Each has its own dark ground. */
+.burst-label, .cell-scene { display: block; width: fit-content; max-width: 100%; margin-bottom: 2px; border-radius: var(--r-s); padding: 2px 5px; font-size: 11px; line-height: 1.3; color: #fff; background: rgb(0 0 0 / .65); }
+.burst-label { margin-left: auto; }
+/* Two lines at most, so a narrow tile keeps its photo and its tick box; the tile's title holds the whole sentence. */
+.cell-scene { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.scene-filter { display: inline-flex; align-items: center; gap: var(--sp-2); }
+/* The Set scene sheet: one row per choice, each a full-height target, as are its two buttons. */
+.sheet-body .scene-choices { gap: 0; }
+.scene-choices label { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; }
+.scene-choices ~ button { min-height: 44px; }
+.automatic-scenes ul { margin: var(--sp-2) 0 0; padding-left: 1.2em; }
 .grid-pages { display: flex; justify-content: center; align-items: center; gap: var(--sp-4); margin-top: var(--sp-5); }
 .grid-pages button { min-height: 44px; }
 .grid-empty { padding: var(--sp-6); color: var(--text-2); text-align: center; }

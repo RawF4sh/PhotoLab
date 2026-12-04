@@ -8,6 +8,8 @@ of photo. These are the words the product and its plans use.
 **Scene**:
 The kind of photo, as the app recognises it: people, landscape or other, with finer scenes under
 each (landscape: sunset, twilight, daylight, overcast or mist). Shown to the user, who can correct it.
+Auto can be unsure of it: it guessed daylight, took the scene of the photos around it, or fell back
+to the broader scene.
 _Avoid_: image type, category, genre, kind
 
 ## Editing

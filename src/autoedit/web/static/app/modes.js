@@ -1,6 +1,7 @@
 // Automatic exports use the same local pipeline as Run AI Edit in the photo editor.
 import { el, api, go, state, setBar, backButton, gearButton, baseName, joinPath, thumbUrl, toast } from './main.js';
 import { runTool } from './tools.js';
+import { noteScene, sceneLine, sceneOptions, isUnsure, unsureFirst } from './scenes.js';
 
 const button = (label, action, cls = 'line', disabled = false) =>
   el('button', { type: 'button', class: cls, disabled, on: { click: action } }, label);
@@ -197,19 +198,37 @@ function aiReceipt(items) {
       labels[i.ai_status], i.ai_reason ? '. ' + i.ai_reason : ''))));
 }
 
-async function reopenGroup(item) {
+// Photos per scene, then the ones Auto was not sure of, each a way into Photo editor (F68).
+function sceneReport(items) {
+  const rows = items.filter(i => i.out && i.scene).map(i => noteScene({ item: i }, i));
+  if (!rows.length) return [];
+  const doubt = rows.filter(isUnsure).sort(unsureFirst);
+  return [el('div', { class: 'automatic-scenes' }, el('h3', null, 'Scenes'),
+    el('ul', null, ...sceneOptions(rows).filter(([value]) => value && value[0] !== '?').map(([value, label, count]) => {
+      const own = rows.filter(r => r.sceneUsed === value), unsure = own.filter(isUnsure).length, simple = own.filter(r => r.autoSimple).length;
+      return el('li', null, el('strong', null, label), ' · ' + [photoCount(count), unsure ? unsure + ' unsure' : '',
+        simple ? (simple === count ? '' : simple + ' ') + 'edited with Simple' : ''].filter(Boolean).join(' · '));
+    }))),
+  doubt.length ? el('details', { class: 'automatic-issues' },
+    el('summary', null, 'Check the scene of ' + photoCount(doubt.length)),
+    el('ul', null, ...doubt.map(r => el('li', null, button(r.item.name, () => reopenGroup(r.item, 'ai'), 'link'), ' ' + sceneLine(r).text)))) : null];
+}
+
+async function reopenGroup(item, tool = '') {
   const {loadPhotoPath} = await import('./folder.js');
   const {getPhotoValues, updatePhoto, persistProject} = await import('./project.js');
   const previousMode = state.editorMode;
-  state.editorMode = true;
+  state.editorMode = true; state.editorTool = tool;   // the section Photo editor opens on, read once by photo.js
   try {
-    if (!await loadPhotoPath(item.src)) { state.editorMode = previousMode; return; }
+    if (!await loadPhotoPath(item.src)) { state.editorMode = previousMode; state.editorTool = ''; return; }
     const current = getPhotoValues(item.src);
     // Reopening must never replace work the photographer has already saved by hand.
     if (Object.keys(current).length) { toast('Opened this photo with its saved edits.'); return; }
     const shoot = item.auto_shoot;
-    updatePhoto(item.src, {style:'auto', ai_enabled:true, look:'', reference:'', intensity:shoot.intensity,
-      scene:shoot.scene_override || undefined, base:{auto_shoot:shoot}, ...(item.reopen || {})}, {history:false});
+    // Without a shoot receipt only the style is known: the photo opens under Auto with the folder's settings.
+    updatePhoto(item.src, shoot ? {style:'auto', ai_enabled:true, look:'', reference:'', intensity:shoot.intensity,
+      scene:shoot.scene_override || undefined, base:{auto_shoot:shoot}, ...(item.reopen || {})}
+      : {style:'auto', ai_enabled:true}, {history:false});
     await persistProject();
   } catch (err) { toast(err.message); }
 }
@@ -228,6 +247,7 @@ function drawJob() {
     el('h2', { role: 'status' }, s.status === 'cancelled' ? 'Export stopped' : exported ? 'Export complete' : 'Export failed'),
     el('p', null, photoCount(exported) + ' exported' + (s.failed ? ' · ' + s.failed + ' failed' : '')),
     aiReceipt(s.items),
+    ...sceneReport(s.items),
     s.items.some(i => i.out && i.auto_shoot) ? el('details', {class:'automatic-issues'},
       el('summary', null, 'Open original in Photo editor'), el('ul', null, ...s.items.filter(i => i.out && i.auto_shoot)
         .map(i => el('li', null, button(i.name, () => reopenGroup(i), 'link'))))) : null,

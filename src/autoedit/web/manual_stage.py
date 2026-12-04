@@ -264,4 +264,6 @@ def export(path, ticket, checksum, rendered, out_dir, configs_dir, profile):
         emit.write_outputs(rgb, result, image, sidecar, cfg, path)
         jobs._note_input_dir(out_dir, [path])
         del _TICKETS[ticket]
-        return {"image_out": image, "sidecar": sidecar}
+        # The folder's tile says the scene of this export (F68). Without an AI stage there is none.
+        report = jobs.scene_report(result) if "run_config" in result.audit else {}
+        return {"image_out": image, "sidecar": sidecar, **report}

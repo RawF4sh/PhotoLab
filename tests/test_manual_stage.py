@@ -201,3 +201,30 @@ def test_a_single_export_never_replaces_the_original_or_another_photos_export(tm
     assert a["image_out"] != b["image_out"] and Path(a["image_out"]).is_file() and Path(a["sidecar"]).is_file()
     assert Path(b["image_out"]).name == "frame-2.jpg"
     assert service.run_one(str(png), out, {"backend": "stub"}, profile=profile)["image_out"] == a["image_out"]
+
+
+def test_a_manual_export_says_the_scene_of_its_ai_stage(tmp_path):
+    pytest.importorskip("tifffile")
+    import tifffile
+    path, profile = _source(tmp_path)
+    cfg = paths.configs_dir()
+    checksum = manual_stage.save(path, {"light": {"exposure": .3}}, "test-base", None, profile,
+                                 baseline={"light": {"exposure": 0}})["manual"]["sha256"]
+    rendered = tmp_path / "returned.tif"
+    tifffile.imwrite(rendered, np.full((40, 60, 3), 26000, dtype=np.uint16))
+
+    def export(options, out):
+        full = editor_files.working_picture(path, options, cfg, profile, full_size=True)
+        return manual_stage.export(path, full["ticket"], checksum, rendered, str(tmp_path / out), cfg, profile)
+
+    with patch.dict("os.environ", {"XDG_CACHE_HOME": str(tmp_path)}):
+        answer = export({"backend": "stub", "style": "auto", "scene": "mist"}, "a")
+        assert (answer["scene"], answer["scene_how"], answer["auto_simple"]) == ("mist", "user", True)
+        sidecar = json.loads(Path(answer["sidecar"]).read_text())
+        assert sidecar["scene"] == "mist" and sidecar["audit"]["run_config"]["scene"] == "mist" and sidecar["audit"]["manual"]
+        answer = export({"backend": "stub"}, "b")              # a plain AI stage: the flat test colour reads as people
+        assert answer["scene"] and answer["scene_how"] == "" and "auto_simple" not in answer
+        assert json.loads(Path(answer["sidecar"]).read_text())["scene"] == answer["scene"]
+        answer = export({"backend": "stub", "editor_original": True}, "c")     # developed by hand alone
+        assert set(answer) == {"image_out", "sidecar"}
+        assert json.loads(Path(answer["sidecar"]).read_text())["scene"] == "manual"

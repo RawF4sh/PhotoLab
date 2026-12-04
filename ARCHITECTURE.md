@@ -751,7 +751,11 @@ In-memory job registry; a worker thread builds the pipeline once and iterates ph
 (editing → finished/review/failed), writing baked image + sidecar, with per-image isolation,
 pause/resume/cancel between photos, and live progress snapshots the UI polls or reads from the
 event stream. Runs the consistency plan when enabled. The web service resolves `backend = "auto"`
-itself (`service.make_cfg`) and reads the profile; it does not read `defaults.toml`.
+itself (`service.make_cfg`) and reads the profile; it does not read `defaults.toml`. Each item of
+a snapshot names the scene its export used, how it was reached (`scene_how`: `user`, `direct`,
+`default`, `neighbours`, `broader` or empty) and, under Auto, whether Simple made the edit
+(`auto_simple`). `jobs.scene_report` reads all three from the result as its sidecar holds it, and
+`/run-one` and the manual export answer with the same fields (F68).
 
 ---
 

@@ -127,6 +127,9 @@ function snapshot() {
       ...(Object.keys(f.objectChecks || {}).length ? { objectChecks: f.objectChecks } : {}),
       ...(f.recipeReview ? { recipeReview: f.recipeReview } : {}),
       ...(f.exported ? { out: f.exported } : {}),
+      // F68: the scene that export used, how it was reached and whether Simple made the edit.
+      ...(f.sceneUsed ? { sceneUsed: f.sceneUsed } : {}), ...(f.sceneHow ? { sceneHow: f.sceneHow } : {}),
+      ...(typeof f.autoSimple === 'boolean' ? { autoSimple: f.autoSimple } : {}),
     }]));
     const match = location.hash.match(/^#\/(?:photo|edit)\/(\d+)/);
     if (match) result.last_index = Number(match[1]);
@@ -199,6 +202,9 @@ export async function loadProject(dir, { initialize } = {}) {
     syncRecipeReview(f, project.photos[f.path]);
     if (typeof savedFile.dirty === 'boolean') f.dirty = savedFile.dirty;
     if (typeof savedFile.out === 'string') f.exported = savedFile.out;
+    if (typeof savedFile.sceneUsed === 'string') f.sceneUsed = savedFile.sceneUsed;
+    if (typeof savedFile.sceneHow === 'string') f.sceneHow = savedFile.sceneHow;
+    if (typeof savedFile.autoSimple === 'boolean') f.autoSimple = savedFile.autoSimple;
   });
   emit(null, 'load');
   return project;

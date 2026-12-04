@@ -929,9 +929,9 @@ def run_one(image_path: str, out_dir: str, opts: dict, configs_dir: str | None =
                                                   sources=emit.source_ids([image_path]))
     emit.write_outputs(out_rgb, result, image_out, sidecar, cfg, image_path)
     # Single-photo saves must be replayable by Copy to similar just like a batch export.
-    from .jobs import _note_input_dir
+    from .jobs import _note_input_dir, scene_report
     _note_input_dir(out_dir, [image_path])
-    return {"image_out": image_out, "sidecar": sidecar, "result": result.model_dump()}
+    return {"image_out": image_out, "sidecar": sidecar, "result": result.model_dump(), **scene_report(result)}
 
 
 def curate_folder(input_dir: str, out_dir: str, opts: dict) -> dict:

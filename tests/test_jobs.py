@@ -189,3 +189,80 @@ def test_group_receipts_validate_and_match_only_the_effective_settings():
                     {**receipt,"median":{"sky":{"unknown":0}}}):
         with pytest.raises(ValueError):
             photo_base.check({"auto_shoot":invalid})
+
+
+def test_a_batch_reports_each_scene_and_how_sure_auto_was(tmp_path):
+    import json
+    from pathlib import Path
+    from autoedit.web import service
+
+    service.approve_root(str(tmp_path))
+    files = []
+    for index in range(4):
+        path = tmp_path / f"frame{index}.jpg"
+        _img(path)
+        files.append(str(path))
+    chosen = {files[0]: {"scene": "sunset"}, files[1]: {"scene": "people"}}
+    job = _wait(jobs.start(str(tmp_path), files, str(tmp_path / "auto"), {"backend": "stub", "style": "auto"},
+                           photo_options=chosen))
+    items = jobs.snapshot(job)["items"]
+    assert all(i["status"] in ("finished", "review") for i in items), items
+    assert [(i["scene"], i["scene_how"]) for i in items] == [
+        ("sunset", "user"), ("people", "user"), ("landscape", "broader"), ("landscape", "broader")]
+    assert all(i["auto_simple"] is True for i in items)        # no scene is released: Simple made each edit
+    for item in items:                                         # the item says what the sidecar holds
+        sidecar = json.loads(Path(item["out"]).with_suffix(".autoedit.json").read_text())
+        assert sidecar["scene"] == item["scene"]
+        audit = sidecar["audit"]
+        assert jobs.scene_how(audit["auto"], audit["run_config"].get("scene")) == item["scene_how"]
+        assert bool(audit["auto"]["fallback"]) == item["auto_simple"]
+        assert audit["run_config"].get("scene") == chosen.get(item["src"], {}).get("scene")
+    # Simple: a scene set by hand still reaches the sidecar; nothing is said about Auto.
+    job = _wait(jobs.start(str(tmp_path), files, str(tmp_path / "simple"), {"backend": "stub", "style": "standard"},
+                           photo_options={files[0]: {"scene": "people"}}))
+    items = jobs.snapshot(job)["items"]
+    assert [(i["scene"], i["scene_how"]) for i in items[:2]] == [("people", "user"), ("landscape", "")]
+    assert all("auto_simple" not in i for i in items)
+    sidecar = json.loads(Path(items[0]["out"]).with_suffix(".autoedit.json").read_text())
+    assert sidecar["scene"] == "people" and "auto" not in sidecar["audit"]
+    # One photo saved from Photo editor answers with the same three fields.
+    saved = service.run_one(files[2], str(tmp_path / "one"), {"backend": "stub", "style": "auto", "scene": "mist"})
+    assert (saved["scene"], saved["scene_how"], saved["auto_simple"]) == ("mist", "user", True)
+    saved = service.run_one(files[2], str(tmp_path / "two"), {"backend": "stub"})
+    assert (saved["scene"], saved["scene_how"]) == ("landscape", "") and "auto_simple" not in saved
+    # A tile reads "set by you" only when the export answers with the scene that was set. So for every choice:
+    for style in ({}, {"style": "auto"}):
+        for scene in ("sunset", "twilight", "daylight", "mist", "landscape", "people", "other"):
+            saved = service.run_one(files[3], str(tmp_path / "each"), {"backend": "stub", "scene": scene, **style})
+            assert (saved["scene"], saved["scene_how"]) == (scene, "user"), (style, scene, saved["scene"])
+
+
+def test_scene_how_reads_what_auto_select_writes():
+    from autoedit.paths import config_path
+    from autoedit.scene import Scene
+    from autoedit.styles import AutoPhoto, load_auto, load_styles, style_for
+    style = style_for("auto", load_styles(config_path("styles.toml")))
+    cfg = load_auto(config_path("auto.toml"), style)
+
+    def how(detected, shoot=None, chosen=None):
+        choice = AutoPhoto.select(detected, style, cfg, 1.0, False, None, shoot)
+        return jobs.scene_how(choice.audit(), chosen), choice
+
+    sure = Scene("landscape", 0.8, "sunset", "gold light in the sky", True)
+    guess = Scene("landscape", 0.6, "daylight", "daylight exposure or bright, well-defined highlights", False)
+    lost = Scene("landscape", 0.48, "landscape", "no clear lighting signature; low confidence", False)
+    assert how(sure)[0] == "direct"
+    assert how(guess)[0] == "default"
+    assert how(lost)[0] == "broader"
+    assert how(Scene("people", 0.7))[0] == "" and how(Scene("other", 0.5))[0] == ""
+    answer, choice = how(guess, {"scene": "mist", "median": {}})
+    assert answer == "neighbours" and choice.scene == "mist"
+    assert jobs._FROM_SHOOT in choice.reason                   # the words this module reads are the ones select writes
+    # A shoot that agrees with the frame, or only carries the settings pull, changes nothing.
+    assert how(guess, {"scene": "daylight", "median": {}})[0] == "default"
+    assert how(sure, {"scene": "sunset", "median": {}})[0] == "direct"
+    assert how(lost, {"scene": "landscape", "median": {}})[0] == "broader"
+    # A scene set by hand wins, with or without Auto.
+    assert how(guess, {"scene": "mist", "median": {}}, chosen="sunset")[0] == "user"
+    assert jobs.scene_how(None, "people") == "user" and jobs.scene_how(None, None) == ""
+    assert set(jobs.SCENE_HOW) == {"user", "direct", "default", "neighbours", "broader"}

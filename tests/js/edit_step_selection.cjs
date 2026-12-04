@@ -40,7 +40,7 @@ async function launch() {
   };
   const folder = load('./folder.js');
   await folder.link(name => {
-    if (name === './project.js') return load(name);
+    if (name === './project.js' || name === './scenes.js') return load(name);
     const keys = shell[name];
     return new vm.SyntheticModule(keys, function () {
       for (const key of keys) this.setExport(key, main[key] || (() => {}));

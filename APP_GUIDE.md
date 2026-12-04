@@ -392,7 +392,9 @@ change an individual image. Both use the same local development engine.
 #### Automatic edit
 
 Choose a photo or folder, review the originals, then select **Run AI Edit & export**.
-The result screen links to the saved files. The gear controls the region finder, RAW development
+The result screen links to the saved files. It lists the photos per scene and, under **Check the
+scene of N photos**, the ones Auto was not sure of. Each opens in Photo editor on **AI Edit**, where
+**Scene** corrects it. The gear controls the region finder, RAW development
 and output settings. Use **Match a reference photo** when you have a finished image you want to
 aim for. For a before/after screenshot use only the finished rendition. A photo with a saved
 LightCraft stage must finish in Photo editor so its manual work appears in the export.
@@ -432,6 +434,9 @@ filmstrip when you want to switch pictures.
 **AI Edit → Local style** offers **Simple** and **Auto**. Choose **Auto**, then **Run AI Edit**.
 The sidebar shows the detected scene and whether Auto used Simple. Change **Scene** to correct it,
 choose **Detect automatically** to retry detection, or choose **Undo** to restore the previous edit.
+**Scene** is there under every style, and a scene you set goes with the preview and the export
+alike. Only Auto uses the finer scenes. The other styles tell people, landscape and other photos
+apart.
 Auto strength runs from 0% (Simple) through 100% (the scene goal) to 150%. Unreleased scenes use
 Simple at every strength. The Automatic workspace uses the same local styles for a whole folder.
 
@@ -464,6 +469,18 @@ done, look at this, failed. The side panel holds what applies to the whole folde
   changes. Capture-time groups appear when timestamps are available; these are time groups,
   not a claim that every frame has the same composition. **Review** steps through flagged/failed photos.
 - Per-photo looks, intensity, reference choices and adjustments also apply to **Edit N photos**.
+- Each tile names the scene its export used and how Auto came to it: nothing more when the photo
+  showed its own light, **a guess** (daylight, because nothing said otherwise), **from
+  neighbours** (the scene of the photos taken around it), **unsure** (Auto could not tell the
+  light and used the broader scene) or **set by you**. A scene that is set and not exported yet
+  reads **not exported yet**. Hover a tile for the whole sentence and for whether Simple or Auto
+  made the edit.
+- **Scene**, beside **Show**, filters by the scene the exports used. **Unsure** collects the
+  photos to check, and inside a scene those come first. A photo stays in its view after its
+  scene is changed, until it is edited again.
+- **Set scene** sets the scene of the ticked photos in the current view, on every page of it, or
+  returns them to detection. The next edit uses it. **Undo** in the status line takes the change
+  back for the photos that were not changed since. Set scene is off while a batch runs.
 - Open **Recipes** to apply a saved recipe to the ticked photos. Each tile shows its active
   recipe names. For a mixed folder, add recipes to the order, then select **Plan**. Review the
   counts and missing objects before choosing **Apply plan**. The first match wins. Changing
@@ -620,7 +637,7 @@ route list is pinned by `tests/snapshots/api_v1.json`.
 | `GET /api/v1/editor/manual`, `POST …/manual`, `POST …/export` | Restore or save versioned develop settings and export a full-size manual render. |
 | `POST /api/v1/editor/assist` | Request whole-photo changes for a rendered LightCraft preview with explicit Gemini consent. |
 | `GET /api/v1/edit-presets`, `POST /api/v1/edit-presets`, `DELETE …/{id}` | Local portable creative presets; separate from concept presets. |
-| `POST /api/v1/jobs`, `GET /api/v1/jobs/{id}`, `POST …/control` | Background edit batch + live progress. |
+| `POST /api/v1/jobs`, `GET /api/v1/jobs/{id}`, `POST …/control` | Background edit batch + live progress. Each item names its `scene`, how it was reached (`scene_how`) and, under Auto, whether Simple made the edit (`auto_simple`). |
 | `POST /api/v1/curate/jobs`, `GET …/{id}` | Culling job (M1). |
 | `POST /api/v1/review/labels` | Save review labels (M2). |
 | `POST /api/v1/datasets/validate`, `/api/v1/datasets/build` | Dataset builder (M3). |
