@@ -171,6 +171,19 @@ def test_load_auto_refuses_a_bad_shoot_table(tmp_path):
             load_auto(str(bad), style)
 
 
+def test_load_auto_refuses_a_bad_or_missing_white_hold(tmp_path):
+    from autoedit.styles import load_auto
+    style = Pipeline.build(RunConfig(style="auto", backend="stub")).styles["auto"]
+    import re
+    text = open(config_path("auto.toml")).read()
+    for new in ("white_hold = 1.5", "white_hold = true", ""):     # out of range; no number; an older file without the key
+        bad = tmp_path / "bad.toml"
+        bad.write_text(re.sub(r"(?m)^white_hold = .*$", new, text, count=1))
+        assert "white_hold = 0" not in bad.read_text()
+        with pytest.raises(ValueError, match="white_hold"):
+            load_auto(str(bad), style)
+
+
 def _synthetic():
     # Smooth moderately underexposed scene, with enough highlight/headroom and a coloured sky.
     lum = np.linspace(.11, .42, 120, dtype=np.float32)[None, :]

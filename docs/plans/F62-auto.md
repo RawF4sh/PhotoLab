@@ -161,6 +161,10 @@ before that goal ships if it was already released.
   render of the photo already fails is held, at the same limit, against the Simple render instead
   of the original (`fault_check["inherited"]` lists them), so a fault Simple has never costs Auto
   strength or a review mark.
+- **Whites stay white (F66).** Auto's fit takes no white of the original down: a step that would
+  take a pixel the white check counts as white under `[auto] white_hold` (first value 0.98) in
+  any channel is refused, as a step that clips is. The shaped light moves and the shoot's pull
+  are not held; the white check still answers for them.
 - **Strength 0 to 150 %.** The existing `--intensity` and the app's strength slider. 100 % moves the
   photo to its goal. Above 100 % the move goes further along the same direction, still inside the
   limits and checks.

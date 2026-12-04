@@ -760,9 +760,10 @@ class Pipeline:
             base_global = global_settings.copy()
             base_regions = {k: dict(v) for k, v in region_settings.items()}
             rows = [] if auto_active else None
+            whites = {"white_hold": self.auto_cfg["auto"]["white_hold"]} if auto_active else {}
             global_settings, moves = style_target.fit(proxy.rgb, global_settings,
                 target.get("global", {}), strength, limits, safety, held_regions=held_regions,
-                aim=style.aim, auto=auto_active, record=rows)
+                aim=style.aim, auto=auto_active, record=rows, **whites)
             measures += [{"region": "global", "table": "global", **row} for row in rows or ()]
             if moves:
                 style_notes.append(f"{style.label}, frame: " + ", ".join(moves))
@@ -787,7 +788,7 @@ class Pipeline:
                 fitted, changes = style_target.fit(proxy.rgb, current, ranges, strength, limits, safety,
                                                    mask=region.mask, global_after=global_settings,
                                                    caps=rails.max_ops, forbidden=rails.forbidden_ops, aim=style.aim,
-                                                   auto=auto_active, record=rows)
+                                                   auto=auto_active, record=rows, **whites)
                 table = region.name if region.name in target else "sky" if region.name == "cloud" else "land"
                 measures += [{"region": region.name, "table": table, **row} for row in rows or ()]
                 if changes:

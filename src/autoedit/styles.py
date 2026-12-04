@@ -116,8 +116,8 @@ def load_auto(path, style):
     from .scene import LANDSCAPES
     with open(path, "rb") as fh:
         cfg = tomllib.load(fh)
-    for key in ("fallback_strength", "shoot_pull"):
-        _number(cfg["auto"][key], 0, 1, key)
+    for key in ("fallback_strength", "shoot_pull", "white_hold"):
+        _number(cfg["auto"].get(key), 0, 1, key)     # an older file without the key says which one
     shoot = cfg.get("shoot")
     if not isinstance(shoot, dict):
         raise ValueError("auto: the [shoot] table is missing")

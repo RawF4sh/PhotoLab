@@ -211,8 +211,8 @@ def test_why_reads_the_fit_record_from_sidecars_alone(tmp_path):
     assert text.splitlines()[0] == "3 photos with a recorded fit, by scene: {'daylight': 3}"
     # Shares of the way: 100 % and 20 % for the frame, 40 % and 0 % for the sky. The frame's inside
     # measure had its control moved, to hold it against another control's move.
-    assert "| global p50 | 3 | 1 | 1 | 2 / 0 | 1 | 1 | 0 | 1 | 0 | 0 | 0 | 60 % |" in text
-    assert "| sky chroma | 2 | 0 | 0 | 1 / 1 | 0 | 0 | 1 | 0 | 0 | 1 | 0 | 20 % |" in text
+    assert "| global p50 | 3 | 1 | 1 | 2 / 0 | 1 | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 60 % |" in text
+    assert "| sky chroma | 2 | 0 | 0 | 1 / 1 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 20 % |" in text
     assert "secret" not in text
     run = subprocess.run([sys.executable, "-I", str(Path(release.__file__)), "why", str(tmp_path)],
                          capture_output=True, text=True)

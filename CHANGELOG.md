@@ -3,6 +3,26 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses [SemVer](https://semver.org/).
 
+## [Unreleased] — Auto keeps what is white (F66)
+
+- Auto's fit takes no white of the original down. A step of any control that would take a pixel
+  the white check counts as white (luma over 0.98 in the original) under `[auto] white_hold`
+  (0.98) in any channel is refused, as a step that clips is, and the other controls go on. The
+  fit's record has an eighth reason for it, `white`. 0 turns the hold off. An `auto.toml` of your
+  own needs the new key; the error names it.
+- Measured on the 97 development photos at analysis size: 46 are pulled back where 61 were, the
+  white check is among the faults on 5 where it was on 27, and the median distance from Simple
+  rises from 2.32 to 2.71. At full size on the 31 development daylight photos: 14 pulled back
+  where 18 were, and 78 full-size renders where there were 102.
+- A fresh blind panel named a clear greyed white or mask fault (a rim, a hard edge, a patch) on
+  4 of the 12 photos the change alters, where the panel before it named 6. The greyed whites are
+  gone; rims and mask edges show on three photos that now end at a higher strength.
+- Not built: a remedy for `flat_area_made_uneven`. Returning the regions to Simple keeps the
+  strength and no more of the edit. Trimming the sky's outline keeps more of it and leaves the
+  part of the fault that the check cannot count. The spec has the numbers.
+- Simple, Auto at 0 % and an unreleased scene are byte-identical. The retry loop and the checks
+  are untouched. Every sidecar's `config_digest` changes, because `auto.toml` has a new key.
+
 ## [Unreleased] — Auto's time per photo (F65)
 
 - Measured on the 31 development daylight photos and the 12-photo sheet: an Auto folder took 6.6

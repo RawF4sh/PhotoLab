@@ -24,10 +24,11 @@ CONTROLS = {"p50": "exposure", "p10": "shadows_ev", "p90": "highlights", "lstd":
 #                or the measure was at its aim when its turn came
 #   limit        its control ran to, or stood at, the end of its travel, or the region forbids it
 #   clipping     the next step clipped more pixels than the budget allows
+#   white        the next step took a white of the original under the white hold (F66)
 #   crossed      another control had carried it past its aim, and its own control did not bring it back
 #   no_gain      a further step of its control brought the measures as a whole no nearer their aims
 #   scaled_back  its control moved, and the check on the whole picture kept less of the plan, or none
-REASONS = ("inside", "reached", "limit", "clipping", "crossed", "no_gain", "scaled_back")
+REASONS = ("inside", "reached", "limit", "clipping", "white", "crossed", "no_gain", "scaled_back")
 
 
 def features(rgb, mask=None, keys=None):
@@ -115,6 +116,23 @@ def clipping_ok(source, candidate, cfg, mask=None):
     return True
 
 
+def whites_ok(source, start, candidate, cfg, hold, mask=None):
+    """What is white in the original stays white (F66), neither greyed nor tinted: of the pixels
+    the white check counts (luma over `highlight_level` in the original), at most its share of
+    the picture (`dulled_white_share`) may have a channel under `hold`, or further under it than
+    `start`, the picture before this fit, has. `hold` 0 is no hold."""
+    if not hold:
+        return True
+    white = luma(source) > cfg["highlight_level"]
+    if mask is not None:
+        white &= mask
+    if not white.any():
+        return True
+    floor = np.minimum(hold, start[white].min(axis=-1))
+    fallen = candidate[white].min(axis=-1) < floor - 1e-4
+    return np.count_nonzero(fallen) <= cfg["dulled_white_share"] * white.size
+
+
 def _loss(features, goals):
     return sum(abs(features[k] - value) for k, value in goals.items())
 
@@ -193,7 +211,7 @@ def bound_fit(frame, regions, base_frame, base_regions, limits):
 
 
 def fit(source, base, ranges, strength, limits, safety, mask=None, global_after=None, held_regions=(),
-        caps=None, forbidden=(), aim=0.0, auto=False, record=None):
+        caps=None, forbidden=(), aim=0.0, auto=False, record=None, white_hold=0.0):
     """Search the existing edit controls toward the nearest edges. A successful step must
     improve the requested measurements without crossing its target or the clipping budget.
 
@@ -203,6 +221,9 @@ def fit(source, base, ranges, strength, limits, safety, mask=None, global_after=
 
     `record`, a list, receives one row per goal measure (`_rows`, with a reason from REASONS).
     It changes nothing the fit returns.
+
+    `white_hold` (Auto, F66) refuses a step that takes a white of the original under that level,
+    as a step that clips is refused (`whites_ok`). 0, the default, is no hold.
     """
     if not ranges or ranges.get("hold") or strength <= 0:
         return base, []
@@ -225,7 +246,8 @@ def fit(source, base, ranges, strength, limits, safety, mask=None, global_after=
         return apply_ops(edited, global_after) if global_after else edited
 
     best = dict(base)
-    first = features(render(small, best), sample_mask, ranges.keys())
+    start_small = render(small, best)
+    first = features(start_small, sample_mask, ranges.keys())
     # Fit Auto's unit-strength destination once. The slider follows that direction on
     # either side of 100%, including when the search peaks before the requested target.
     fit_strength = 1.0 if auto else strength
@@ -277,9 +299,13 @@ def fit(source, base, ranges, strength, limits, safety, mask=None, global_after=
             rgb = render(small, trial)
             measured = features(rgb, sample_mask, ranges.keys())
             crossed = (measured[key] - goal) * (goal - start) > 0
-            if crossed or not clipping_ok(small, rgb, safety, sample_mask):
-                far = fraction
-                stops[key] = "reached" if crossed else "clipping"   # the nearest refusal is what held it
+            clipped = not crossed and not clipping_ok(small, rgb, safety, sample_mask)
+            # ponytail: the search sees a white only in its 160-pixel sample. A white the sample misses is
+            # held by the check on the whole picture below, which scales this whole table back (the record
+            # says scaled_back). If that costs too much of an edit, test the picture's own white pixels here.
+            if crossed or clipped or not whites_ok(small, start_small, rgb, safety, white_hold, sample_mask):
+                far = fraction      # the nearest refusal is what held it
+                stops[key] = "reached" if crossed else "clipping" if clipped else "white"
             else:
                 near = fraction
                 loss = _loss(measured, goals)
@@ -306,7 +332,8 @@ def fit(source, base, ranges, strength, limits, safety, mask=None, global_after=
             hi = min(OP_BOUNDS[key][1], ceiling, limits[key] - frame)
             best[key] = float(np.clip(initial + strength * (best[key] - initial), lo, hi))
     # Sampling can miss lamps and dark edges. Scale the full plan back if necessary.
-    original = features(render(source, base), mask, ranges.keys())
+    start_full = render(source, base)
+    original = features(start_full, mask, ranges.keys())
     full_goals = {k: original[k] + strength * (_aimed(original[k], *ranges[k], aim) - original[k]) for k in goals}
     for factor in (1, .5, .25, .125):
         candidate = {k: base.get(k, 0) + factor * (value - base.get(k, 0)) for k, value in best.items()}
@@ -319,7 +346,8 @@ def fit(source, base, ranges, strength, limits, safety, mask=None, global_after=
                 candidate[key] = float(np.clip(candidate[key], max(OP_BOUNDS[key][0], -cap, -limits[key] - frame),
                                                 min(OP_BOUNDS[key][1], cap, limits[key] - frame)))
         rgb = render(source, candidate)
-        if not clipping_ok(source, rgb, safety, mask):
+        if (not clipping_ok(source, rgb, safety, mask)
+                or not whites_ok(source, start_full, rgb, safety, white_hold, mask)):
             continue
         measured = features(rgb, mask, ranges.keys())
         if not auto and any((measured[k] - goal) * np.sign(goal - original[k]) > 1e-5

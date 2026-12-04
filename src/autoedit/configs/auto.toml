@@ -2,6 +2,10 @@
 [auto]
 fallback_strength = 0.6
 shoot_pull = 0.5
+# F66. What the fault check counts as white in the original (luma above highlight_level in
+# quality.toml) is not taken under this level by the fit, in any channel: a step that would is
+# refused, as a step that clips is. 0 turns the hold off.
+white_hold = 0.98
 
 # Frames of one folder taken close together share their light. A frame that says daylight only by
 # default (no sky in the picture, or a clipped one) takes mist or sunset when the frames around it
