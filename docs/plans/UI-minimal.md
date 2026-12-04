@@ -375,7 +375,7 @@ needs one helper and the server one small module.
 | `looks_list`, `looks_save`, `looks_delete`, `looks_lut`, `looks_export`, `looks_import`, `looks_card` | as the CLI flags | what `_cmd_looks` does; output files in a folder the body names (approved) | data, not printed text |
 | `history_status`, `history_clear` | — | `history.status`, `history.clear` | their values |
 | `calibrate_start`, `calibrate_advance` | as the CLI | `calibrate.start`, `calibrate.advance` | their dicts (the vote page path) |
-| `models_status`, `models_download`, `models_remove` | — | `models.*` | status dict; download and remove only on a click |
+| `models_status`, `models_install`, `models_download`, `models_remove` | `token?` (download only) | `models.*` | status dict with `steps`, `install`, `restart`, `ready`; install, download and remove only on a click; a refused download is `{refused: true}` |
 | `doctor` | — | `_cmd_doctor`'s output captured | `{text}` |
 | `rank_variants`, `train_recipe` | as the CLI | `service.make_variants`, `recipe.train_from_dataset` | their dicts |
 | `reveal` | `path` | opens the system file manager at the path (`open -R`, `explorer /select,`, `xdg-open` on the folder) | `{}` |

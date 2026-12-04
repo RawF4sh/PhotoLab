@@ -59,7 +59,8 @@ autoedit app                # the desktop window; `autoedit ui` opens the same a
 
 pipx keeps AutoEdit in an environment of its own and puts `autoedit` on your path. If pipx itself
 runs on an older Python, add `--python python3.12` (any 3.11 or later). The extras below go in the
-brackets too, for example `autoedit[app,sam]`. On Linux the window also needs a GTK or Qt backend
+brackets too, for example `autoedit[app,sam]`. SAM 3's packages can also be added later in the
+app, under Settings › Object selection setup. On Linux the window also needs a GTK or Qt backend
 (for Qt: `pipx inject autoedit "pywebview[qt]"`); `autoedit ui` needs neither.
 
 **From a checkout:**
@@ -75,10 +76,13 @@ pip install -e '.[heif]'    # + pillow-heif (HEIC/HEIF phone photos; AVIF needs 
 No GPU needed to try it: the **stub segmenter** (heuristic sky/subject/skin) runs the whole
 pipeline on CPU. Swap to real SAM 3 with `--backend sam3`.
 
-**First run with SAM 3** (once per machine): the weights are gated on Hugging Face under Meta's
-SAM License. Accept it at https://huggingface.co/facebook/sam3, then `huggingface-cli login`
-(or set `HF_TOKEN`); the ~850 MB model downloads on first use and is cached. `autoedit doctor`
-tells you exactly which of these steps is missing. Apple Silicon runs on the `mps` device out of
+**SAM 3, once per machine.** Its weights are gated on Hugging Face under Meta's SAM License and
+take about 3.4 GB. In the app, Settings › Object selection setup has the three steps: add the
+packages, accept the licence on Hugging Face, download the model (a Hugging Face access token can
+be pasted for that one download; it is saved nowhere). In a terminal: install the `sam` extra,
+accept the licence at https://huggingface.co/facebook/sam3, run `hf auth login` (or set
+`HF_TOKEN`), then `autoedit models download`. `autoedit models status` names the steps that are
+missing. Apple Silicon runs on the `mps` device out of
 the box (a CPU fallback is enabled for the few ops Metal lacks); NVIDIA uses `cuda`; anything else
 falls back to CPU (slow but works). Camera RAW input (`.cr2/.nef/.arw/.dng`…) needs the `accel`
 extra for `rawpy`. AVIF input works with Pillow 11.3 or later; HEIC and HEIF input needs the

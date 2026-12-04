@@ -39,3 +39,9 @@ def test_every_data_file_is_shipped_and_losing_any_pattern_is_caught():
 
 def test_the_package_version_is_the_projects():
     assert autoedit.__version__ == _pyproject()["project"]["version"]
+
+
+def test_the_sam_packages_are_the_projects():
+    from autoedit import models
+
+    assert list(models.SAM_PACKAGES) == _pyproject()["project"]["optional-dependencies"]["sam"]

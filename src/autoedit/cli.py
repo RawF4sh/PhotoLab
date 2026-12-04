@@ -709,18 +709,19 @@ def _cmd_doctor(args) -> int:
             from transformers import Sam3Model, Sam3Processor  # noqa: F401
 
             print("    sam3 backend: ready (Transformers has SAM 3).")
-            print("      weights are gated — accept the license at "
-                  "https://huggingface.co/facebook/sam3 then `huggingface-cli login` "
-                  "(Meta custom SAM License — not MIT; check terms before commercial use).")
+            print("      weights are gated (Meta custom SAM License — not MIT; check terms before "
+                  "commercial use); `autoedit models status` names what is missing.")
             if dev == "mps":
                 print("      apple silicon: runs on mps; PYTORCH_ENABLE_MPS_FALLBACK is on for "
                       "ops MPS lacks.")
         except Exception as e:
             print(f"    sam3 backend: torch OK but Transformers>=5.12 w/ SAM 3 missing ({e})")
-            print("    -> `pip install -U '.[sam]'`")
+            from . import models
+            print(f"    -> {models.install_plan()['command'] or 'this build cannot add packages'}")
     except Exception as e:
         print(f"    torch/sam3: NOT available ({e})")
-        print("    -> stub backend works now; `pip install '.[sam]'` for real SAM 3")
+        print("    -> the stub backend works now; for SAM 3: Settings › Object selection setup in the "
+              "app, or `autoedit models status`")
     from .segment import resolve_backend
     print(f'    backend "auto" would use: {resolve_backend("auto")}')
     print("    weights and packages: `autoedit models status`")
@@ -860,6 +861,18 @@ def _cmd_models(args) -> int:
         print(f"licence: {st['licence_url']}")
         from .segment import resolve_backend
         print(f'backend "auto" would use: {resolve_backend("auto")}')
+        steps, plan = st["steps"], st["install"]
+        if "packages" in steps:
+            size = (f"about {plan['gb']} GB" if plan["gb"] else "size not measured on this system")
+            print(f"step: packages ({size}): "
+                  + (plan["command"] or "this build cannot add them"))
+        if "licence" in steps:
+            print(f"step: licence: accept it at {st['licence_url']}, signed in to Hugging Face")
+        if "weights" in steps:
+            print(f"step: weights (about {st['weights_gb']} GB): `hf auth login` (or set HF_TOKEN), "
+                  "then `autoedit models download`")
+        if not steps:
+            print("setup: nothing is missing")
         return 0
     try:
         if args.models_cmd == "download":

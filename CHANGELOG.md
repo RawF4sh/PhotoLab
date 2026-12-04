@@ -3,6 +3,27 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses [SemVer](https://semver.org/).
 
+## [Unreleased] — Selection setup inside the app (F67)
+
+- Settings › Object selection setup shows the three steps to SAM 3 in order, and the readiness
+  card names the next one: the packages, Meta's licence, the model.
+- Packages: where AutoEdit runs in an environment of its own (a venv; pipx makes one), **Install**
+  adds PyTorch and Transformers on a click, with the size said first (about 0.7 GB on a Mac). On
+  a Python that other programs share it installs nothing and shows the one command to copy.
+- Licence: its page opens in your browser. Only you can accept it.
+- Model: about 3.4 GB. A Hugging Face access token can be pasted for the one download. It goes to
+  Hugging Face for that download and is saved nowhere: no file, log, job record, response or
+  browser storage. A refused download names the licence step, not a terminal command.
+- The download takes only the files SAM 3 loads (those at the top of the repository), in the app
+  and in `autoedit models download`. A download that stopped no longer reads as installed:
+  Download goes on with it.
+- The card says "ready" only when SAM 3 starts on this computer, not when its files are there.
+- `autoedit models status` lists the missing steps. The terminal messages name `hf auth login`:
+  `huggingface-cli login` no longer works in the Hugging Face library that SAM 3 needs.
+- Two clicks reach the network: Install asks the Python package index, Download asks Hugging
+  Face. Nothing is sent without the click, and no photo or path is part of it. The Hugging Face
+  library keeps a pasted token in memory until AutoEdit closes; `SECURITY.md` has the details.
+
 ## [Unreleased] — Auto keeps what is white (F66)
 
 - Auto's fit takes no white of the original down. A step of any control that would take a pixel

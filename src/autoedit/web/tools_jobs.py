@@ -307,16 +307,36 @@ def calibrate_advance(p, configs_dir, profile, log):
                              profile=profile, configs_dir=configs_dir, log=log)
 
 
+def _token(p):
+    """A Hugging Face token pasted for one download. Its value is never echoed."""
+    t = (_text(p, "token") or "").strip()
+    if t and not (t.isascii() and t.isprintable() and " " not in t and len(t) <= 256):
+        raise ValueError("That does not look like a Hugging Face token.")
+    return t or None
+
+
 def models_status(p, configs_dir, profile, log):
+    from .. import models, segment
+
+    st = models.status()
+    # Installed is not running: only the import tells (segment/sam3.py). Asked when nothing is missing.
+    st["ready"] = not st["steps"] and not st["restart"] and segment.sam3_ready()
+    return st
+
+
+def models_install(p, configs_dir, profile, log):
     from .. import models
 
-    return models.status()
+    return models.install(log)          # nothing from the body: the packages are a constant
 
 
 def models_download(p, configs_dir, profile, log):
     from .. import models
 
-    return {"path": models.download()}
+    try:
+        return {"path": models.download(token=_token(p))}
+    except models.Refused:
+        return {"refused": True}        # the page has the words; the terminal's stay in the CLI
 
 
 def models_remove(p, configs_dir, profile, log):
@@ -378,7 +398,8 @@ TOOLS = {
     "looks_card": (looks_card, True),
     "history_status": (history_status, False), "history_clear": (history_clear, False),
     "calibrate_start": (calibrate_start, True), "calibrate_advance": (calibrate_advance, True),
-    "models_status": (models_status, False), "models_download": (models_download, True),
+    "models_status": (models_status, False), "models_install": (models_install, True),
+    "models_download": (models_download, True),
     "models_remove": (models_remove, True), "doctor": (doctor, True),
     "rank_variants": (rank_variants, True), "train_recipe": (train_recipe, True), "reveal": (reveal, False),
 }
@@ -393,7 +414,7 @@ REQUIRED = {"plan-recipes": ("folder", "recipes"), "find": ("folder", "words"), 
 
 
 _STR = PATH_KEYS[:5] + PATH_KEYS[6:] + ("name", "backend", "style", "look", "palette", "new_name", "mode",
-                                         "licence", "base", "author")
+                                         "licence", "base", "author", "token")
 _NUM = ("seed", "rounds", "ridge", "minutes", "count")
 _BOOL = ("dry_run", "force", "finish", "copy", "match_exposure")
 

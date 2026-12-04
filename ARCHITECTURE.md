@@ -102,7 +102,9 @@ later. This isolates the SAM license + torch dependency to one file.
   GPU/network (used by tests and the default backend).
 - **`Sam3Segmenter`** (`segment/sam3.py`) — SAM 3 open-vocabulary segmentation; torch imported
   lazily; weights fetched from Hugging Face on first run (never committed).
-  `autoedit models status|download|remove` (`models.py`) manages those weights.
+  `autoedit models status|download|remove` (`models.py`) manages those weights. It also names the
+  setup steps that are missing. The app shows them in Settings, adds the packages on a click in an
+  environment of its own, and takes a token for the one download (F67).
   The image encoder runs once per photo and every concept is one light pass on its output
   (F36). The last photo's encoder output stays in memory, so a concept asked later on the same
   photo (a follow-up edit in the UI) skips the encoder.
@@ -716,6 +718,11 @@ page whose domain re-resolves to 127.0.0.1 would otherwise read responses), and 
 are additionally **Origin-checked** to localhost. `serve` refuses non-loopback binds without
 `--unsafe-network`. A **resident segmenter** per `(backend, device)` (cached + the per-concept
 cache) means one model load per process; an `INFERENCE_LOCK` serializes GPU inference.
+
+Two tools reach the network, each on a click. `models_install` runs pip with a fixed package
+list, takes nothing from the request and runs only in a virtual environment. `models_download`
+hands an optional token to `huggingface_hub` for one call and keeps it in no file, log, job record
+or response; the library itself holds it in memory until the app closes (`SECURITY.md`).
 
 ### Preview resolution
 

@@ -5,6 +5,20 @@ explicit cloud consent and a key; it sends a thumbnail and image statistics. SAM
 are downloaded separately from Hugging Face. Those provider requests are subject to the
 provider's policies.
 
+Selection setup (Settings › Object selection setup) reaches the network on two clicks. **Install**
+runs pip in the app's own environment with a fixed list of packages; pip contacts the package
+index it is configured for, with any credentials your pip configuration holds for it, and sends
+its usual User-Agent (the versions of pip, Python, the operating system and a few build tools).
+**Download** asks Hugging Face for the SAM 3 weights. A token pasted for it is sent to Hugging
+Face as that download's authorization and is saved nowhere: not in a profile file, a log, the job
+record, a response or the browser's storage. The Hugging Face library keeps it in the app's memory
+until AutoEdit closes (a cache of its storage connections is keyed by the authorization header).
+With the field empty, the library uses this computer's own Hugging Face sign-in, and may renew it
+over the network first. Unless `HF_HUB_DISABLE_TELEMETRY` is set, the library's User-Agent also
+names torch's version and any AI coding tool it detects, and once a day it fetches Hugging Face's
+list of such tools (without a token) into its home folder. The app never accepts a licence for
+you.
+
 The browser interface is intended for a trusted local machine, bound to loopback. Do not
 host it as a public upload service or proxy it through Photo Lab without a separate
 authentication, authorization, and storage design.

@@ -80,3 +80,17 @@
 .automatic-path { color: var(--text-2); overflow-wrap: anywhere; }
 .automatic-message { color: var(--warn); overflow-wrap: anywhere; }
 @media (max-width: 480px) { .mode-choices { grid-template-columns: 1fr; } .mode-choice { min-height: 5.5rem; flex-direction: row; justify-content: flex-start; align-items: center; } }
+
+/* Selection setup (F67): three numbered steps, each with one action. Tokens from app.css only. */
+.setup-steps { display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--sp-3); }
+.setup-steps ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+.setup-steps li { display: flex; gap: var(--sp-3); align-items: flex-start; border: 1px solid var(--line); border-radius: var(--r-m); padding: var(--sp-3); background: var(--panel); }
+.setup-steps li.current { border-color: var(--accent); }
+.setup-steps .step-number { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--raised); color: var(--text); display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-s); }
+.setup-steps .setup-body { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
+.setup-steps p { margin: 0; color: var(--text-2); overflow-wrap: anywhere; }
+.setup-steps .setup-line { white-space: pre-wrap; color: var(--text); }
+.setup-steps button, .setup-steps a { min-height: 44px; display: inline-flex; align-items: center; }
+.setup-steps input { max-width: 100%; }
+.setup-steps .setup-command { width: 100%; box-sizing: border-box; overflow-x: auto; font-family: ui-monospace, monospace; font-size: var(--fs-s); background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-s); padding: var(--sp-2); }
+@media (max-width: 480px) { .setup-steps li { flex-direction: column; } }

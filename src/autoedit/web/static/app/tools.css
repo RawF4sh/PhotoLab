@@ -20,5 +20,4 @@
 .trow2 .grow { flex: 1; min-width: 0; }
 .shrow { width: 100%; min-height: 44px; text-align: left; padding: var(--sp-2) var(--sp-3); }
 .shres { display: flex; flex-direction: column; gap: var(--sp-2); align-items: flex-start; min-height: var(--ctl); }
-.modelrow { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-2); }
 .findnote { color: var(--text-2); }

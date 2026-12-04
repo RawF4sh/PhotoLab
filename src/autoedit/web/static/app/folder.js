@@ -166,7 +166,7 @@ export const screen = {   // Start
         el('button', { type: 'button', class: 'primary', on: { click: openPhotoDialog } }, 'Open photo'),
         el('button', { type: 'button', class: 'line', on: { click: openFolderDialog } }, 'Open folder')),
       el('button', { type: 'button', class: 'link', on: { click: openSample } }, 'Try a sample set'),
-      editor ? null : readinessCard(openSettings),
+      editor ? null : readinessCard(() => openSettings('setup')),
       recent.length ? el('div', { class: 'recent' }, el('h3', null, 'Recent'),
         ...recent.map(r => el('button', { type: 'button', on: { click: () => loadFolderPath(r.path) } },
           r.name, el('small', null, r.count + ' photos · opened ' + ago(r.at))))) : null));

@@ -11,7 +11,7 @@ concept is one light pass on its output, with the instances unioned; per-concept
 overlap arbitration happen downstream in resolve.py.
 
 Weights are gated on Hugging Face: accept the license at https://huggingface.co/facebook/sam3
-and authenticate (`huggingface-cli login`, or set HF_TOKEN) before first run. They are fetched
+and authenticate (`hf auth login`, or set HF_TOKEN) before first run. They are fetched
 on first use and cached — never vendored into this repo (license).
 
 Apple Silicon (M-series): runs on the `mps` (Metal) device. We default-enable
@@ -55,7 +55,8 @@ def pick_device(requested: str = "auto") -> str:
     try:
         import torch
     except Exception as exc:  # pragma: no cover - exercised only with the sam extra
-        raise RuntimeError("SAM 3 backend needs torch — install with `pip install '.[sam]'`") from exc
+        raise RuntimeError("SAM 3 backend needs torch: Settings › Object selection setup in the app, "
+                           "or `autoedit models status`, says how to add it") from exc
 
     if requested != "auto":
         return requested
@@ -100,8 +101,9 @@ class Sam3Segmenter:
             from transformers import Sam3Model, Sam3Processor  # type: ignore
         except Exception as exc:  # pragma: no cover - exercised only with the sam extra
             raise RuntimeError(
-                "SAM 3 needs Transformers >=5.12 with torch. Install the backend with "
-                "`pip install '.[sam]'` (Apple Silicon: see README — uses the mps device)."
+                "SAM 3 needs Transformers >=5.12 with torch: Settings › Object selection setup in the "
+                "app, or `autoedit models status`, says how to add them (Apple Silicon: see README — "
+                "uses the mps device)."
             ) from exc
 
         def _load(offline: bool):
@@ -119,7 +121,7 @@ class Sam3Segmenter:
                 raise RuntimeError(
                     f"Could not load SAM 3 weights ('{self.model_id}'): {exc}. "
                     "If this is auth/403: the repo is gated — accept the license at "
-                    "https://huggingface.co/facebook/sam3 and authenticate (`huggingface-cli "
+                    "https://huggingface.co/facebook/sam3 and authenticate (`hf auth "
                     "login` or HF_TOKEN)."
                 ) from exc
 

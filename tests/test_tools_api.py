@@ -280,3 +280,151 @@ def test_recipe_plan_routes_images_and_reports_missing_objects_and_corrupt_file(
     imported = c.post('/api/v1/edit-presets/import', json={**payload, 'name': 'Imported'}).json()['preset']
     assert imported['settings'] == dark['settings']
     assert c.post('/api/v1/edit-presets/import', json={**payload, 'path': 'private'}).status_code == 400
+
+
+# ---- F67: selection setup. Stand-ins for the seams of models.py: no network, no pip, no real token.
+
+def _setup_client(profile=None):
+    c = _client(profile)
+    if c is None:
+        import pytest
+
+        pytest.skip("fastapi is not installed")
+    return c
+
+
+def test_models_install_takes_nothing_from_the_body():
+    from test_models import PIP_ARGS, VENV, _fakes
+
+    from autoedit import models
+    from autoedit.web import tools_jobs
+
+    c = _setup_client()
+    calls = []
+
+    def pip(args, say):
+        calls.append(list(args))
+        say("Collecting torch")
+        say("Installed torch")
+        return 0
+
+    seen = iter([{"torch": "2.3"}, {"torch": "2.5"}])
+    old = models._RESTART
+    try:
+        with _fakes(env=VENV, pip=pip, versions=lambda: next(seen)):
+            done = _run(c, "models_install", {"packages": ["evil"], "args": ["--index-url", "x"], "index_url": "x"})
+        assert done["status"] == "done", done
+        assert calls == [PIP_ARGS]
+        assert done["log"] == ["Collecting torch", "Installed torch"]
+        assert done["result"] == {"restart": True, "replaced": ["torch"]}
+        assert tools_jobs.TOOLS["models_install"][1] is True
+    finally:
+        models._RESTART = old
+
+
+def test_models_install_is_refused_outside_an_environment_of_its_own():
+    from test_models import FROZEN, NO_PIP, SHARED, _fakes
+
+    c = _setup_client()
+    calls = []
+    for env in (SHARED, NO_PIP, FROZEN):
+        with _fakes(env=env, pip=lambda args, say: calls.append(args) or 0):
+            done = _run(c, "models_install", {})
+        assert done["status"] == "error" and "only to an environment of its own" in done["error"]
+    assert calls == []
+
+
+def test_a_refused_download_names_no_terminal_command():
+    from test_models import VENV, GatedRepoError, _fakes, _Hub
+
+    c = _setup_client()
+    with _fakes(_Hub(fail=GatedRepoError("nope")), env=VENV):
+        done = _run(c, "models_download", {})
+    assert done["status"] == "done" and done["result"] == {"refused": True}
+    text = json.dumps(done)
+    for word in ("pip", "login", "huggingface-cli", "hf auth"):
+        assert word not in text, word
+    with _fakes(_Hub(fail=PermissionError("cannot write the cache")), env=VENV):
+        done = _run(c, "models_download", {})
+    assert done["status"] == "error" and "cannot write the cache" in done["error"]
+
+
+def test_the_token_is_kept_nowhere(tmp_path):
+    import contextlib
+    import io
+
+    from test_models import TOKEN, VENV, _fakes, _Hub
+
+    from autoedit.web import tools_jobs
+
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    c = _setup_client(str(profile))
+    out, err = io.StringIO(), io.StringIO()
+    seen, jobs = [], []
+    hubs = (_Hub(), _Hub(fail=RuntimeError(f"bad header {TOKEN} here")))
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        for hub in hubs:
+            with _fakes(hub, env=VENV):
+                r = c.post("/api/v1/tools/models_download", json={"token": TOKEN})
+                seen.append(r.text)
+                job = r.json()
+                for _ in range(100):
+                    p = c.get(f"/api/v1/tools/jobs/{job['id']}")
+                    seen.append(p.text)
+                    if p.json()["status"] != "running":
+                        break
+                    time.sleep(0.05)
+                jobs.append(vars(tools_jobs.get(job["id"])))
+    assert hubs[0].tokens == [TOKEN] and hubs[1].tokens == [TOKEN]
+    assert json.loads(seen[-1])["status"] == "error" and "(token)" in json.loads(seen[-1])["error"]
+    assert not any(TOKEN in t for t in seen)
+    assert not any(TOKEN in repr(j) for j in jobs)
+    for folder, _, names in os.walk(profile):
+        for n in names:
+            with open(os.path.join(folder, n), "rb") as fh:
+                assert TOKEN.encode() not in fh.read()
+    assert not any(TOKEN in v for v in os.environ.values())
+    assert TOKEN not in out.getvalue() + err.getvalue()
+
+
+def test_a_token_must_look_like_one():
+    from test_models import TOKEN, VENV, _fakes, _Hub
+
+    c = _setup_client()
+    hub = _Hub()
+    with _fakes(hub, env=VENV):
+        r = c.post("/api/v1/tools/models_download", json={"token": [TOKEN]})
+        assert r.status_code == 400 and TOKEN not in r.text
+        for bad in (TOKEN[:6] + " " + TOKEN[6:], TOKEN + "\n" + TOKEN, TOKEN + "é", "h" * 257):
+            done = _run(c, "models_download", {"token": bad})
+            assert done["status"] == "error" and done["error"] == "That does not look like a Hugging Face token."
+            assert bad not in json.dumps(done)
+        assert hub.downloads == []
+        done = _run(c, "models_download", {"token": "  " + TOKEN + " "})
+        assert done["status"] == "done" and hub.tokens == [TOKEN]
+
+
+def test_status_says_ready_only_when_sam3_would_start():
+    from test_models import VENV, _fakes, _Hub, _repo, _specs
+
+    from autoedit import models, segment
+
+    c = _setup_client()
+    asked = []
+    old_ready, old_restart = segment.sam3_ready, models._RESTART
+    segment.sam3_ready = lambda *a, **k: asked.append(1) or bool(flags["ready"])
+    flags = {"ready": False}
+    try:
+        with _fakes(_Hub([_repo()]), env=VENV), _specs():
+            assert _run(c, "models_status", {})["result"]["ready"] == False and asked == [1]
+            flags["ready"] = True
+            assert _run(c, "models_status", {})["result"]["ready"] == True and asked == [1, 1]
+            models._RESTART = True
+            assert _run(c, "models_status", {})["result"]["ready"] == False
+            models._RESTART = False
+        with _fakes(_Hub([]), env=VENV), _specs():
+            assert _run(c, "models_status", {})["result"]["ready"] == False
+        assert asked == [1, 1]
+    finally:
+        segment.sam3_ready, models._RESTART = old_ready, old_restart

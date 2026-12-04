@@ -1,6 +1,7 @@
 // Settings sheet, drawn from GET /settings/schema. A new key in the schema gets a control with no change here.
 import { el, api, store, state, getSchema, openSheet, toast } from './main.js';
 import { runTool } from './tools.js';
+import { setupSteps } from './workflow.js';
 import { folderSettingsChanged } from './project.js';
 
 // Set on the Folder panel (or in a fixed group below), so the sheet has no row for them.
@@ -93,39 +94,13 @@ function row(s) {
 
 const FINDER = { auto: 'Auto (SAM 3 when it is installed)', sam3: 'SAM 3', stub: 'Stub (no model)' };
 
-// The SAM 3 weights: what is on this computer, a download (never started by itself) and a remove.
-function modelRow() {
-  const text = el('span', null, 'Reading…'), box = el('div', { class: 'modelrow' }, el('strong', null, 'Model'), text);
-  const mb = n => (n / 1e6 >= 1000 ? (n / 1e9).toFixed(1) + ' GB' : Math.round(n / 1e6) + ' MB');
-  const paint = async () => {
-    try {
-      const m = await runTool('models_status', {});
-      text.textContent = m.cached ? 'Installed, ' + mb(m.size_bytes) : 'Not installed';
-      const bits = [];
-      if (!m.cached) bits.push(el('button', { type: 'button', class: 'line', on: { click: async e => {
-        e.target.disabled = true; text.textContent = 'Downloading…';
-        try { await runTool('models_download', {}, l => { text.textContent = l; }); } catch (err) { toast(err.message); }
-        paint();
-      } } }, 'Download SAM 3 (needs the licence accepted on Hugging Face)'));
-      else bits.push(el('button', { type: 'button', class: 'line', on: { click: async () => {
-        if (!confirm('Remove the SAM 3 model from this computer?')) return;
-        try { await runTool('models_remove', {}); } catch (err) { toast(err.message); }
-        paint();
-      } } }, 'Remove'));
-      box.replaceChildren(el('strong', null, 'Model'), text, ...bits);
-    } catch (e) { text.textContent = e.message; }
-  };
-  paint();
-  return box;
-}
-
 function finderSection(by) {
   const b = by.backend || {};
   return el('section', null, el('fieldset', null, el('legend', null, 'Region finder'),
     ...(b.choices || ['auto', 'sam3', 'stub']).map(c => el('label', null,
       el('input', { type: 'radio', name: 'finder', value: c, checked: state.finder === c,
         on: { change: () => { state.finder = c; store.set('finder', c); folderSettingsChanged(); } } }), ' ' + (FINDER[c] || c)))),
-    modelRow());
+    setupSteps());
 }
 
 function appearanceSection(descriptions) {
@@ -158,15 +133,17 @@ function aboutSection() {
   return el('section', null, el('h3', null, 'About'), line, check, pre);
 }
 
-export async function openSettings() {
+export async function openSettings(section) {
   let sc;
   try { sc = await getSchema(); } catch (e) { toast('Settings could not be read: ' + e.message); return; }
   const by = Object.fromEntries((sc.settings || []).map(s => [s.key, s]));
   openSheet('Settings', (body, close) => {
     const descriptions = el('input', { type: 'checkbox' });
     body.append(appearanceSection(descriptions), assistantSection());
-    const setup = el('details', { class: 'settings-section' }, el('summary', null, 'Object selection setup'), finderSection(by));
+    const summary = el('summary', null, 'Object selection setup');
+    const setup = el('details', { class: 'settings-section', open: section === 'setup' }, summary, finderSection(by));
     body.append(setup);
+    if (section === 'setup') queueMicrotask(() => { setup.scrollIntoView?.(); summary.focus(); });   // after the sheet is shown
     for (const g of sc.groups || []) {
       const rows = (sc.settings || []).filter(s => s.group === g.key && !ELSEWHERE.has(s.key));
       if (!rows.length) continue;

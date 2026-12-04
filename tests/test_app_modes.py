@@ -20,3 +20,7 @@ def test_automatic_sends_the_settings_and_no_guided_folder_choice():
 
 def test_editor_download_waits_for_a_click_and_names_its_size():
     _run("editor_download.cjs")
+
+
+def test_selection_setup_shows_each_step_and_keeps_no_token():
+    _run("selection_setup.cjs")

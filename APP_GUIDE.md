@@ -547,6 +547,8 @@ A sheet over any screen, drawn from the settings schema (`autoedit settings --js
 Region finder and model, RAW, Quality, Look extras (grain, LUT), Output (format, metadata,
 workers, export presets and watermark), Privacy, Profile, Advanced, About. Appearance has a dark
 surround option. Turn on **Show setting descriptions** for help with individual controls.
+**Object selection setup** holds the region finder and the three steps to SAM 3 (packages,
+licence, model). The readiness card on the start screen names the next step.
 Defaults are the ones the command line uses.
 Advanced groups are collapsed until needed. The Gemini key and cloud consent are held only
 for the current page session, or the server can read `GEMINI_API_KEY`. Each explicit request
@@ -654,8 +656,10 @@ Your own differences can live in a **profile** folder (`--profile DIR`, `AUTOEDI
 ## 13. Privacy & safety summary
 
 - Runs fully on-device; full-resolution pixels never leave the machine.
-- The **LLM decider** is the only network path — off by default, requires explicit consent + a BYO API
-  key, and sends only a thumbnail + stats. It degrades to rules otherwise.
+- Nothing reaches the network by itself. The paths, each behind a click or a consent: the **LLM
+  decider** (off by default, explicit consent + a BYO API key, only a thumbnail + stats, degrades to
+  rules otherwise), Gemini suggestions (the same consent), the editor's download, and the selection
+  setup (the Python package index for the packages, Hugging Face for the model).
 - Culling and dataset building are **copy-only**; identity edits are strict no-ops.
 - Edited files keep the source photo's camera data (capture time, camera, lens, exposure, artist,
   copyright) and get an sRGB colour profile. GPS location and the serial numbers of the camera and
@@ -722,7 +726,8 @@ terminal. `autoedit <command> --help` lists every option.
 - **Teach it your taste:** `autoedit calibrate ./photos --out ./calib` renders blind pairs; vote on the
   page, then `autoedit calibrate --continue ./calib` for the next round. The result is saved as a look.
 - **Manage the SAM 3 weights:** `autoedit models status`, `download` and `remove`. Nothing is
-  downloaded unless you run `download`.
+  downloaded unless you run `download`. `status` also lists the setup steps that are missing. The
+  app has the same steps under Settings › Object selection setup.
 - **See every setting:** `autoedit settings` prints each run setting with its type, default and
   range; `--json` gives the schema.
 - **Try the three quality options:** `--highlight-hold`, `--denoise` and `--levels`. All are off by
