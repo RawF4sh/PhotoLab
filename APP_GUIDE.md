@@ -431,7 +431,8 @@ filmstrip when you want to switch pictures.
   `autoedit run`, `autoedit adjust` and Automatic edit still direct photos with saved manual
   adjustments to Photo editor for export.
 
-**AI Edit → Local style** offers **Simple** and **Auto**. Choose **Auto**, then **Run AI Edit**.
+**AI Edit → Local style** offers **Simple** and **Auto**. It shows the photo's own style, or the
+folder's when the photo has none and the folder's is one of the two. Choose **Auto**, then **Run AI Edit**.
 The sidebar shows the detected scene and whether Auto used Simple. Change **Scene** to correct it,
 choose **Detect automatically** to retry detection, or choose **Undo** to restore the previous edit.
 **Scene** is there under every style, and a scene you set goes with the preview and the export

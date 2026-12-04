@@ -22,6 +22,9 @@ All notable changes to this project are documented here. Format follows
 - A job item, the answer of `/run-one` and the manual export say how the scene was reached
   (`scene_how`) and, under Auto, whether Simple made the edit (`auto_simple`). The project keeps
   both with the export. No engine change: `autoedit run` writes the same files.
+- Fixed: Photo editor's **Local style** read Simple for a photo without a style of its own under a
+  folder-wide Auto, though the preview ran under Auto, and **Run AI Edit** then saved Simple for
+  the photo. It now shows the style the preview runs under, and Run AI Edit keeps it.
 
 ## [Unreleased] — Selection setup inside the app (F67)
 

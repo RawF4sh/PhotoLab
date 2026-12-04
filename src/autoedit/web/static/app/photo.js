@@ -832,7 +832,9 @@ function syncEditControls() {
   if (!v) return;
   const p = getPhoto(v.file.path), u = v.u;
   if (u.style) {
-    u.style.value = [...u.style.options].some(o => o.value === p.style) ? p.style : 'standard';
+    // The style the preview runs under: the photo's own, else the folder's. Run AI Edit saves what this shows.
+    const style = options().style;
+    u.style.value = [...u.style.options].some(o => o.value === style) ? style : 'standard';
     u.sceneOverride.value = p.scene || '';
   }
   if (u.look) u.look.value = p.look === undefined ? state.look : p.look;

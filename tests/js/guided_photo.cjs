@@ -7,6 +7,7 @@ const vm = require('node:vm');
 async function check() {
   const requests = [], timers = new Map(), nodes = [], stored = new Map();
   let activePhoto = {sliders:{exposure:0.4}}, timer = 0, projectEvent, destination = '', pointerCapture;
+  const folder = {};   // the Folder's settings, as runOptions merges them
   const files = [{ path: '/photos/first.raw', thumb: '/photos/first.jpg', name: 'first.raw' },
     { path: '/photos/next.jpg', thumb: '/photos/next.jpg', name: 'next.jpg' }];
   function el(tag, attrs, ...children) {
@@ -39,10 +40,10 @@ async function check() {
     location: { assign: value => { destination = value; } },
   });
   const routes = {
-    './main.js': { el, api: async (url, body) => { requests.push([url, body]); return url === '/local-styles' ? {styles:[{id:'standard',label:'Simple'}]} : url === '/run-one' ? {image_out:'/out/next.jpg', result:{scene:'people'}, scene:'people', scene_how:'user'} : {result:{}}; },
+    './main.js': { el, api: async (url, body) => { requests.push([url, body]); return url === '/local-styles' ? {styles:[{id:'standard',label:'Simple'},{id:'auto',label:'Auto'}]} : url === '/run-one' ? {image_out:'/out/next.jpg', result:{scene:'people'}, scene:'people', scene_how:'user'} : {result:{}}; },
       state: { files, settings: {}, folderSliders: {} }, store: { get: (_key, fallback) => fallback }, nice: String,
       thumbUrl: path => path, loadPhotoPath: noop, go: (screen,params) => { destination = [screen,params?.index].join('/'); }, toast: noop, getSchema: () => pending, setBar: noop, backButton: noop, gearButton: noop, openSheet: noop },
-    './settings.js': { runOptions: () => ({}) }, './tools.js': { runTool: noop }, './share.js': { exportsDir: noop },
+    './settings.js': { runOptions: () => ({ ...folder }) }, './tools.js': { runTool: noop }, './share.js': { exportsDir: noop },
     './project.js': { getPhoto: () => activePhoto, updatePhoto: (_path, patch) => Object.assign(activePhoto,patch), undoPhoto: noop,
       redoPhoto: noop, canUndo: () => false, canRedo: () => false,
       recordManualSave: noop, subscribeProject: fn => { projectEvent = fn; return noop; }, persistProject: async () => true },
@@ -174,6 +175,29 @@ async function check() {
   screen.mount(root,{index:1,editor:true});
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(button('Adjust')['aria-expanded'], 'true');
+  screen.unmount();
+  // Local style shows the style the preview runs under: the photo's own, else the folder's. Under a folder-wide
+  // Auto it read Simple, and Run AI Edit then saved Simple for the photo.
+  folder.style = 'auto'; activePhoto = {}; requests.length = 0;
+  screen.mount(root,{index:1,editor:true});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(find(n => n.id === 'photo-local-style').value, 'auto');
+  await button('AI Edit').fire('click');
+  await button('Run AI Edit').fire('click');
+  for (const fn of [...timers.values()]) fn();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(activePhoto.style, 'auto', 'Run AI Edit keeps the folder-wide Auto');
+  assert.equal(requests.find(([route]) => route === '/preview')[1].style, 'auto');
+  screen.unmount();
+  activePhoto = {style:'standard'};
+  screen.mount(root,{index:1,editor:true});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(find(n => n.id === 'photo-local-style').value, 'standard', "the photo's own style wins");
+  screen.unmount();
+  folder.style = 'dramatic'; activePhoto = {};   // a folder style the list does not offer: Simple, as before
+  screen.mount(root,{index:1,editor:true});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(find(n => n.id === 'photo-local-style').value, 'standard');
   screen.unmount();
 }
 check().then(() => console.log('Guided and primary original-first screens, local edit and sidebar controls pass.')).catch(error => { console.error(error); process.exitCode = 1; });

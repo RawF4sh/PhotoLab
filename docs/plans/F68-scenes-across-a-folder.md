@@ -1285,7 +1285,8 @@ None. F68 needs no photo, vote, account or decision from the owner.
    under Auto was not settled. F68 leaves the sentence alone.
 6. **The Local style select shows Simple under a folder-wide Auto.** A photo with no style of its
    own previews under the folder's style while the select says Simple, and **Run AI Edit** then
-   stores Simple for it. Seen in the prototype's walk. Not F68's.
+   stores Simple for it. Seen in the prototype's walk. Not F68's. Fixed after F68 (2026-12-04):
+   the select shows the style `options()` sends, and `tests/js/guided_photo.cjs` holds the case.
 7. **The folder-open listing matches exports by stem.** With two formats of one photo in the
    exports folder, the photo points at whichever name comes last. F68 then forgets its scene.
 8. **A recipe's scene condition reads the detected scene, never one set by hand**, and under a
