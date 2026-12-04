@@ -225,10 +225,11 @@ async function reopenGroup(item, tool = '') {
     // Reopening must never replace work the photographer has already saved by hand.
     if (Object.keys(current).length) { toast('Opened this photo with its saved edits.'); return; }
     const shoot = item.auto_shoot;
-    // Without a shoot receipt only the style is known: the photo opens under Auto with the folder's settings.
+    // Without a shoot receipt only the style is known: the photo opens under it with the folder's settings.
+    // `item.style` names a saved Style (F70); a shoot is Auto's, so a receipt always means Auto.
     updatePhoto(item.src, shoot ? {style:'auto', ai_enabled:true, look:'', reference:'', intensity:shoot.intensity,
       scene:shoot.scene_override || undefined, base:{auto_shoot:shoot}, ...(item.reopen || {})}
-      : {style:'auto', ai_enabled:true}, {history:false});
+      : {style:item.style || 'auto', ai_enabled:true}, {history:false});
     await persistProject();
   } catch (err) { toast(err.message); }
 }

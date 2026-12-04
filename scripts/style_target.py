@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import web_corpus
 import auto_pairs
-import pair_goals
+from autoedit import pair_goals
 from autoedit.contract import RunConfig
 from autoedit.edit.reference import reference_features
 from autoedit.edit.style_target import CONTROLS

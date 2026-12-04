@@ -13,6 +13,7 @@ from pathlib import Path
 # The interface is the page at "/".
 PAGE = "/"
 _DESKTOP_PORT = 18765
+SELF_TEST_SECONDS = 90
 
 _NEEDS = ("autoedit app needs the [app] extra: pip install 'autoedit[app]' "
           "(on Linux a GTK or Qt backend is also needed)")
@@ -88,7 +89,9 @@ def _profile_port(profile: str | None) -> int:
     return 20000 + int.from_bytes(digest[:2], "big") % 20000
 
 
-def run(configs_dir: str, profile: str | None = None, debug: bool = False) -> None:
+def run(configs_dir: str, profile: str | None = None, debug: bool = False, self_test: bool = False) -> bool:
+    """Open the window and serve it until it closes. `self_test` is the installer job's proof that
+    a window opens on a system: it shows the page, closes by itself and answers whether it loaded."""
     try:
         import webview
     except ImportError:
@@ -101,16 +104,31 @@ def run(configs_dir: str, profile: str | None = None, debug: bool = False) -> No
             raise RuntimeError(f"AutoEdit's local port {port} is busy. Close the other window or service and try again.") from exc
         raise
     from . import service
-    previous_picker = service.NATIVE_PICKER
+    previous_picker, loaded, watchdog = service.NATIVE_PICKER, [], None
     try:
         service.NATIVE_PICKER = _window_picker(webview)   # /api/v1/pick opens the window's own dialog
         settings = getattr(webview, "settings", None)
         if settings is not None:
             settings["ALLOW_DOWNLOADS"] = True   # "Export" of a recipe saves a file the page made; off by default
-        webview.create_window("AutoEdit", url, width=1280, height=820, min_size=(900, 600),
-                             confirm_close=True)   # a running batch would be lost
+        window = webview.create_window("AutoEdit", url, width=1280, height=820, min_size=(900, 600),
+                                       confirm_close=not self_test)   # a running batch would be lost
+        # A Linux installer build starts Qt's web view without Chromium's sandbox (installer/launcher.py).
+        # Qt has read that setting once a page has loaded: programs opened from the window do not inherit it.
+        window.events.loaded += lambda: os.environ.pop("QTWEBENGINE_DISABLE_SANDBOX", None)
+        if self_test:
+            def close():
+                loaded.append(True)
+                window.destroy()
+            window.events.loaded += close
+            watchdog = threading.Timer(SELF_TEST_SECONDS, os._exit, [1])   # a window that never loads
+            watchdog.daemon = True
+            watchdog.start()
         webview.start(debug=debug, private_mode=False)
     finally:
         service.NATIVE_PICKER = previous_picker
+        if watchdog is not None:
+            watchdog.cancel()
+            watchdog.join(timeout=5)
         server.should_exit = True
         thread.join(timeout=5)
+    return bool(loaded) or not self_test

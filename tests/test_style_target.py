@@ -118,7 +118,7 @@ def test_a_target_photo_from_outside_the_group_is_refused(tmp_path):
 def test_shifted_composite_recovers_known_control_and_regional_measurements():
     import numpy as np
     from autoedit.edit.ops import apply_ops
-    from pair_goals import align, measure_pair, split_pair
+    from autoedit.pair_goals import align, measure_pair, split_pair
 
     rgb = np.random.default_rng(25).uniform(.1, .4, (48, 64, 3)).astype(np.float32)
     after = np.roll(apply_ops(rgb, {"exposure": 1.5}), (3, -4), axis=(0, 1))
@@ -137,7 +137,7 @@ def test_shifted_composite_recovers_known_control_and_regional_measurements():
 
 def test_bolder_or_middle_third_percentiles_and_minimum():
     import numpy as np
-    from pair_goals import summarize
+    from autoedit.pair_goals import summarize
 
     # 45 distinct measurements with a known rank, global retouch and local EV limit.
     def sample(i):
@@ -170,7 +170,7 @@ def test_writing_a_goal_retains_neighbouring_config_and_prior_scene(tmp_path):
 def test_pair_limit_uses_the_slider_that_recreates_a_known_colour_edit():
     import numpy as np
     from autoedit.edit.ops import apply_ops
-    from pair_goals import infer_controls
+    from autoedit.pair_goals import infer_controls
 
     rgb = np.random.default_rng(61).uniform(.1, .75, (20, 24, 3)).astype(np.float32)
     for controls in ({"tint": 50.}, {"grade_highlights_temp": 100.}):

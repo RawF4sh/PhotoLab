@@ -46,7 +46,7 @@ plan's table is item 3 of "Found on the way".
 | Where the package list comes from | The constant `models.SAM_PACKAGES`; a test holds it equal to the `sam` extra of `pyproject.toml`, as F64 does for the version | `importlib.metadata.requires("autoedit")`, filtered on the extra |
 | pipx | Plain pip inside the pipx venv, not `pipx inject`. After `pipx reinstall` step 1 is open again and one click repeats it; the weights stay | Show `pipx inject autoedit …` as the command when `pipx_metadata.json` lies beside `pyvenv.cfg` |
 | A venv without pip (uv makes these) | No install. The command is `uv pip install --python <this python> …` | Offer `python -m ensurepip` first |
-| A frozen program | One sentence, no command | F69 settles how an installed app takes torch |
+| A frozen program | One sentence, no command | F69 settles how an installed app takes torch. F69: an installer build installs into a folder of its own |
 | The size | A number per platform in `models.py`, measured: macOS 0.7 GB. Any other platform says "not measured". The weights are a constant, 3.4 GB | Measure Linux and Windows and add two entries |
 | pip's flags | `--require-virtualenv --disable-pip-version-check --no-input --no-cache-dir --progress-bar off`, run as `python -P -m pip`: `-P` keeps the folder AutoEdit was started from off the path, so no `pip.py` lying there runs. The user's own pip configuration (index, proxy, credentials) is honoured | Drop a flag |
 | Restart | Asked only when the install replaced a package that was already installed. Then Download waits for it | Always ask, in `install()` |

@@ -21,6 +21,9 @@ WEIGHTS_GB = 3.4                 # facebook/sam3 in the cache of the development
 # number says so on the page. Add a platform when it has been measured.
 _PACKAGES_GB = {"darwin": 0.7}
 _RESTART = False                 # an install in this process replaced a package it may have loaded
+# An installer build (F69) has no Python environment to install into. It carries two files beside
+# the code: the wheel of pip that its Python came with, and the versions of everything it holds.
+_BUILD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_build")
 
 
 class Refused(PermissionError):
@@ -32,16 +35,46 @@ def _hub():
     try:
         import huggingface_hub
     except Exception as exc:
-        command = install_plan()["command"]
-        raise RuntimeError("the SAM 3 packages are not installed"
-                           + (f": {command}" if command else "; this build cannot add them")) from exc
+        raise RuntimeError("the SAM 3 packages are not installed" + install_hint()) from exc
     return huggingface_hub
 
 
+def build_file(pattern: str) -> str:
+    """A file an installer build carries (`pip-*.whl`, `constraints.txt`); "" anywhere else."""
+    import glob
+
+    found = sorted(glob.glob(os.path.join(glob.escape(_BUILD), pattern)))   # a folder name may hold [ or *
+    return found[-1] if found else ""
+
+
+def packages_dir() -> str:
+    """Where an installer build keeps the SAM 3 packages: a folder of the app's own in the user's
+    cache, beside the editor's (web/lightcraft.py::release_dir). Its name says which Python it was
+    filled for, so a build on another Python finds step 1 open again and the weights still there."""
+    import platform
+
+    cache = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    tag = f"cp{sys.version_info[0]}{sys.version_info[1]}-{sys.platform}-{platform.machine().lower()}"
+    return os.path.join(cache, "autoedit", "packages", tag)
+
+
+def use_packages() -> bool:
+    """Put that folder at the end of the import path, when it is there. Only an installer build's
+    launcher and install() call this. What the build holds stays first, so nothing the app itself
+    runs on changes; and no `.pth` file is read, as `site.addsitedir` would."""
+    folder = packages_dir()
+    if os.path.isdir(folder) and folder not in sys.path:
+        sys.path.append(folder)
+        importlib.invalidate_caches()
+    return folder in sys.path
+
+
 def _environment() -> tuple[bool, bool, bool]:
-    """(frozen, venv, pip): what decides whether the app may install here. A test replaces it."""
-    return (bool(getattr(sys, "frozen", False)) or not sys.executable,
-            sys.prefix != sys.base_prefix, importlib.util.find_spec("pip") is not None)
+    """(frozen, venv, pip): what decides whether the app may install here. A test replaces it.
+    A frozen program has pip only as the wheel an installer build carries."""
+    frozen = bool(getattr(sys, "frozen", False)) or not sys.executable
+    return (frozen, sys.prefix != sys.base_prefix,
+            bool(build_file("pip-*.whl")) if frozen else importlib.util.find_spec("pip") is not None)
 
 
 def _shell(argv, windows=os.name == "nt") -> str:
@@ -54,20 +87,37 @@ def _shell(argv, windows=os.name == "nt") -> str:
 def install_plan() -> dict:
     """May the app add the packages itself, and the one command to copy where it may not."""
     frozen, venv, pip = _environment()
-    why = "frozen" if frozen else "shared" if not venv else "" if pip else "no-pip"
+    # A frozen program with pip is an installer build: it installs into packages_dir(), see install().
+    why = ("" if pip else "frozen") if frozen else "shared" if not venv else "" if pip else "no-pip"
     argv = (["uv", "pip", "install", "--python", sys.executable] if why == "no-pip"
             else [sys.executable, "-m", "pip", "install"])
     return {"can": not why, "why": why, "gb": _PACKAGES_GB.get(sys.platform),
             "command": "" if frozen else _shell([*argv, *SAM_PACKAGES])}
 
 
+def install_hint() -> str:
+    """How the packages get here, for a message in a terminal: the command, or where the app does it."""
+    plan = install_plan()
+    if plan["command"]:
+        return ": " + plan["command"]
+    return (": Settings › Object selection setup in the app adds them" if plan["can"]
+            else "; this build cannot add them")
+
+
 def _pip(args, say) -> int:
-    """pip in the Python the app runs on; every line it prints goes to `say`. A test replaces it."""
+    """pip in the Python the app runs on; every line it prints goes to `say`. A test replaces it.
+    An installer build has no `python -m`: the program itself answers `--pip` with the wheel it carries."""
     import subprocess
 
-    # -P: the folder AutoEdit was started from stays off the path, so no pip.py lying there runs.
-    proc = subprocess.Popen([sys.executable, "-P", "-m", "pip", *args], stdin=subprocess.DEVNULL,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    if getattr(sys, "frozen", False):
+        # macOS tells a program built for an old system that it runs on 10.16, and pip would then
+        # start "python" to ask again (pip/_vendor/packaging/tags.py). This variable gives the real version.
+        argv, env = [sys.executable, "--pip"], {**os.environ, "SYSTEM_VERSION_COMPAT": "0"}
+    else:
+        # -P: the folder AutoEdit was started from stays off the path, so no pip.py lying there runs.
+        argv, env = [sys.executable, "-P", "-m", "pip"], None
+    proc = subprocess.Popen([*argv, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, errors="replace", env=env)
     for line in proc.stdout:
         if line.strip():
             say(line.rstrip())
@@ -89,18 +139,59 @@ def _versions() -> dict:
 
 def install(say=print) -> dict:
     """Add the packages of the `sam` extra to the environment this process runs in, and only to
-    an environment of its own. The list is the constant above: nothing comes from the caller."""
+    an environment of its own. The list is the constant above: nothing comes from the caller.
+    An installer build has no environment: there they go into packages_dir(), whole or not at all."""
     global _RESTART
     if not install_plan()["can"]:
         raise PermissionError("AutoEdit adds packages only to an environment of its own.")
     before, tail = _versions(), []
+    folder = packages_dir() if _environment()[0] else ""
+    if folder:
+        import shutil
+
+        part = folder + ".part"
+        shutil.rmtree(part, ignore_errors=True)      # what a stopped install left
+        # --isolated: the build's pip is the app's own tool and reads no pip configuration of the
+        # user's, so it asks the Python package index on every computer. Wheels only: pip then
+        # never starts "python" to build a package, and this program is not one. The constraints
+        # are the versions the build holds: a package it already has is not fetched in another
+        # version, since the build's copy is the one that is imported.
+        where = ["--isolated", "--target", part, "--only-binary", ":all:",
+                 "--constraint", build_file("constraints.txt")]
+    else:
+        where = ["--require-virtualenv"]
 
     def line(text):
         tail.append(text)
         say(text)
 
-    code = _pip(["install", "--require-virtualenv", "--disable-pip-version-check", "--no-input",
+    code = _pip(["install", *where, "--disable-pip-version-check", "--no-input",
                  "--no-cache-dir", "--progress-bar", "off", *SAM_PACKAGES], line)
+    if folder and code:
+        shutil.rmtree(part, ignore_errors=True)
+    if folder and not code:
+        had, old = os.path.isdir(folder), folder + ".old"
+        shutil.rmtree(old, ignore_errors=True)
+        shutil.rmtree(os.path.join(part, "bin"), ignore_errors=True)   # command wrappers: they would start AutoEdit
+        try:
+            if had:
+                # Moved aside, not deleted in place: on Windows a loaded library's file refuses to
+                # go, and a delete that stopped half way would leave a folder that reads as installed.
+                os.replace(folder, old)
+            os.replace(part, folder)                 # as web/lightcraft.py publishes its folder
+        except OSError:
+            if had and not os.path.isdir(folder):
+                try:
+                    os.replace(old, folder)          # the packages from before stay as they were
+                except OSError:
+                    pass
+            shutil.rmtree(part, ignore_errors=True)  # the next Install downloads again in any case
+            # ponytail: Windows holds a loaded library's file, or a virus scanner a new one; a restart frees it
+            raise RuntimeError("The packages are downloaded, but a file in use kept them from being put in "
+                               "place. Close AutoEdit, open it again and choose Install once more.") from None
+        shutil.rmtree(old, ignore_errors=True)
+        use_packages()
+        _RESTART = _RESTART or had                   # code of the folder from before may be loaded
     importlib.invalidate_caches()
     after = _versions()
     # ponytail: any replaced package asks for a restart; narrow to the loaded ones if that nags

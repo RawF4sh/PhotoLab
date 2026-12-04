@@ -3,6 +3,49 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses [SemVer](https://semver.org/).
 
+## [Unreleased] — A Style saved from your own edits (F70), off until you save one
+
+- `autoedit style save NAME ORIGINALS FINISHED` measures your finished photos against Simple's
+  edit of their originals, per scene and per part of the picture (the frame, the sky, the land),
+  and writes a Style into your profile: one goal per scene in `targets.toml`, the Style in
+  `styles.toml`. Numbers, the label you typed and the tables' names: no pixels, no file names. In
+  the app: Tools › Your style › **Save a Style from your finished photos**, from two folders or
+  from the photos of a folder that you finished in Photo editor.
+- The Style stands beside Simple and Auto: `--style NAME`, `autoedit styles`, **Local style** in
+  Photo editor and Automatic edit. Limits, fault checks and strength are Auto's.
+- A scene needs 12 finished photos for a goal of its own (`[save] min_photos` in `style.toml`).
+  With fewer, the Style is Auto for that scene and says so: Simple today, Auto's goal once Auto
+  is released for the scene.
+- A goal is a range of where your finished photos end. Where you carry a measure one way beyond
+  Simple's edit on 70 % of a scene's photos, the range starts at your median, and a photo short
+  of it is brought there (`[save] band`, `min_share`, `min_move`, `aim`).
+- A saved Style in a profile is checked whole before a run: a plain name, known keys only,
+  finite numbers inside fixed limits. A profile's `styles.toml` or `targets.toml` over 256 kB is
+  refused unread.
+- `autoedit style delete NAME`, and **Delete** in Tools. A photo that still names a deleted Style
+  is edited as Simple: a run that names a style no table holds now runs as Simple, where it ran
+  the natural look with the generic things to find.
+- `scripts/pair_goals.py` is now `autoedit.pair_goals`.
+- Fixed: the word "null" on the Tools page, under Your style and under a tool's result that
+  names no file.
+- Not shown yet: that such a Style beats Simple by eye. That waits for the owner's blind sheet.
+
+## [Unreleased] — Installers (F69), built and not yet run
+
+- The pieces for one file per system that needs no Python: a `.dmg` for macOS on Apple Silicon,
+  an installer for Windows, an AppImage for Linux. `installer/` holds the launcher, the
+  PyInstaller spec file, the build script and the Windows installer's script, and
+  `.github/workflows/installers.yml` builds and checks the three on a pull request that touches
+  them, or when started by hand. No build has been made yet: the build tool is not installed
+  here and the job has not run. Releases do not carry installers yet, and they are unsigned.
+- In an installer build, **Install** under Settings › Object selection setup adds SAM 3's packages
+  with the pip its Python ships, from the Python package index, into a folder of its own in your
+  cache (`.cache/autoedit/packages` in your home folder).
+- `autoedit models install` adds those packages from a terminal, where AutoEdit runs in an
+  environment of its own. `autoedit app --self-test` opens the window, shows the page and closes.
+- `scripts/check_build.py` lists what a build holds and refuses weights, photos, the editor and
+  the SAM 3 packages in it.
+
 ## [Unreleased] — Scenes across a folder (F68)
 
 - The Folder grid shows the scene each export used, on its tile: "Daylight", "Daylight · a

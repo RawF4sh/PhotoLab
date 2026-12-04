@@ -42,9 +42,9 @@ from PIL import Image as PILImage
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import pair_goals
 import web_corpus as web
 from autoedit.decide import gemini
+from autoedit import pair_goals
 from autoedit.contract import RunConfig
 from autoedit.imageio import Image, downscale_long_edge, load_image
 

@@ -307,7 +307,8 @@ Reuse the Lab's measured tokens (F38, Design 2) and add a light set. One stylesh
   existing `/pick` (Finder through osascript on macOS, tkinter elsewhere).
 - **Installers, later.** First release: `pipx install 'autoedit[app]'` (plus `[sam]` for SAM 3), then `autoedit app`.
   Frozen installers (PyInstaller on each OS, a `.dmg`, an `.msi` or installer, an AppImage) are task U12, after the
-  owner decides on signing and on whether SAM 3 and torch ship inside or install on first use.
+  owner decides on signing and on whether SAM 3 and torch ship inside or install on first use. U12 became
+  [F69](F69-installers.md): its code and job are built, the first build and signing wait for the owner.
 
 Why this:
 
@@ -413,14 +414,14 @@ each task still runs `PYTHONPATH=src python tests/run_all.py` and the stub smoke
 | U9 | Builder | `autoedit app`: pywebview window, free port, native folder dialog, `[app]` extra | `cli.py`, `web/desktop.py`, `pyproject.toml` | opens on macOS; the owner or CI opens it on Windows and Linux |
 | U10 | Checker (Opus, high) | Review against this spec and `CLAUDE.md`; contrast in both themes; keyboard only; three browsers and the desktop window; the privacy check | read-only | findings as `file:line` |
 | U11 | Tweaker (Haiku, low), after the owner's yes | Move `/next` to `/`; delete `studio.html`, `lab.html`, `index.html`, `/classic`, `/lab`; README, APP_GUIDE, DESIGN.md, CHANGELOG | listed files | tests green; no link to a deleted page |
-| U12 | Planner, then Builder, after owner decisions | Installers per OS, signing | build scripts, CI | an installed app opens on each OS |
+| U12 | Planner, then Builder, after owner decisions | Installers per OS, signing ([F69](F69-installers.md)) | build scripts, CI | an installed app opens on each OS |
 
 U1 to U4 can start now; U6 waits for U5; U7 and U8 wait for U6. Two Builders run at once only on files that do not
 overlap (U2 and U4 can; U3 and U7 cannot).
 
 ## Result (2026-11-22, unattended run)
 
-U0 to U11 are built; U12 (installers) waits for the signing decision.
+U0 to U11 are built; U12 (installers) is [F69](F69-installers.md): built without a build, which waits for the owner.
 
 - **Built:** the interface at `/` (`static/app/`: one page, two stylesheets, seven ES modules, about 1,700
   lines, no framework), the tools API (`web/tools_jobs.py`, 28 tools behind one job route pair), `autoedit

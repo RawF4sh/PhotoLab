@@ -73,6 +73,10 @@ function hasLocalStage(photo) {
   return !!photo.ai_enabled || ['look','intensity','base','edit_steps','sliders','region_settings','mask_refinements','entries','photo_geometry','hide'].some(k =>
     photo[k] !== undefined && (typeof photo[k] !== 'object' || Object.keys(photo[k] || {}).length));
 }
+// A Style saved from the user's edits (F70) takes Auto's strength: 0 to 1.5, and 1 when none is chosen.
+let savedStyles = new Set();
+const likeAuto = style => style === 'auto' || savedStyles.has(style);
+
 function options() {   // the Folder's merge, then this photo's own look and strength
   const o = runOptions(), p = getPhoto(v.file.path);
   if (p.style) o.style = p.style;
@@ -80,7 +84,7 @@ function options() {   // the Folder's merge, then this photo's own look and str
   if (v.primary) Object.assign(o, {local_only: true, decider: 'rules', allow_cloud: false, translator: 'off'});
   if (p.look !== undefined) { if (p.look) o.look = p.look; else delete o.look; }
   if (p.intensity !== undefined) o.intensity = p.intensity;
-  if (o.style === 'auto' && o.intensity !== undefined) o.intensity = Math.min(o.intensity, 1.5);
+  if (likeAuto(o.style) && o.intensity !== undefined) o.intensity = Math.min(o.intensity, 1.5);
   if (p.reference !== undefined) { if (p.reference) o.reference = p.reference; else delete o.reference; }
   if (p.reference_strength !== undefined) o.reference_strength = p.reference_strength;
   if (p.local_only) { o.local_only = true; o.decider = 'rules'; o.allow_cloud = false; }
@@ -176,7 +180,7 @@ function metaLine(j) {
   v.scene = r.scene || ''; title();
   if (u.sceneNote) {
     const info = r.audit?.auto;
-    u.sceneNote.textContent = info ? [info.reason, info.fallback].filter(Boolean).join(' ') : 'Only Auto uses the finer scenes. Here the scene tells people, landscape and other photos apart.';
+    u.sceneNote.textContent = info ? [info.reason, info.note, info.fallback].filter(Boolean).join(' ') : 'Only Auto uses the finer scenes. Here the scene tells people, landscape and other photos apart.';
   }
 }
 function title() {
@@ -839,7 +843,7 @@ function syncEditControls() {
   }
   if (u.look) u.look.value = p.look === undefined ? state.look : p.look;
   if (u.strength) {
-    const auto = options().style === 'auto';
+    const auto = likeAuto(options().style);
     u.strength.max = auto ? 1.5 : (u.strengthMax ?? 2);
     u.strength.value = options().intensity ?? (auto ? 1 : u.defaultStrength);
     u.paintStrength();
@@ -1151,6 +1155,7 @@ export const screen = {
         el('label',{htmlFor:'photo-scene'},'Scene'), u.sceneOverride, u.sceneNote);
       api('/local-styles').then(({styles}) => {
         if (v !== me) return;
+        savedStyles = new Set(styles.filter(s => s.saved).map(s => s.id));
         u.style.replaceChildren(...styles.map(s => el('option', {value:s.id}, s.label)));
         syncEditControls();
       }).catch(() => {});

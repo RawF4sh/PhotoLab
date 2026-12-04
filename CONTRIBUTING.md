@@ -26,6 +26,15 @@ autoedit run ./some-photos ./out --style editorial --dry-run
 autoedit doctor      # device + backend status
 ```
 
+## Installer builds
+
+`installer/` makes one file per system (F69): `python installer/build.py freeze`, then
+`python installer/build.py wrap`, in a fresh environment that holds only the built wheel
+`autoedit[app]` and `installer/requirements.txt`. Never in the checkout's `.venv`: what the
+environment holds is what the build holds. `freeze` ends with `scripts/check_build.py`, which lists
+the build and refuses torch, the SAM 3 packages, weights, photos and the editor. The workflow
+`installers.yml` does the same on each system.
+
 ## The easiest, highest-value contribution: tuning
 
 Most of AutoEdit's behavior is **data, not code** — no recompiling to tune:

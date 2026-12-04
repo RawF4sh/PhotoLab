@@ -79,8 +79,9 @@ pipeline on CPU. Swap to real SAM 3 with `--backend sam3`.
 **SAM 3, once per machine.** Its weights are gated on Hugging Face under Meta's SAM License and
 take about 3.4 GB. In the app, Settings › Object selection setup has the three steps: add the
 packages, accept the licence on Hugging Face, download the model (a Hugging Face access token can
-be pasted for that one download; it is saved nowhere). In a terminal: install the `sam` extra,
-accept the licence at https://huggingface.co/facebook/sam3, run `hf auth login` (or set
+be pasted for that one download; it is saved nowhere). In a terminal: install the `sam` extra
+(`autoedit models install` adds it where AutoEdit runs in an environment of its own, as under
+pipx), accept the licence at https://huggingface.co/facebook/sam3, run `hf auth login` (or set
 `HF_TOKEN`), then `autoedit models download`. `autoedit models status` names the steps that are
 missing. Apple Silicon runs on the `mps` device out of
 the box (a CPU fallback is enabled for the few ops Metal lacks); NVIDIA uses `cuda`; anything else
@@ -116,7 +117,7 @@ autoedit run ./photos ./out --consistency bursts               # even out frames
 autoedit looks save warm --from natural --set vibrance_add=6   # save your own look into your profile
 autoedit run ./photos ./out --look warm --profile ~/my-profile # use a profile folder (or set AUTOEDIT_PROFILE)
 autoedit calibrate ./photos --out ./calib                      # fit a personal look from blind pairs you vote on
-autoedit models status # SAM 3 weights: status | download | remove
+autoedit models status # SAM 3: status | install | download | remove
 autoedit settings      # every run setting with its type, default and range (--json for the schema)
 autoedit run ./photos ./out --highlight-hold --denoise --levels   # three quality options, all off by default
 autoedit run ./photos ./out --grain 25                         # film grain (0-100), added after the export resize
@@ -126,6 +127,7 @@ autoedit looks lut film_faded -o film_faded.cube              # a look's whole-p
 autoedit run ./photos ./out --look surprise --seed 7          # prints six looks drawn by the seed, runs the first
 autoedit run ./photos ./out --history                          # keep a local history of your own changes (off by default)
 autoedit style suggest                                         # habits found in that history; --yes NAME saves them as a look
+autoedit style save mine ./originals ./finished                # a Style from your finished photos: a goal per scene, numbers only; then --style mine
 autoedit looks export film_faded -o film_faded.aelook          # a look as one file to give away; looks import FILE takes one in
 autoedit looks card film_faded ./photos -o ./card              # before-and-after sheet (PNG + HTML) of a look on your photos
 autoedit run ./photos ./out --genre alpine                     # a genre pack: things to find, look and settings for a kind of photo
@@ -212,7 +214,7 @@ local `./configs` dir or `--configs-dir`):
 - [compose.toml](src/autoedit/configs/compose.toml) — radial/linear compositional moves (vignette, sky grad).
 - [concepts.toml](src/autoedit/configs/concepts.toml) — concept presets + per-concept priority/feather/rule mapping.
 - [instructions.toml](src/autoedit/configs/instructions.toml) — the words `--edit` understands (verbs, amounts, limits per op), and the gates and words for marks.
-- [style.toml](src/autoedit/configs/style.toml) — when a habit in your history becomes a suggestion (12 photos, 3 days, 70 %).
+- [style.toml](src/autoedit/configs/style.toml) — when a habit in your history becomes a suggestion (12 photos, 3 days, 70 %), and how a Style is saved from your finished photos (`[save]`).
 - [lessons.toml](src/autoedit/configs/lessons.toml) — what each tool does, when to use it and what to watch for (the "Show me how" walk-through).
 - [exports.toml](src/autoedit/configs/exports.toml) — export presets for `--export` (`full`, `web`, `social`, `archive`, `webp`).
 - [calibrate.toml](src/autoedit/configs/calibrate.toml) — dimensions and step sizes of `autoedit calibrate`.

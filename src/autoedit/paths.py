@@ -48,6 +48,10 @@ _CONFIG_FILES = ("rules", "looks", "concepts", "styles", "compose", "intents", "
 
 _OPTIONAL = ("instructions", "exports", "reveal", "genres", "targets", "auto")
 
+# The two profile files a saved Style lives in (F70) can come from someone else. A saved Style with
+# all five scenes is under 8 kB; a larger file is refused unread. Constants, not config.
+_MAX_OVERLAY = {"styles.toml": 256 * 1024, "targets.toml": 256 * 1024}
+
 
 def _app_dir(create: bool) -> str | None:
     base = os.environ.get("APPDATA") if os.name == "nt" else (
@@ -267,6 +271,9 @@ def _overlay(base_name: str, profile: str | None) -> tuple[str, dict] | None:
     path = os.path.join(profile, base_name)
     if not os.path.isfile(path):
         return None
+    limit = _MAX_OVERLAY.get(base_name)
+    if limit and os.path.getsize(path) > limit:
+        raise ValueError(f"{path}: larger than {limit // 1024} kB, not read")
     data = _load(path)
     if base_name == "looks.toml":
         _check_looks(data, path)

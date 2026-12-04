@@ -40,7 +40,7 @@ async function check() {
     location: { assign: value => { destination = value; } },
   });
   const routes = {
-    './main.js': { el, api: async (url, body) => { requests.push([url, body]); return url === '/local-styles' ? {styles:[{id:'standard',label:'Simple'},{id:'auto',label:'Auto'}]} : url === '/run-one' ? {image_out:'/out/next.jpg', result:{scene:'people'}, scene:'people', scene_how:'user'} : {result:{}}; },
+    './main.js': { el, api: async (url, body) => { requests.push([url, body]); return url === '/local-styles' ? {styles:[{id:'standard',label:'Simple'},{id:'auto',label:'Auto'},{id:'mine',label:'Mine',saved:true}]} : url === '/run-one' ? {image_out:'/out/next.jpg', result:{scene:'people'}, scene:'people', scene_how:'user'} : {result:{}}; },
       state: { files, settings: {}, folderSliders: {} }, store: { get: (_key, fallback) => fallback }, nice: String,
       thumbUrl: path => path, loadPhotoPath: noop, go: (screen,params) => { destination = [screen,params?.index].join('/'); }, toast: noop, getSchema: () => pending, setBar: noop, backButton: noop, gearButton: noop, openSheet: noop },
     './settings.js': { runOptions: () => ({ ...folder }) }, './tools.js': { runTool: noop }, './share.js': { exportsDir: noop },
@@ -198,6 +198,20 @@ async function check() {
   screen.mount(root,{index:1,editor:true});
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(find(n => n.id === 'photo-local-style').value, 'standard');
+  screen.unmount();
+  // F70: a Style saved from your own edits stands in the list and takes Auto's strength, 150 % at most.
+  folder.style = 'mine'; activePhoto = {intensity:1.8}; requests.length = 0;
+  screen.mount(root,{index:1,editor:true});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(find(n => n.id === 'photo-local-style').value, 'mine');
+  assert.equal(String(find(n => n.id === 'strength').max), '1.5');
+  await button('AI Edit').fire('click');
+  await button('Run AI Edit').fire('click');
+  for (const fn of [...timers.values()]) fn();
+  await new Promise(resolve => setImmediate(resolve));
+  const mine = requests.find(([route]) => route === '/preview')[1];
+  assert.equal(mine.style, 'mine'); assert.equal(mine.intensity, 1.5);
+  assert.equal(activePhoto.style, 'mine', 'Run AI Edit keeps the saved Style');
   screen.unmount();
 }
 check().then(() => console.log('Guided and primary original-first screens, local edit and sidebar controls pass.')).catch(error => { console.error(error); process.exitCode = 1; });

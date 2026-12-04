@@ -405,7 +405,9 @@ def plan(images: list[str], cfg, pipeline, thr: dict | None = None, progress=Non
         out = _brightness_plan(images, getattr(cfg, "fast_analysis", False))
         if by_cast:
             _with_rules(pipeline, lambda: _cast_plan(out, pipeline, thr, progress))
-    if getattr(pipeline, "auto_cfg", None):
+    # Shoots are Auto's (F62). A saved Style (F70) fits each photo on its own: the app's shoot
+    # receipts carry no style, so it could not replay one.
+    if getattr(pipeline, "auto_cfg", None) and getattr(cfg, "style", "auto") == "auto":
         _with_rules(pipeline, lambda: _auto_shoots(images, out, pipeline, progress))
     return out
 

@@ -21,7 +21,7 @@ import numpy as np
 from . import (backdrop as backdrop_mod, hide as hide_mod, reveal as reveal_mod, compose, consistency, emit, geometry, instructions, intent as intent_mod, light as light_mod, looks as looks_mod,
                lut as lut_mod, neutral as neutral_mod, night, palette as palette_mod, policies, rules as rules_mod, scene as scene_mod, stats as stats_mod)
 from .concepts import load_concepts, meta_for
-from .contract import Adjustment, HiddenRegion, Result, RunConfig
+from .contract import AUTO_MAX_STRENGTH, Adjustment, HiddenRegion, Result, RunConfig
 from .decide import DecisionContext, make_decider
 from .decide.base import Decider
 from .edit import style_target
@@ -227,6 +227,13 @@ class Pipeline:
             cfg = cfg.model_copy(update={"backend": segment_mod.resolve_backend(cfg.backend)})
         styles = load_styles(cfg.styles_path)
         style = style_for(cfg.style, styles)
+        if style.fallback:
+            # A saved Style (F70) takes Auto's strength: 1 unless someone chose one, and 1.5 at most.
+            # RunConfig does this for "auto" by name; which other names hold goals is known only here.
+            if "intensity" not in cfg.model_fields_set:
+                cfg = cfg.model_copy(update={"intensity": 1.0})
+            elif cfg.intensity > AUTO_MAX_STRENGTH:
+                raise ValueError(f"{style.label}: a saved style takes Auto's strength, between 0 and {AUTO_MAX_STRENGTH:g}")
         defaults = {k: v for k, v in style.run.items() if k not in cfg.model_fields_set}
         if defaults:
             cfg = cfg.model_copy(update=defaults)
@@ -272,8 +279,10 @@ class Pipeline:
         target = style_target.load(cfg.targets_path, style.target) if style.target else {}
         style_target.check_limits(style.name, target, style.limits)
         auto_cfg = load_auto(cfg.auto_path, style) if style.targets else {}
-        auto_targets = {key: style_target.load(cfg.targets_path, key) for key in set(style.targets.values())}
-        for name, key in style.targets.items():
+        own = set(style.targets.values()) if style.fallback else set()     # a saved Style's own goals (F70)
+        auto_targets = {key: style_target.load(cfg.targets_path, key, saved=key in own)
+                        for key in {*style.targets.values(), *style.fallback.values()}}
+        for name, key in (*style.fallback.items(), *style.targets.items()):
             limits = {**auto_cfg["limits"]["landscape"], **auto_cfg["limits"].get(name, {})}
             style_target.check_limits(key, auto_targets[key], limits)
         return cls(
@@ -372,7 +381,9 @@ class Pipeline:
         return words
 
     def _may_fit_landscape(self):
-        return self.auto_cfg and (self.cfg.auto_unreleased or any(s["released"] for s in self.auto_cfg["scene"].values()))
+        # `auto_cfg` under another name than "auto" is a saved Style (F70): it brings goals of its own.
+        return self.auto_cfg and (self.cfg.style != "auto" or self.cfg.auto_unreleased
+                                  or any(s["released"] for s in self.auto_cfg["scene"].values()))
 
     def _segment(self, image, concepts, words):
         raw = self.segmenter.segment(image, words)
@@ -570,7 +581,7 @@ class Pipeline:
                 options = self.auto_cfg["scene"][auto_scene]
                 safety = {**safety, **{k: options[k] for k in ("clip_budget", "shadow_clip_budget")}}
                 style = replace(style, target=choice.target, limits=limits, intent=("richer", "darker"),
-                                tested=choice.released)
+                                tested=choice.released, aim=style.own_aim if choice.own else style.aim)
                 chroma_max = max(chroma_max or 0.0, limits.get("chroma", 0.0))
         stage_timings["scene"] = (time.perf_counter() - stage_started) * 1000
         if on_resolved is not None:
@@ -745,9 +756,11 @@ class Pipeline:
                 if rep:
                     region_ref_note = "reference match (region): " + ", ".join(r["name"] for r in rep)
 
-        style_notes = ([f"Auto scene: {auto_scene} ({auto_audit['reason']}).",
-                        auto_audit["fallback"] or f"Auto goal: {style.target}, strength {strength:.0%}."]
-                       if auto_audit else [])
+        style_notes = []
+        if auto_audit:
+            whose = style.label if choice.own else "Auto"
+            style_notes = [f"Auto scene: {auto_scene} ({auto_audit['reason']}).", *filter(None, [choice.note]),
+                           auto_audit["fallback"] or f"{whose} goal: {style.target}, strength {strength:.0%}."]
         style_cap = None    # the style's lift budget in EV, when one applies to this photo
         measures = []       # F63: each goal measure of Auto's fit, and why its control stopped
         if target:
@@ -772,7 +785,7 @@ class Pipeline:
             for region in resolved.regions:
                 # Land goals apply only inside resolved terrestrial regions. Protected skin,
                 # snow, water and unassigned pixels keep their own treatment.
-                land = target.get("land", {}) if region.name in ("mountain", "grass", "trees", "foliage", "rock") else {}
+                land = target.get("land", {}) if region.name in style_target.LAND_REGIONS else {}
                 ranges = target.get(region.name, target.get("sky", {}) if region.name == "cloud" else land)
                 current = region_settings.get(region.name, {})
                 if ranges.get("hold"):

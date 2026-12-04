@@ -19,6 +19,18 @@ names torch's version and any AI coding tool it detects, and once a day it fetch
 list of such tools (without a token) into its home folder. The app never accepts a licence for
 you.
 
+The installer builds (F69; none released yet) are made by a job from the source, each with a
+`.sha256` file. Until a signing certificate is in use they are unsigned (on macOS: signed ad hoc),
+so the operating system cannot say who made them: compare the checksum with the release page. An
+installed AutoEdit adds the SAM 3 packages on a click with the pip that Python itself ships, from
+the Python package index only (it reads no pip configuration), into a folder in your cache. That
+code then runs inside AutoEdit, as after any install, and a signature on the app would not cover
+it. On Linux the window is Qt WebEngine with Chromium's sandbox off, because an AppImage cannot
+bring the system profile the sandbox needs. The window shows only what AutoEdit serves from this
+computer: its own page, the pictures it makes and the editor it fetched (LightCraft), with the
+photos opened in them. Programs AutoEdit opens from the window do not inherit that setting. There
+is no update check.
+
 The browser interface is intended for a trusted local machine, bound to loopback. Do not
 host it as a public upload service or proxy it through Photo Lab without a separate
 authentication, authorization, and storage design.
@@ -34,6 +46,14 @@ checks it whole before anything is written: known keys only, finite numbers insi
 limits, at most 16 kB, a plain name, habits only within `[limits]`, no `preserve_exposure`. It holds
 no photos, paths or history. A look card (`looks card`) holds the pictures, the look's name and the
 engine version, never file names.
+
+A Style saved from your finished photos (`autoedit style save`) is two tables in the profile's
+`styles.toml` and `targets.toml`. They hold numbers, the label you typed and the tables' names:
+never a photo, a path or a file name. Measuring runs on this machine with the rules decider: no
+language model is asked and nothing is sent. A profile file can come from someone else, so a saved Style
+is checked whole before a run: a plain name, known keys only, finite numbers inside fixed limits,
+goals only for landscape scenes, and either file over 256 kB is refused unread. A saved Style
+holds no limits of its own: limits, fault checks and strength are Auto's.
 
 Every file path in an API request must lie in a folder the user picked in the interface,
 including a LUT file (`lut`). A `.cube` file is read as plain text by a strict reader: known

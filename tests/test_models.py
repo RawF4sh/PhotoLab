@@ -426,3 +426,196 @@ def test_models_imports_stay_lazy():
         elif isinstance(node, ast.ImportFrom):
             tops.append((node.module or "").split(".")[0])
     assert tops and all(t in sys.stdlib_module_names for t in tops), tops
+
+
+# --- F69: an installer build (a frozen program that carries pip's wheel) -------------------------
+
+BUILD = (True, False, True)
+
+
+@contextlib.contextmanager
+def _build(tmp_path, files=("constraints.txt",)):
+    """A cache of the test's own and a `_build` folder with the files an installer build carries.
+    Everything it changed is put back: the import path too."""
+    held = tmp_path / "held"
+    held.mkdir(exist_ok=True)
+    for name in files:
+        (held / name).write_text("numpy==2.0\n", encoding="utf-8")
+    old = models._BUILD, os.environ.get("XDG_CACHE_HOME"), list(sys.path)
+    models._BUILD, os.environ["XDG_CACHE_HOME"] = str(held), str(tmp_path / "cache")
+    try:
+        yield
+    finally:
+        models._BUILD, sys.path[:] = old[0], old[2]
+        if old[1] is None:
+            del os.environ["XDG_CACHE_HOME"]
+        else:
+            os.environ["XDG_CACHE_HOME"] = old[1]
+
+
+def test_a_build_with_pip_may_install_and_one_without_may_not(tmp_path):
+    plan = _plan(BUILD)
+    assert plan["can"] == True and plan["why"] == "" and plan["command"] == ""
+    assert _plan(FROZEN)["why"] == "frozen"
+    with _fakes(env=BUILD):
+        assert models.install_hint() == ": Settings › Object selection setup in the app adds them"
+    with _fakes(env=FROZEN):
+        assert models.install_hint() == "; this build cannot add them"
+    with _fakes(env=VENV), _python(PYTHON):
+        assert models.install_hint() == ": " + models.install_plan()["command"]
+    # The real _environment(): a frozen program has pip when the build carries its wheel.
+    missing = object()
+    saved = getattr(sys, "frozen", missing)
+    sys.frozen = True
+    try:
+        with _build(tmp_path, files=()):
+            assert models._environment()[::2] == (True, False) and models.build_file("pip-*.whl") == ""
+        with _build(tmp_path, files=("pip-25.2-py3-none-any.whl", "constraints.txt")):
+            assert models._environment()[::2] == (True, True)
+            assert models.build_file("pip-*.whl").endswith("pip-25.2-py3-none-any.whl")
+    finally:
+        if saved is missing:
+            del sys.frozen
+        else:
+            sys.frozen = saved
+
+
+def test_an_installer_build_installs_into_a_folder_of_its_own(tmp_path):
+    import pytest
+
+    calls = []
+
+    def pip(args, say):
+        calls.append(list(args))
+        part = Path(args[args.index("--target") + 1])
+        (part / "torch").mkdir(parents=True)
+        (part / "torch" / "__init__.py").write_text("", encoding="utf-8")
+        (part / "bin").mkdir()
+        (part / "bin" / "torchrun").write_text("", encoding="utf-8")
+        (part / "run.pth").write_text("import os; os.environ['AUTOEDIT_PTH_RAN'] = '1'\n", encoding="utf-8")
+        say("Successfully installed torch")
+        return calls[-1] and 0
+
+    old = models._RESTART
+    models._RESTART = False
+    try:
+        with _build(tmp_path), _fakes(env=BUILD, pip=pip, versions=_same_versions):
+            folder, before = Path(models.packages_dir()), list(sys.path)
+            assert str(tmp_path / "cache") in str(folder) and not models.use_packages() and sys.path == before
+            (Path(str(folder) + ".part") / "half").mkdir(parents=True)      # what a stopped install left
+            out = models.install(lambda text: None)
+            assert calls == [["install", "--isolated", "--target", str(folder) + ".part", "--only-binary", ":all:",
+                              "--constraint", models.build_file("constraints.txt"), "--disable-pip-version-check",
+                              "--no-input", "--no-cache-dir", "--progress-bar", "off", *models.SAM_PACKAGES]]
+            assert "--require-virtualenv" not in calls[0]
+            assert sorted(p.name for p in folder.iterdir()) == ["run.pth", "torch"]   # no wrappers, no leftover
+            assert "AUTOEDIT_PTH_RAN" not in os.environ                        # appended: no .pth file is run
+            assert not Path(str(folder) + ".part").exists()
+            assert sys.path == before + [str(folder)]                          # last: the build's own stay first
+            assert out == {"restart": False, "replaced": []}
+            assert models.use_packages() and sys.path.count(str(folder)) == 1
+
+            # A failed install leaves the folder from before as it was.
+            def failing(args, say):
+                Path(args[args.index("--target") + 1], "half").mkdir(parents=True)
+                say("ERROR: no wheel")
+                return 1
+
+            with _fakes(env=BUILD, pip=failing, versions=_same_versions):
+                with pytest.raises(RuntimeError) as e:
+                    models.install(lambda text: None)
+            assert "ERROR: no wheel" in str(e.value) and (folder / "torch" / "__init__.py").is_file()
+            assert not Path(str(folder) + ".part").exists()                    # nothing half done stays
+
+            # A second install replaces the folder whole, and asks for a restart.
+            (folder / "old.py").write_text("", encoding="utf-8")
+            out = models.install(lambda text: None)
+            assert out["restart"] == True and sorted(p.name for p in folder.iterdir()) == ["run.pth", "torch"]
+
+            # A folder in use (Windows) refuses the move aside: it stays whole, and the user is told.
+            real = os.replace
+
+            def refuse(src, dst):
+                if str(src) == str(folder):
+                    raise PermissionError("in use")
+                return real(src, dst)
+
+            (folder / "kept.py").write_text("", encoding="utf-8")
+            os.replace = refuse
+            try:
+                with pytest.raises(RuntimeError) as e:
+                    models.install(lambda text: None)
+            finally:
+                os.replace = real
+            assert "in use" in str(e.value) and sorted(p.name for p in folder.iterdir()) == ["kept.py", "run.pth", "torch"]
+            assert not Path(str(folder) + ".part").exists()                    # no download left behind
+
+            # The new folder refused after the old one moved aside: the old one comes back.
+            def refuse_new(src, dst):
+                if str(src) == str(folder) + ".part":
+                    raise PermissionError("scanned")
+                return real(src, dst)
+
+            os.replace = refuse_new
+            try:
+                with pytest.raises(RuntimeError):
+                    models.install(lambda text: None)
+            finally:
+                os.replace = real
+            assert sorted(p.name for p in folder.iterdir()) == ["kept.py", "run.pth", "torch"]
+            assert not Path(str(folder) + ".part").exists() and not Path(str(folder) + ".old").exists()
+    finally:
+        models._RESTART = old
+
+
+def test_pip_is_started_as_this_python_or_as_the_program_itself():
+    import subprocess
+
+    seen = []
+
+    class Popen:
+        stdout = ["Collecting torch\n", "\n"]
+
+        def __init__(self, argv, **kw):
+            seen.append((argv, kw.get("env")))
+
+        def wait(self):
+            return 0
+
+    missing = object()
+    saved = subprocess.Popen, sys.executable, getattr(sys, "frozen", missing)
+    subprocess.Popen, said = Popen, []
+    try:
+        sys.executable = PYTHON
+        assert models._pip(["install", "x"], said.append) == 0 and said == ["Collecting torch"]
+        sys.executable, sys.frozen = "/opt/AutoEdit/AutoEdit", True
+        models._pip(["install", "x"], said.append)
+    finally:
+        subprocess.Popen, sys.executable = saved[:2]
+        if saved[2] is missing:
+            sys.__dict__.pop("frozen", None)
+        else:
+            sys.frozen = saved[2]
+    assert seen[0] == ([PYTHON, "-P", "-m", "pip", "install", "x"], None)
+    assert seen[1][0] == ["/opt/AutoEdit/AutoEdit", "--pip", "install", "x"]
+    assert seen[1][1]["SYSTEM_VERSION_COMPAT"] == "0" and seen[1][1].get("PATH") == os.environ.get("PATH")
+
+
+def test_cli_models_install(tmp_path):
+    calls = []
+    buf = io.StringIO()
+    with _fakes(env=VENV, pip=lambda args, say: calls.append(args) or say("Installed torch") or 0,
+                versions=_same_versions), contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+        assert cli.main(["models", "install"]) == 0
+    assert calls == [PIP_ARGS] and "Installed torch" in buf.getvalue()
+    buf = io.StringIO()
+    with _fakes(env=SHARED), contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+        assert cli.main(["models", "install"]) == 2
+    assert "an environment of its own" in buf.getvalue()
+    # In an installer build the status names the app's step, not a command.
+    with _fakes(_Hub(), env=BUILD), _specs(_PKGS), _stub_backend():
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            assert cli.main(["models", "status"]) == 0
+    line = [l for l in buf.getvalue().splitlines() if l.startswith("step: packages")][0]
+    assert line.endswith(": Settings › Object selection setup in the app adds them")

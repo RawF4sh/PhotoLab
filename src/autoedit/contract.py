@@ -22,6 +22,8 @@ from .paths import config_path
 # A bundle of edit-op values. Keys are op names from edit/ops.py OP_NAMES.
 Settings = dict[str, float]
 
+AUTO_MAX_STRENGTH = 1.5   # Auto's strength, and a saved Style's (F70), runs from 0 to this
+
 
 class RunConfig(BaseModel):
     """Everything a batch run needs. Built from configs/defaults.toml + a --config file
@@ -168,8 +170,8 @@ class RunConfig(BaseModel):
     @field_validator("intensity", mode="after")
     @classmethod
     def _auto_strength(cls, value, info):
-        if info.data.get("style") == "auto" and value > 1.5:
-            raise ValueError("Auto strength must be between 0 and 1.5")
+        if info.data.get("style") == "auto" and value > AUTO_MAX_STRENGTH:
+            raise ValueError(f"Auto strength must be between 0 and {AUTO_MAX_STRENGTH:g}")
         return value
 
     @field_validator("hide", mode="before")

@@ -195,9 +195,19 @@ def load_run_config(args) -> RunConfig:
     for k in ("denoise", "palette", "palette_strength"):
         if k in kw and k not in chosen and k not in explicit and overrides.get(k) is None:
             del kw[k]
-    if kw.get("style") == "auto" and "intensity" not in (chosen | explicit.keys()) and overrides.get("intensity") is None:
+    if "intensity" not in (chosen | explicit.keys()) and overrides.get("intensity") is None and _has_goals(kw):
         kw.pop("intensity", None)  # Simple's packaged intensity is not an Auto slider choice
     return RunConfig(**kw)
+
+
+def _has_goals(kw: dict) -> bool:
+    """The run's style is Auto or a Style saved from the user's edits (F70): its strength is Auto's."""
+    name = kw.get("style")
+    if name == "auto" or not name or not kw.get("styles_path"):
+        return name == "auto"
+    from .styles import load_styles
+
+    return bool(getattr(load_styles(kw["styles_path"]).get(name), "targets", None))
 
 
 def _spot(text: str) -> list[float]:
@@ -717,7 +727,7 @@ def _cmd_doctor(args) -> int:
         except Exception as e:
             print(f"    sam3 backend: torch OK but Transformers>=5.12 w/ SAM 3 missing ({e})")
             from . import models
-            print(f"    -> {models.install_plan()['command'] or 'this build cannot add packages'}")
+            print(f"    -> {models.install_hint()[2:]}")
     except Exception as e:
         print(f"    torch/sam3: NOT available ({e})")
         print("    -> the stub backend works now; for SAM 3: Settings › Object selection setup in the "
@@ -796,9 +806,44 @@ def _cmd_history(args) -> int:
         return 2
 
 
+def _cmd_style_save(args) -> int:
+    """`style save` and `style delete` (F70): a Style of goals measured from the user's finished photos."""
+    from . import dataset, style_save
+
+    try:
+        if args.style_cmd == "delete":
+            if not args.profile:
+                raise ValueError("no profile folder: there is no saved style to delete")
+            style_save.delete(args.profile, args.name)
+            print(f"deleted the saved style {args.name}")
+            return 0
+        for folder in (args.originals, args.finished):
+            if not os.path.isdir(folder):
+                raise ValueError(f"folder not found: {folder}")
+        found, _, _ = dataset.pair_by_stem(dataset._list(args.originals, args.recursive),
+                                           dataset._list(args.finished, args.recursive))
+        if not found:
+            raise ValueError("no pairs: a finished photo is matched to its original by file name (IMG_1.jpg, IMG_1_edit.jpg)")
+        scene, args.scene, args.style = args.scene, None, "standard"    # the run settings Simple is rendered with
+        profile = args.profile or paths.default_profile_dir()
+        r = style_save.save([(o, f, scene) for o, f in found], load_run_config(args), profile, args.name,
+                            args.label, args.configs_dir, log=lambda line: print(line, file=sys.stderr))
+        print("\n".join(style_save.lines(r)))
+        print(f"saved style {r['name']} in {' and '.join(r['paths'])}")
+        if r["rewritten"]:
+            print("note: the files were rewritten, so comments in them are gone")
+        print(f"Use it with: autoedit run <in> <out> --style {r['name']}   (in the app: Local style)")
+        return 0
+    except (ValueError, OSError) as e:
+        print(str(e), file=sys.stderr)
+        return 2
+
+
 def _cmd_style(args) -> int:
     from . import style
 
+    if args.style_cmd in ("save", "delete"):
+        return _cmd_style_save(args)
     try:
         ov = style.overview(args.profile, args.configs_dir, args.look)
         by_id = {s["id"]: s for s in ov["suggestions"]}
@@ -864,8 +909,7 @@ def _cmd_models(args) -> int:
         steps, plan = st["steps"], st["install"]
         if "packages" in steps:
             size = (f"about {plan['gb']} GB" if plan["gb"] else "size not measured on this system")
-            print(f"step: packages ({size}): "
-                  + (plan["command"] or "this build cannot add them"))
+            print(f"step: packages ({size})" + models.install_hint())
         if "licence" in steps:
             print(f"step: licence: accept it at {st['licence_url']}, signed in to Hugging Face")
         if "weights" in steps:
@@ -875,6 +919,10 @@ def _cmd_models(args) -> int:
             print("setup: nothing is missing")
         return 0
     try:
+        if args.models_cmd == "install":
+            out = models.install(print)
+            print("the SAM 3 packages are installed" + ("; close AutoEdit and open it again" if out["restart"] else ""))
+            return 0
         if args.models_cmd == "download":
             print(f"SAM 3 weights are gated. Licence (Meta's SAM licence): {models.LICENCE_URL}")
             print(f"downloaded to: {models.download()}")
@@ -1212,12 +1260,12 @@ def _cmd_app(args) -> int:
     from .web.desktop import run
 
     try:
-        run(args.configs_dir or paths.configs_dir(), args.profile, debug=args.debug)
+        ok = run(args.configs_dir or paths.configs_dir(), args.profile, debug=args.debug, self_test=args.self_test)
     except ImportError as e:
         print(e if "[app] extra" in str(e) else
               f"autoedit app needs the [app] extra:  pip install 'autoedit[app]'   ({e})", file=sys.stderr)
         return 2
-    return 0
+    return 0 if ok else 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1495,11 +1543,27 @@ def main(argv: list[str] | None = None) -> int:
     ss_p.add_argument("--only", action="append", default=[], metavar="ID", help="only this suggestion (repeatable)")
     ss_p.add_argument("--configs-dir", dest="configs_dir")
     ss_p.add_argument("--profile", help="profile folder that holds the history (default: $AUTOEDIT_PROFILE, else ~/.config/autoedit)")
+    sv_p = sty2_sub.add_parser("save", help="save a Style from your finished photos and their originals (two folders)")
+    sv_p.add_argument("name", help="the Style's name for --style: lowercase letters, digits, underscores")
+    sv_p.add_argument("originals", help="folder of the originals")
+    sv_p.add_argument("finished", help="folder of your finished versions, matched to the originals by file name")
+    sv_p.add_argument("--label", help="how the app lists it (default: the name)")
+    sv_p.add_argument("--scene", choices=["landscape", "sunset", "twilight", "daylight", "mist"],
+                      help="every pair is of this scene (default: the scene Auto reads from each original)")
+    sv_p.add_argument("--recursive", action="store_true", help="also read the folders inside the two folders")
+    sv_p.add_argument("--backend", choices=["stub", "sam3", "auto"])
+    sv_p.add_argument("--device")
+    sd_p = sty2_sub.add_parser("delete", help="delete a saved Style from the profile")
+    sd_p.add_argument("name")
+    for p_ in (sv_p, sd_p):
+        p_.add_argument("--configs-dir", dest="configs_dir")
+        p_.add_argument("--profile", help="profile folder that holds the Style (default: $AUTOEDIT_PROFILE, else ~/.config/autoedit)")
     sty2_p.set_defaults(func=_cmd_style)
 
     mod_p = sub.add_parser("models", help="SAM 3 weights: status, download, remove")
     mod_sub = mod_p.add_subparsers(dest="models_cmd", required=True)
     mod_sub.add_parser("status", help="what is installed (reads the local cache only)")
+    mod_sub.add_parser("install", help="add the SAM 3 packages (only in an environment of AutoEdit's own)")
     mod_sub.add_parser("download", help="download the weights (resumes; needs the licence accepted)")
     mr_p = mod_sub.add_parser("remove", help="delete the cached weights")
     mr_p.add_argument("--yes", action="store_true", help="delete without the dry-run stop")
@@ -1519,13 +1583,16 @@ def main(argv: list[str] | None = None) -> int:
     app_p.add_argument("--configs-dir", dest="configs_dir")
     app_p.add_argument("--profile", help="profile folder with your own config differences (default: $AUTOEDIT_PROFILE, else ~/.config/autoedit if it exists)")
     app_p.add_argument("--debug", action="store_true", help="enable the webview dev tools")
+    app_p.add_argument("--self-test", dest="self_test", action="store_true",
+                       help="open the window, show the page, close; exit 0 when the page loaded")
     app_p.set_defaults(func=_cmd_app)
 
     args = parser.parse_args(argv)
     if hasattr(args, "profile"):
         try:
             # `looks save` and `calibrate` may create the profile folder, so a --profile that does not exist yet is fine there.
-            if args.profile and (args.cmd in ("calibrate", "lens-profile") or (args.cmd == "looks" and args.looks_cmd in ("save", "import"))):
+            if args.profile and (args.cmd in ("calibrate", "lens-profile") or (args.cmd == "looks" and args.looks_cmd in ("save", "import"))
+                                 or (args.cmd == "style" and args.style_cmd == "save")):
                 pass
             else:
                 args.profile = paths.profile_dir(args.profile)

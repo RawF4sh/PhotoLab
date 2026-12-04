@@ -284,6 +284,29 @@ Cull modal's **Aesthetic** mode — Load model / Score only / Train. **API:** `P
   on 14 of 17 landscapes"). `--yes NAME` saves it into a new look as a `habit` table. Nothing changes
   without it. API: `GET /api/v1/style/suggestions`, `POST /api/v1/style/accept`. Thresholds: `style.toml`.
 
+### 8b2a. A Style saved from your finished photos (F70)
+
+Not 8b2: a habit becomes a *look*, which is slider values. This makes a *Style*: one goal per
+scene, measured from finished photos.
+
+- **Save:** `autoedit style save NAME ORIGINALS FINISHED [--label TEXT] [--scene SCENE]
+  [--recursive] [--backend stub|sam3|auto]`. A finished photo is matched to its original by file
+  name (`IMG_1.jpg`, `IMG_1_edit.jpg`). In the app: Tools › Your style › **Save a Style from your
+  finished photos**. Leave **Finished photos** empty to use the photos of the folder that you
+  changed in Photo editor and exported since.
+- **What is measured:** each finished photo and Simple's edit of its original, on the same
+  pixels: the frame, the sky and the land. Photos are grouped by the scene Auto reads from the
+  original, or by `--scene`. A pair that was cropped, is not the same picture, cannot be read or
+  is no landscape scene is left out and counted.
+- **What is written:** `targets.toml` and `styles.toml` in the profile. One goal per scene with
+  at least 12 photos (`[save] min_photos`). Numbers, the label and the tables' names only.
+- **Use:** `--style NAME`, or **Local style**. Strength runs from 0 to 150 % and starts at
+  100 %, as Auto's does. A scene without a goal of its own is edited as Auto edits it, and the
+  sidecar and the scene note say so.
+- **Delete:** `autoedit style delete NAME`, or **Delete** beside the Style in Tools. A photo that
+  still names the Style is then edited without it.
+- Thresholds: `[save]` in `style.toml`.
+
 ### 8b3. Look files (F28)
 
 `autoedit looks export NAME [-o FILE.aelook] [--palette NAME] [--author ..] [--licence ..]` writes a look
@@ -431,8 +454,9 @@ filmstrip when you want to switch pictures.
   `autoedit run`, `autoedit adjust` and Automatic edit still direct photos with saved manual
   adjustments to Photo editor for export.
 
-**AI Edit → Local style** offers **Simple** and **Auto**. It shows the photo's own style, or the
-folder's when the photo has none and the folder's is one of the two. Choose **Auto**, then **Run AI Edit**.
+**AI Edit → Local style** offers **Simple**, **Auto** and each Style you saved from your finished
+photos (8b2a). It shows the photo's own style, or the folder's when the photo has none and the
+folder's is one of those. Choose **Auto**, then **Run AI Edit**.
 The sidebar shows the detected scene and whether Auto used Simple. Change **Scene** to correct it,
 choose **Detect automatically** to retry detection, or choose **Undo** to restore the previous edit.
 **Scene** is there under every style, and a scene you set goes with the preview and the export
@@ -556,7 +580,7 @@ One form per tool, then the result in place with "Open the result folder".
 | Merge frames | Brackets, repeats, focus series, trails |
 | Choose a subset | Copy a varied or best-scored set for review |
 | Looks | Save, delete, import, export, card, LUT |
-| Your style | Changes you keep making, offered as a look |
+| Your style | Changes you keep making, offered as a look; a Style saved from your finished photos |
 | Calibrate | Find your look from pairs you vote on |
 | Training | Datasets, scorer, recipe model (advanced) |
 
@@ -607,7 +631,8 @@ autoedit train-recipe    <dataset> <model.json>
 # personal setup
 autoedit looks list | save NAME [--from BASE --set FIELD=VALUE] | delete NAME
 autoedit calibrate <photos> --out DIR | --continue DIR [--finish]
-autoedit models status | download | remove
+autoedit style save NAME <originals> <finished> | delete NAME
+autoedit models status | install | download | remove
 
 # info
 autoedit doctor | presets | styles | exports | settings [--json]

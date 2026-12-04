@@ -36,3 +36,15 @@ _Avoid_: AI editor, automatic editor, smart edit
 The built-in light correction (exposure, shadows, highlights, a touch of contrast) that keeps a photo
 looking as it was. The bar Auto must beat.
 _Avoid_: Standard, Natural, Basic, default edit
+
+## The app
+
+**Installer build**:
+AutoEdit as one file per system that brings its own Python: a `.dmg`, a Windows installer, an
+AppImage. It holds the app and the stub; SAM 3 comes later, on a click.
+_Avoid_: binary, bundle, frozen app
+
+**Packages folder**:
+The folder in the user's cache where an installer build keeps the SAM 3 packages it adds on a
+click. Only AutoEdit imports from it.
+_Avoid_: site-packages, venv

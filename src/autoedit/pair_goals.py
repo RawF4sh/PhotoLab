@@ -6,10 +6,10 @@ import math
 import numpy as np
 from PIL import Image as PILImage
 
-from autoedit.edit import style_target
-from autoedit.edit.oklab import linear_to_oklab
-from autoedit.edit.ops import OP_BOUNDS, apply_ops
-from autoedit.imageio import Image, srgb_to_linear
+from .edit import style_target
+from .edit.oklab import linear_to_oklab
+from .edit.ops import OP_BOUNDS, apply_ops
+from .imageio import Image, srgb_to_linear
 
 SCENES = ("sunset", "twilight", "daylight", "mist")
 REGIONS = ("sky", "land", "water", "mountain")
@@ -131,8 +131,9 @@ def infer_controls(before, after, mask=None):
     return settings
 
 
-def measure_pair(before, after, masks):
-    """Use the same mask on both sides. Never substitute whole-image stats for a missing region."""
+def measure_pair(before, after, masks, controls=True):
+    """Use the same mask on both sides. Never substitute whole-image stats for a missing region.
+    `controls=False` leaves out the slider estimate, which only the limits of `summarize` read."""
     distance = np.linalg.norm(linear_to_oklab(srgb_to_linear(after)) -
                               linear_to_oklab(srgb_to_linear(before)), axis=2)
     regions = {}
@@ -141,7 +142,7 @@ def measure_pair(before, after, masks):
             continue
         a, b = style_target.features(before, mask), style_target.features(after, mask)
         regions[region] = {"before": a, "after": b, "change": {k: b[k] - a[k] for k in a},
-                           "controls": infer_controls(before, after, mask)}
+                           "controls": infer_controls(before, after, mask) if controls else {}}
     return {"distance": float(distance.mean() * 100), "regions": regions}
 
 

@@ -3,8 +3,20 @@
 from __future__ import annotations
 
 import math
+import re
 import tomllib
 from dataclasses import dataclass, field, replace
+
+# A Style saved from the user's own edits (F70) is two tables of a profile: [NAME] in styles.toml
+# and its goals in targets.toml. A profile file can come from someone else, so every key and value
+# of a saved Style is checked and an unknown one refuses the file, as a look file does (F28). The
+# limits are constants here, not a config file a profile could loosen.
+SAVED_NAME = re.compile(r"[a-z0-9_]{1,40}")
+SAVED_KEYS = ("label", "targets", "aim")
+RESERVED = ("auto", "natural", "standard", "simple")
+GOAL_SCENES = ("landscape", "sunset", "twilight", "daylight", "mist")    # the scenes Auto has goals for
+MAX_LABEL = 40
+MAX_AIM = 0.5       # an aim lies between a range's near edge (0) and its middle
 
 
 @dataclass
@@ -16,6 +28,8 @@ class Style:
     label: str = ""
     target: str = ""
     targets: dict[str, str] = field(default_factory=dict)
+    fallback: dict[str, str] = field(default_factory=dict)   # a saved Style (F70): Auto's goals, for the scenes it has none for
+    own_aim: float = 0.0     # a saved Style (F70): the aim of its own goals; `aim` stays Auto's, for the goals it borrows
     pull: float = 0.0
     aim: float = 0.0
     limits: dict = field(default_factory=dict)
@@ -33,6 +47,13 @@ def _number(value, low, high, key):
 
 
 def load_styles(path: str) -> dict[str, Style]:
+    try:
+        return _load_styles(path)
+    except (TypeError, AttributeError):     # a value of the wrong kind, such as limits = 5 or concepts = 1
+        raise ValueError("styles.toml: a value has the wrong type") from None
+
+
+def _load_styles(path: str) -> dict[str, Style]:
     from .edit.ops import OP_BOUNDS             # here, not at the top: importing this module stays light
     from .edit.style_target import CONTROLS
 
@@ -40,10 +61,14 @@ def load_styles(path: str) -> dict[str, Style]:
         data = tomllib.load(fh)
     out = {}
     for name, body in data.items():
+        if not isinstance(body, dict):
+            raise ValueError(f"{str(name)[:40]!r}: a style must be a table")
         targets = body.get("targets", {})
-        if (not isinstance(targets, dict) or (targets and (name != "auto" or "landscape" not in targets))
+        if (not isinstance(targets, dict) or (name == "auto" and targets and "landscape" not in targets)
                 or any(not isinstance(v, str) or not v for v in targets.values())):
-            raise ValueError(f"{name}: expected Auto target names indexed by scene")
+            raise ValueError(f"{str(name)[:40]!r}: expected target names indexed by scene")
+        if targets and name != "auto":
+            _check_saved(name, body)
         limits = dict(body.get("limits", {}))
         bounds = {"exposure": 3, "shadows_ev": 2, "chroma": .90, "lights_ev": 3}
         for control in CONTROLS.values():
@@ -73,22 +98,53 @@ def load_styles(path: str) -> dict[str, Style]:
         out[name] = Style(
             name=name, look=str(body.get("look", "natural")), concepts=list(body.get("concepts", [])),
             brief=str(body.get("brief", "")), label=str(body.get("label", "")), target=str(body.get("target", "")),
-            targets=dict(targets), pull=_number(body.get("pull", 0), 0, 1, "pull"), aim=_number(body.get("aim", 0), 0, .5, "aim"), limits=limits, intent=intent,
+            targets=dict(targets), pull=_number(body.get("pull", 0), 0, 1, "pull"), aim=_number(body.get("aim", 0), 0, MAX_AIM, "aim"), limits=limits, intent=intent,
             tested=body.get("tested", False), available=body.get("available", True),
             run=run, moves=body.get("moves", {}),
         )
     return out
 
 
+def _check_saved(name, body):
+    """A saved Style holds a label, its goals and, if it likes, an aim: limits, strength and checks are Auto's."""
+    shown = repr(str(name)[:40])
+    if not isinstance(name, str) or not SAVED_NAME.fullmatch(name) or name in RESERVED:
+        raise ValueError(f"saved style {shown}: use 1 to 40 lowercase letters, digits and underscores, "
+                         f"and none of {', '.join(RESERVED)}")
+    unknown = [key for key in body if key not in SAVED_KEYS]
+    if unknown:
+        raise ValueError(f"saved style {shown}: unknown key {str(unknown[0])[:40]!r}; a saved style holds "
+                         f"{', '.join(SAVED_KEYS)} only")
+    label = body.get("label")
+    if not (isinstance(label, str) and label.strip() and len(label) <= MAX_LABEL and label.isprintable()):
+        raise ValueError(f"saved style {shown}: label must be one line of text, at most {MAX_LABEL} characters")
+    for scene, table in body["targets"].items():
+        if scene not in GOAL_SCENES or table != f"{name}_{scene}":
+            raise ValueError(f"saved style {shown}: a goal belongs to one of {', '.join(GOAL_SCENES)} "
+                             f"and its table is named {name}_SCENE")
+
+
 def style_for(name: str | None, styles: dict[str, Style]) -> Style:
     if name == "standard":
         name = "natural"   # same processing, including a user's existing natural style overrides
-    if name == "auto" and name in styles and styles[name].targets:
+    style = styles.get(name) if name else None
+    if style is not None and style.targets:
         simple = styles.get("natural", Style("natural"))
-        return replace(styles[name], brief=simple.brief, look=simple.look, concepts=simple.concepts)
-    if name and name in styles:
-        return styles[name]
-    return Style(name=name or "natural")
+        if name != "auto":
+            # A saved Style (F70) is Auto with goals of its own: limits, strength and checks stay Auto's.
+            auto = styles.get("auto")
+            if auto is None or not auto.targets:
+                raise ValueError(f"{name}: a saved style needs Auto, and this styles.toml has no [auto] goals")
+            # Its own goals aim at the near edge of a range unless its table says otherwise: a photo short
+            # of where the user's edits end is brought there, and no further.
+            style = replace(auto, name=name, label=style.label, targets=style.targets, fallback=auto.targets,
+                            own_aim=style.aim)
+        return replace(style, brief=simple.brief, look=simple.look, concepts=simple.concepts)
+    if style is not None:
+        return style
+    # No name, or one no table holds, such as a saved Style deleted since (F70): the photo is edited
+    # as Simple, which Photo editor shows for it.
+    return styles.get("natural", Style("natural"))
 
 
 def offered_styles(styles):
@@ -98,8 +154,9 @@ def offered_styles(styles):
 
 
 def local_catalog(styles, candidates=False):
+    """`saved`: a Style saved from the user's edits (F70). The page gives it Auto's strength range and lists it for deleting."""
     rows = [{"id": "standard", "label": "Simple", "tested": True}]
-    rows.extend({"id": s.name, "label": s.label, "tested": s.tested}
+    rows.extend({"id": s.name, "label": s.label, "tested": s.tested, **({"saved": True} if s.targets and s.name != "auto" else {})}
                 for s in styles.values() if s.label and s.available and (s.targets or s.tested or candidates))
     return rows
 
@@ -161,6 +218,8 @@ class AutoPhoto:
     strength: float
     fallback: str
     direct: bool = False
+    own: bool = False       # the goal is a saved Style's own (F70)
+    note: str = ""          # a saved Style without a goal of its own for this scene says so
 
     @classmethod
     def select(cls, detected, style, cfg, requested, preview, retry=None, shoot=None):
@@ -171,23 +230,30 @@ class AutoPhoto:
             scene = shoot["scene"]
             reason += f"; shoot agrees on {scene}"
         options = cfg["scene"].get(scene) if detected.name == "landscape" else None
+        # A saved Style (F70) uses its own goal without a release: the user chose it. For every
+        # other scene it is Auto, released or not.
+        own = bool(options) and bool(style.fallback) and scene in style.targets
+        note = f"{style.label} has no goal of its own for {scene}." if style.fallback and not own else ""
         released = bool(options and options["released"])
         strength = requested if retry is None else min(requested, retry)
         if scene == "landscape":
             strength *= cfg["auto"]["fallback_strength"]
         fallback = ""
         target = ""
-        if not options or not (released or preview):
+        if not options or not (own or released or preview):
             fallback = f"Auto is not ready for {scene}. Used Simple."
         elif strength <= 0:
             fallback = "Auto at zero strength uses Simple."
         else:
-            target = style.targets.get(scene, style.targets["landscape"])
+            goals = style.targets if own or not style.fallback else style.fallback
+            target = goals[scene] if scene in goals else goals["landscape"]
         return cls(scene, reason, detected.confidence, released, target, requested,
-                   strength if target else 0.0, fallback, detected.direct)
+                   strength if target else 0.0, fallback, detected.direct, own, note)
 
     def audit(self):
         return {"scene": self.scene, "reason": self.reason, "confidence": self.confidence,
                 "released": self.released, "target": self.target or None,
                 "requested_strength": self.requested_strength, "strength": self.strength,
-                "fallback": self.fallback, "direct": self.direct}
+                "fallback": self.fallback, "direct": self.direct,
+                # a saved Style's two keys (F70), written only when they say something: Auto's record keeps its keys
+                **({"own": True} if self.own else {}), **({"note": self.note} if self.note else {})}

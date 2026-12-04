@@ -38,9 +38,9 @@ export function showResult(out, result, path, btn) {
     else if (typeof v !== 'object' && String(v).length < 140) lines.push(nice(k) + ': ' + v);
   }
   const p = path || PATH_KEYS.map(k => r[k]).find(v => typeof v === 'string' && v);
-  out.replaceChildren(el('div', { class: 'tsum' }, ...lines.map(l => el('div', null, l))),
-    p ? revealBtn(p, btn) : null,
-    el('details', null, el('summary', null, 'Details'), el('pre', null, JSON.stringify(result, null, 2))));
+  out.replaceChildren(...[el('div', { class: 'tsum' }, ...lines.map(l => el('div', null, l))),
+    p ? revealBtn(p, btn) : null,     // replaceChildren writes a null as the word
+    el('details', null, el('summary', null, 'Details'), el('pre', null, JSON.stringify(result, null, 2)))].filter(Boolean));
 }
 
 /* ---- forms ----------------------------------------------------------------------------------- */
@@ -136,6 +136,30 @@ function looksNode() {
         { key: 'name', label: 'Name (lowercase letters, digits, underscores)', type: 'text' }], then: () => { load(); return el('span'); } }));
 }
 
+// A Style saved from your own finished photos (F70): one form, and the saved Styles with a way to delete each.
+function savedStylesNode() {
+  const list = el('div');
+  const load = async () => {
+    try {
+      const saved = ((await api('/local-styles')).styles || []).filter(s => s.saved);
+      list.replaceChildren(...saved.map(s => el('div', { class: 'trow2' }, el('span', { class: 'grow' }, s.label + ' (' + s.id + ')'),
+        el('button', { type: 'button', class: 'line', on: { click: async () => {
+          if (!confirm('Delete the Style ' + s.label + '? Photos that use it are then edited without it.')) return;
+          try { await runTool('style_delete', { name: s.id }); toast('Deleted the Style ' + s.label + '.'); load(); } catch (e) { toast(e.message); }
+        } } }, 'Delete'))));
+    } catch (e) { list.textContent = e.message; }
+  };
+  load();
+  return el('div', null, form({ title: 'Save a Style from your finished photos', tool: 'style_save', primary: 'Save the Style', quiet: true,
+    body: v => ({ ...v, backend: state.finder }),      // measured with the region finder the photos are edited with
+    fields: [{ key: 'name', label: 'Name (lowercase letters, digits, underscores)', type: 'text' },
+      { key: 'label', label: 'Shown as', type: 'text' },
+      dirField('folder', 'Originals'),
+      { key: 'finished', label: 'Finished photos', type: 'folder',
+        hint: 'Leave empty to use the photos of that folder you finished in Photo editor.' }],
+    then: (v, r) => { load(); return el('ul', null, ...((r.report || {}).lines || []).map(line => el('li', null, line))); } }), list);
+}
+
 function styleNode() {
   const root = el('div', null, el('small', null, 'Reading…'));
   (async () => {
@@ -148,7 +172,7 @@ function styleNode() {
         catch (e) { note.textContent = e.message; }
       } } }, 'Save as a look');
       const sugg = ov.suggestions || [];
-      root.replaceChildren(
+      root.replaceChildren(...[
         el('p', null, ov.on ? 'Learned from ' + ov.photos + ' photos over ' + ov.days + ' days.' : 'History is off. Turn on "Keep a history of your edits" in Settings › Output to learn your style.'),
         ...sugg.map(s => el('div', { class: 'trow2' }, el('span', null, s.ask || s.fact || s.id))),
         sugg.length ? el('div', { class: 'tin' }, name, save) : null, note,
@@ -156,10 +180,10 @@ function styleNode() {
           el('button', { type: 'button', class: 'line', on: { click: async () => {
             if (!confirm('Clear the history of your edits? This cannot be undone.')) return;
             try { await runTool('history_clear', {}); toast('History cleared.'); } catch (e) { toast(e.message); }
-          } } }, 'Clear history')));
+          } } }, 'Clear history'))].filter(Boolean));    // replaceChildren writes a null as the word
     } catch (e) { root.textContent = e.message; }
   })();
-  return root;
+  return el('div', null, root, savedStylesNode());
 }
 
 const calibrateForm = () => form({ tool: 'calibrate_start', primary: 'Start calibrating',

@@ -1,0 +1,166 @@
+# One installer per system (F69): a .dmg for macOS on Apple Silicon, an installer for Windows, an
+# AppImage for Linux, each with a .sha256. Unsigned until the owner adds the signing secrets.
+# Not yet part of release.yml: docs/plans/F69-installers.md, "Decisions taken without the owner".
+name: Installers
+
+on:
+  workflow_call:
+    inputs:
+      packages: {type: boolean, default: true}
+  workflow_dispatch:
+    inputs:
+      packages: {type: boolean, default: false, description: "Also take the SAM 3 packages inside each build (slow)"}
+  pull_request:
+    paths: ["installer/**", "scripts/check_build.py", ".github/workflows/installers.yml", "pyproject.toml"]
+
+permissions:
+  contents: read
+
+jobs:
+  wheel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: {python-version: "3.13"}
+      - run: pip install build && python -m build --wheel
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: {name: wheel, path: dist/*.whl}
+
+  build:
+    needs: wheel
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run: {shell: bash}
+    env:
+      # Whether signing is on, never the secret itself: the build steps run the build tools' code.
+      SIGN_MACOS: ${{ secrets.MACOS_CERTIFICATE_P12 != '' }}
+      SIGN_WINDOWS: ${{ secrets.WINDOWS_SIGNING != '' }}
+      QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu      # Linux: the runner has no graphics card
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: {python-version: "3.13"}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: {name: wheel, path: dist}
+      - name: A build environment that holds the wheel and the build tools, nothing else
+        run: |
+          python -m venv "$RUNNER_TEMP/env"
+          PY="$RUNNER_TEMP/env/bin/python"; test -x "$PY" || PY="$RUNNER_TEMP/env/Scripts/python.exe"
+          "$PY" -m pip install "$(ls dist/autoedit-*.whl)[app]" -r installer/requirements.txt
+          echo "PY=$PY" >> "$GITHUB_ENV"
+          echo "XDG_CACHE_HOME=$RUNNER_TEMP/cache" >> "$GITHUB_ENV"
+          case "$RUNNER_OS" in
+            macOS)   echo "APP=build/installer/AutoEdit.app/Contents/MacOS/AutoEdit" >> "$GITHUB_ENV" ;;
+            Windows) echo "APP=build/installer/AutoEdit/AutoEdit.exe" >> "$GITHUB_ENV" ;;
+            *)       echo "APP=build/installer/AutoEdit/AutoEdit" >> "$GITHUB_ENV" ;;
+          esac
+      - name: "Linux: what Qt's window needs, and the AppImage tool, pinned"
+        if: runner.os == 'Linux'
+        run: |
+          # Installed here so that PyInstaller finds them and puts them into the build (R6).
+          sudo apt-get update
+          sudo apt-get install -y xvfb libegl1 libnss3 libasound2 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 \
+            libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+          curl -fsSLo "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          curl -fsSLo "$RUNNER_TEMP/runtime" https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          printf '%s  %s\n' \
+            ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 "$RUNNER_TEMP/appimagetool" \
+            2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d "$RUNNER_TEMP/runtime" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          echo "APPIMAGETOOL=$RUNNER_TEMP/appimagetool" >> "$GITHUB_ENV"
+          echo "APPIMAGE_RUNTIME=$RUNNER_TEMP/runtime" >> "$GITHUB_ENV"
+      - name: Freeze, and check what the build holds
+        env:                               # macOS with the signing secrets: a keychain for this step only
+          MACOS_CERTIFICATE_P12: ${{ runner.os == 'macOS' && secrets.MACOS_CERTIFICATE_P12 || '' }}
+          P12_PASSWORD: ${{ runner.os == 'macOS' && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
+          IDENTITY: ${{ runner.os == 'macOS' && secrets.MACOS_SIGN_IDENTITY || '' }}
+        run: |
+          if [ "$RUNNER_OS" = macOS ] && [ "$SIGN_MACOS" = true ]; then . installer/macos-keychain.sh; fi
+          "$PY" installer/build.py freeze
+      - name: "macOS: no file of the build asks for a newer system than its Info.plist names"
+        if: runner.os == 'macOS'
+        run: |
+          newest="$(find build/installer/AutoEdit.app -type f \( -name '*.so' -o -name '*.dylib' -o -name Python -o -name AutoEdit \) -print0 \
+            | xargs -0 -n1 xcrun vtool -arch arm64 -show-build 2>/dev/null | awk '$1 == "minos" {print $2}' | sort -V | tail -1 || true)"
+          echo "the newest macOS a file of the build asks for: $newest"
+          test -n "$newest" && test "$(printf '%s\n14.0\n' "$newest" | sort -V | tail -1)" = 14.0
+      - name: "The built program runs: doctor, a stub batch on one worker and on two, the page, pip's tags"
+        run: |
+          said() {   # what the program printed: on the pipe, or in its log where a windowed program has no streams (R3)
+            "$APP" "$@" > said.txt 2>&1 || true
+            log=app.log; [ "$1" = --pip ] && log=pip.log
+            test -s said.txt || { echo "::warning::'$1' printed nothing on the pipe; read from $log (R3)"; cp "$XDG_CACHE_HOME/autoedit/$log" said.txt; }
+          }
+          said doctor; cat said.txt; grep -q "AutoEdit doctor" said.txt
+          "$PY" scripts/make_smoke_corpus.py smoke
+          "$APP" run smoke out1 --backend stub --workers 1
+          "$APP" run smoke out2 --backend stub --workers 2      # the workers are this same program, started again
+          for out in out1 out2; do
+            test -f "$out/run.json"
+            test "$(ls "$out"/*.autoedit.json | wc -l)" -eq "$(ls smoke | wc -l)"
+          done
+          "$APP" ui --no-open --port 8765 > ui.log 2>&1 &
+          server=$!
+          for _ in $(seq 30); do curl -fsS http://127.0.0.1:8765/ -o page.html && break; sleep 1; done
+          kill "$server" || true
+          grep -q '<title>AutoEdit</title>' page.html
+          said --pip debug --verbose; grep -m1 "cp313-cp313" said.txt
+      - name: "Windows: the Edge web view is on this runner (without it the window falls back to an old engine)"
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}').pv
+      - name: The window opens and shows the page
+        run: if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "$APP" app --self-test; else "$APP" app --self-test; fi
+      - name: The SAM 3 packages arrive inside the build
+        if: inputs.packages || github.event_name == 'pull_request'
+        run: |
+          "$APP" models install
+          "$APP" doctor > doctor-sam.txt 2>&1 || true
+          test -s doctor-sam.txt || cp "$XDG_CACHE_HOME/autoedit/app.log" doctor-sam.txt
+          cat doctor-sam.txt; grep -q "sam3 backend: ready" doctor-sam.txt
+          du -sh "$XDG_CACHE_HOME/autoedit/packages"/*
+      - name: "Windows: sign the program's files (the owner's provider goes here)"
+        if: runner.os == 'Windows' && env.SIGN_WINDOWS == 'true'
+        run: echo "sign every .exe, .dll and .pyd under build/installer/AutoEdit" && exit 1
+      - name: Wrap
+        env:                               # as in Freeze, and the notarisation key
+          MACOS_CERTIFICATE_P12: ${{ runner.os == 'macOS' && secrets.MACOS_CERTIFICATE_P12 || '' }}
+          P12_PASSWORD: ${{ runner.os == 'macOS' && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
+          IDENTITY: ${{ runner.os == 'macOS' && secrets.MACOS_SIGN_IDENTITY || '' }}
+          NOTARY_KEY: ${{ runner.os == 'macOS' && secrets.MACOS_NOTARY_KEY || '' }}
+          KEY_ID: ${{ runner.os == 'macOS' && secrets.MACOS_NOTARY_KEY_ID || '' }}
+          ISSUER: ${{ runner.os == 'macOS' && secrets.MACOS_NOTARY_ISSUER || '' }}
+        run: |
+          if [ "$RUNNER_OS" = macOS ] && [ "$SIGN_MACOS" = true ]; then . installer/macos-keychain.sh; fi
+          "$PY" installer/build.py wrap
+      - name: "Windows: sign the installer"
+        if: runner.os == 'Windows' && env.SIGN_WINDOWS == 'true'
+        run: echo "sign build/installer/AutoEdit-*-setup.exe, then write its .sha256 again" && exit 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: installer-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            build/installer/AutoEdit-*.dmg
+            build/installer/AutoEdit-*-setup.exe
+            build/installer/AutoEdit-*.AppImage
+            build/installer/*.sha256
+            build/installer/contents.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: logs-${{ runner.os }}
+          path: |
+            build/installer/contents.txt
+            build/installer/work/**/warn-*.txt
+            said.txt
+            doctor-sam.txt
+            ui.log
+            ${{ runner.temp }}/cache/autoedit/app.log

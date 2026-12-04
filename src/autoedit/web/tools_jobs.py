@@ -28,7 +28,7 @@ _LOCK = threading.Lock()
 
 # Keys that name a path: each is checked against the approved folders before a job starts.
 PATH_KEYS = ("folder", "target", "path", "out", "file", "photos", "dataset", "out_model", "input",
-             "aesthetic_model", "reference", "recipe_model", "lut", "image")
+             "aesthetic_model", "reference", "recipe_model", "lut", "image", "finished")
 
 
 @dataclass
@@ -237,6 +237,65 @@ def looks_delete(p, configs_dir, profile, log):
     return {"deleted": name}
 
 
+# a Style saved from your own edits (F70)
+# What counts as a change of the photographer's own in a photo's saved state.
+_HAND = ("sliders", "edit_steps", "region_settings", "entries", "manual", "neutral")
+
+
+def _finished_pairs(folder, profile) -> list:
+    """(original, export, the scene set by hand) of the photos of `folder` finished in Photo editor: the
+    photo carries a change of the photographer's own and an export that no later change has outdated."""
+    from . import projects
+
+    project = projects.load(folder, profile) or {}
+    files = project.get("files", {})
+    pairs = []
+    for path, photo in project.get("photos", {}).items():
+        file = files.get(path) or {}
+        out = file.get("out")
+        # ponytail: a slider left at zero still counts as a change; compare with the folder's values if that ever misleads
+        if (out and not file.get("dirty") and any(photo.get(key) for key in _HAND)
+                and service.path_allowed(out) and os.path.isfile(out) and os.path.isfile(path)):
+            pairs.append((path, out, photo.get("scene")))
+    return pairs
+
+
+def style_save(p, configs_dir, profile, log):
+    from .. import dataset
+    from .. import style_save as saver
+
+    folder, finished = _folder(p), _text(p, "finished")
+    if finished:
+        if not os.path.isdir(finished):
+            raise FileNotFoundError(f"folder not found: {finished}")
+        pairs = [(o, f, None) for o, f in dataset.pair_by_stem(dataset._list(folder), dataset._list(finished))[0]]
+        if not pairs:
+            raise ValueError("No pairs: a finished photo is matched to its original by file name (IMG_1.jpg, IMG_1_edit.jpg).")
+    else:
+        pairs = _finished_pairs(folder, profile)
+        if not pairs:
+            raise ValueError("No photo of this folder was finished in Photo editor: change a photo there, save it, "
+                             "then come back. Or choose a folder of finished photos.")
+    # Simple as the app renders it, with the app's resident region finder; previews wait meanwhile.
+    cfg = service.make_cfg({"backend": _text(p, "backend"), "local_only": True}, configs_dir, profile)
+    with service.INFERENCE_LOCK:    # ponytail: held for the whole measuring; take it per pair if previews must stay live
+        report = saver.save(pairs, cfg, profile or paths.default_profile_dir(), _text(p, "name", True),
+                            _text(p, "label"), configs_dir, log, segmenter=service.shared_segmenter(cfg))
+    lines = saver.lines(report)
+    if not profile:     # the app read its profile when it started, and there was none then
+        lines.append("Restart AutoEdit to see the Style under Local style.")
+    return {"name": report["name"], "report": {"lines": lines}}     # nested: the page lists the lines itself
+
+
+def style_delete(p, configs_dir, profile, log):
+    from .. import style_save as saver
+
+    if not profile:
+        raise ValueError("There is no saved style to delete.")
+    saver.delete(profile, _text(p, "name", True))
+    return {"deleted": p["name"]}
+
+
 def looks_lut(p, configs_dir, profile, log):
     from .. import lut as lut_mod
 
@@ -402,6 +461,7 @@ TOOLS = {
     "models_download": (models_download, True),
     "models_remove": (models_remove, True), "doctor": (doctor, True),
     "rank_variants": (rank_variants, True), "train_recipe": (train_recipe, True), "reveal": (reveal, False),
+    "style_save": (style_save, True), "style_delete": (style_delete, False),
 }
 
 # Fields a tool cannot run without: checked before the job starts, so a bad body is a 400, not a failed job.
@@ -410,11 +470,12 @@ REQUIRED = {"plan-recipes": ("folder", "recipes"), "find": ("folder", "words"), 
             "looks_save": ("name",), "looks_delete": ("name",), "looks_lut": ("name", "out"),
             "looks_export": ("name", "out"), "looks_import": ("file",), "looks_card": ("name", "out"),
             "calibrate_start": ("photos", "out"), "calibrate_advance": ("out",), "rank_variants": ("input",),
-            "train_recipe": ("dataset", "out_model"), "reveal": ("path",)}
+            "train_recipe": ("dataset", "out_model"), "reveal": ("path",),
+            "style_save": ("name", "folder"), "style_delete": ("name",)}
 
 
 _STR = PATH_KEYS[:5] + PATH_KEYS[6:] + ("name", "backend", "style", "look", "palette", "new_name", "mode",
-                                         "licence", "base", "author", "token")
+                                         "licence", "base", "author", "token", "label")
 _NUM = ("seed", "rounds", "ridge", "minutes", "count")
 _BOOL = ("dry_run", "force", "finish", "copy", "match_exposure")
 

@@ -45,6 +45,7 @@ class Item:
     reopen: dict = field(default_factory=dict)
     scene_how: str = ""              # one of SCENE_HOW, or "" when nothing says how the scene was reached
     auto_simple: bool | None = None  # under Auto: whether Simple made the edit; None without Auto
+    style: str = ""                  # the saved Style (F70) the export ran under; "" under Simple and Auto
 
 
 @dataclass
@@ -132,10 +133,12 @@ def scene_report(result) -> dict:
     """What a job item and the answer of /run-one say about a photo's scene, read from the result
     as its sidecar holds it."""
     auto = result.audit.get("auto")
-    out = {"scene": result.scene,
-           "scene_how": scene_how(auto, (result.audit.get("run_config") or {}).get("scene"))}
-    if auto:
+    run = result.audit.get("run_config") or {}
+    out = {"scene": result.scene, "scene_how": scene_how(auto, run.get("scene"))}
+    if auto and not auto.get("own"):     # a saved Style's own goal (F70) made the edit: neither Auto nor Simple
         out["auto_simple"] = not auto.get("target")
+    if auto and run.get("style") != "auto":
+        out["style"] = run.get("style")  # a saved Style: the style Photo editor reopens the photo under
     return out
 
 
@@ -492,6 +495,7 @@ def _run(job: Job, configs_dir, profile=None, ai=None) -> None:
                 emit.write_outputs(out_rgb, result, image_out, sidecar, cfg_i, item.src)
                 report = scene_report(result)
                 item.scene, item.scene_how, item.auto_simple = report["scene"], report["scene_how"], report.get("auto_simple")
+                item.style = report.get("style") or ""
                 item.out = image_out          # last: a snapshot that shows the export shows its scene
                 item.ai_status, item.ai_reason = ai_status, ai_reason
                 item.status, item.quality_warn = _safety(result)
@@ -552,6 +556,7 @@ def snapshot(job: Job) -> dict:
                    "scene": i.scene, "scene_how": i.scene_how, "warn": i.warn, "quality_warn": i.quality_warn,
                    "object_checks": i.object_checks, "error": i.error,
                    **({"auto_simple": i.auto_simple} if i.auto_simple is not None else {}),
+                   **({"style": i.style} if i.style else {}),
                    **({"auto_shoot": i.auto_shoot, "reopen": i.reopen} if i.auto_shoot else {}),
                    **({"ai_status": i.ai_status} if i.ai_status else {}),
                    **({"ai_reason": i.ai_reason} if i.ai_reason else {})} for i in job.items],

@@ -672,6 +672,16 @@ Since F61 a style may aim inside its range (`aim`), every control its target mov
 (`style_target.check_limits`), a move may work inside several regions joined before feathering,
 and a band may ask for a waterline.
 
+A Style saved from the user's finished photos (F70, `style_save.py`) is two tables of a profile:
+`[NAME]` in `styles.toml` with a label, an aim and one goal name per scene, and the goals in
+`targets.toml`. `styles.style_for` turns it into Auto with those goals: limits, strength, fault
+checks and the fit are Auto's, the goals the user's. `AutoPhoto.select` uses a goal of the Style's
+own without Auto's release, and for every other scene it does what Auto does. The goals are
+measured by `pair_goals` from each finished photo and Simple's render of its original. A measure
+the user carries one way starts its range at the median (`[save]` in `style.toml`). Both profile
+files are checked whole at load (`styles._check_saved`, `style_target.load(saved=True)`) and
+capped in size (`paths._MAX_OVERLAY`).
+
 A local FastAPI app (`web/app.py`) over framework-agnostic logic (`web/service.py`), plus a small
 front end in `static/app/` served at `/`: `index.html`, two stylesheets and plain ES modules, no
 build step. Screens: Start, Folder (grid, look, strength, sentence, export, Find, Share, Tools),
@@ -683,6 +693,13 @@ starts the same server in a thread on a free loopback port and opens a native wi
 the window stops the server. Every page carries a strict policy: `default-src 'none'`,
 `script-src 'self'`, `style-src 'self'`, `img-src 'self' data:`, `connect-src 'self'` and
 `frame-ancestors 'none'`.
+
+An installer build (F69) freezes `installer/launcher.py` with PyInstaller. The launcher gives a
+windowed program its output streams (`.cache/autoedit/app.log` in the home folder), points `urllib`
+at certifi's certificates, pins the packaged configs, and appends the packages folder
+(`models.packages_dir()`) to the end of the import path, so the build's own numpy and Pillow stay
+first. Started with `--pip`, it is the build's `python -m pip`, from the wheel Python ships.
+`scripts/check_build.py` lists what a build holds.
 
 A UI batch writes a minimal `run.json` (`input_dir`) into its output so `adjust`, `sync` and
 `declare` find the sources.
@@ -720,7 +737,9 @@ are additionally **Origin-checked** to localhost. `serve` refuses non-loopback b
 cache) means one model load per process; an `INFERENCE_LOCK` serializes GPU inference.
 
 Two tools reach the network, each on a click. `models_install` runs pip with a fixed package
-list, takes nothing from the request and runs only in a virtual environment. `models_download`
+list, takes nothing from the request and runs only in a virtual environment, or in an installer build,
+where pip writes into the app's own packages folder. The launcher's `--pip` is reachable from the
+command line only, and code in that folder runs with the app's rights, as a venv's does. `models_download`
 hands an optional token to `huggingface_hub` for one call and keeps it in no file, log, job record
 or response; the library itself holds it in memory until the app closes (`SECURITY.md`).
 

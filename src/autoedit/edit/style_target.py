@@ -61,24 +61,42 @@ def population(path, names):
     return result
 
 
-def load(path, name):
+GOAL_TABLES = ("global", "sky", "land")     # the parts of the picture a saved Style's goal may hold (F70)
+LAND_REGIONS = ("mountain", "grass", "trees", "foliage", "rock")   # regions that take the goal's land table
+MAX_MEASURE = 2.0       # no measure leaves -2 to 2: each is a share of the range or a Lab coordinate over 100
+MAX_PHOTOS = 1_000_000
+
+
+def load(path, name, saved=False):
+    """The goal table `name`. `saved`: it belongs to a Style saved from the user's edits (F70). That
+    file can come from someone else, so every key and value is checked and an unknown one refuses
+    the goal, as a look file does (F28); the limits are the constants above."""
     with open(path, "rb") as f:
         targets = tomllib.load(f)
     if name not in targets:
         raise ValueError(f"no local style target {name!r} in targets.toml")
+    if not isinstance(targets[name], dict):
+        raise ValueError(f"{name} must be a table")
     result = {}
     for region, body in targets[name].items():
         if region == "meta":
+            if saved and not (isinstance(body, dict) and set(body) <= {"photos"}
+                              and type(body.get("photos", 0)) is int and 0 <= body.get("photos", 0) <= MAX_PHOTOS):
+                raise ValueError(f"{name}.meta holds photos, a whole number up to {MAX_PHOTOS}, and nothing else")
             continue
+        if saved and region not in GOAL_TABLES:
+            raise ValueError(f"{name}: unknown table {str(region)[:40]!r}; a saved style's goal holds "
+                             f"{', '.join(GOAL_TABLES)}")
         if not isinstance(body, dict):
             raise ValueError(f"{name}.{region} must be a table")
         for feature, bounds in body.items():
-            if feature == "hold" and type(bounds) is bool:
+            if feature == "hold" and type(bounds) is bool and not saved:
                 continue
             if (feature not in CONTROLS or not isinstance(bounds, list) or len(bounds) != 2
                     or not all(type(v) in (int, float) and math.isfinite(v) for v in bounds)
-                    or bounds[0] > bounds[1]):
-                raise ValueError(f"invalid style target {name}.{region}.{feature}")
+                    or bounds[0] > bounds[1]
+                    or (saved and not -MAX_MEASURE <= bounds[0] <= bounds[1] <= MAX_MEASURE)):
+                raise ValueError(f"invalid style target {name}.{region}.{str(feature)[:40]}")
         result[region] = body
     return result
 

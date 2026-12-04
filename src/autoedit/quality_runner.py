@@ -103,7 +103,7 @@ def style_thresholds(audit, thresholds, selected_style):
     if (not intent or not style.get("target") or not selected_style or selected_style in ("natural", "standard")
             or style.get("name") != selected_style):
         return thresholds
-    if selected_style == "auto":
+    if selected_style == "auto" or (audit or {}).get("auto") is not None:     # Auto, or a saved Style (F70)
         scene = (audit or {}).get("auto", {})
         if scene.get("fallback") or not scene.get("target") or scene.get("scene") not in (
                 "landscape", "twilight", "sunset", "daylight", "mist"):

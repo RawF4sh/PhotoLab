@@ -180,6 +180,10 @@ async function fixture() {
   assert.equal(opened.style, 'auto'); assert.equal(opened.intensity, .8);
   assert.equal(JSON.stringify(opened.base.auto_shoot), JSON.stringify(shoot), 'with a receipt the fit of its shoot comes along');
   assert.equal(fitted.project.getPhoto(fitted.folderPath + '/first.jpg').history.length, 0);
+  // F70: an export made under a Style saved from your edits opens under that Style.
+  const styled = await unsureList({ ...told, style: 'mine' });
+  await styled.open(0);
+  assert.equal(styled.values(styled.folderPath + '/first.jpg'), JSON.stringify({ style: 'mine', ai_enabled: true }));
 
   const f = await fixture();
   await assert.rejects(f.main.api('/groups?dir=locked'), error => error.status === 403 && error.code === 'forbidden');

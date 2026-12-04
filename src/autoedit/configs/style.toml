@@ -23,3 +23,25 @@ contrast = ["flatter", "more contrasty"]
 landscape = "landscapes"
 people = "photos of people"
 other = "other photos"
+
+# [save]: a Style saved from your own finished photos (F70): `autoedit style save`.
+[save]
+# a scene gets a goal of its own from at least this many finished photos; with fewer the Style is Auto there
+min_photos = 12
+# a goal's range for each measure: between these two percentiles of where your finished photos end
+band = [10, 90]
+# a measure you carry one way beyond Simple's edit on at least this share of a scene's photos:
+# its range starts at the median, on Simple's side
+min_share = 0.70
+# a photo counts as carried when the measure lies more than this from Simple's edit: 0.01 is one
+# percent of the tonal range, or one unit of Lab colour, about the smallest step an eye sees
+min_move = 0.01
+# where a photo outside a range is brought to: 0 is the range's near edge, 0.5 its middle (Auto's own
+# aim). Written into the Style's table when it is saved: a Style keeps the aim it was saved with
+aim = 0.0
+
+# What a goal measures in each part of the picture: the measures of Auto's own goal (targets.toml).
+[save.measures]
+global = ["p50", "p99", "interquartile", "chroma", "highlight_warmth", "shadow_warmth"]
+sky = ["p50", "highlight_warmth", "chroma"]
+land = ["p50", "chroma"]
