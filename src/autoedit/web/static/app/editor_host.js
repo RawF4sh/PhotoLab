@@ -219,7 +219,7 @@ async function removePicture(photo) {
   }
 }
 
-const stage = nativeStage({command,api,tell,importPicture,removePicture,
+const stage = nativeStage({command,api,tell,importPicture,removePicture,focusFilter,
   onSave:(path,manual) => notifyHost('manual-saved', {path,manual})});
 if (embedded) {
   window.autoeditManual = {

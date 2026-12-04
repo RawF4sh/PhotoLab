@@ -8,7 +8,7 @@ function frameSettings(settings, geometry) {
   return {...settings, crop:{...settings.crop, geometry: geometry || originalCrop}};
 }
 
-export function nativeStage({command, api, tell, importPicture, removePicture, onSave}) {
+export function nativeStage({command, api, tell, importPicture, removePicture, focusFilter, onSave}) {
   let record = null, saving = Promise.resolve(), exportResult = null;
   let busy = false, blocked = false;
   async function store(current) {
@@ -137,8 +137,8 @@ export function nativeStage({command, api, tell, importPicture, removePicture, o
     if (busy) return;
     await flush();
     const r = record;
-    const active = (await command('library.state')).selection?.active;
-    if (!r || active !== r.id) throw new Error('Open or link the original through AutoEdit before exporting.');
+    const library = await command('library.state');
+    if (!r || library.selection?.active !== r.id) throw new Error('Open or link the original through AutoEdit before exporting.');
     busy = true;
     let fullPhoto;
     try {
@@ -163,10 +163,17 @@ export function nativeStage({command, api, tell, importPicture, removePicture, o
       if (!response.ok) throw new Error(answer.error || 'Export failed.');
       return answer;
     } finally {
+      // Opening the full-size copy filtered the library to the copy's name, which can hide the working
+      // photo. LightCraft drops a hidden photo from the selection once a photo is deleted, and then
+      // refuses photo.deletePermanently ("no photos selected"), so restore the filter first.
       try {
+        await focusFilter(library.filter.text);
         await command('library.select', {ids:[r.id]});
         await command('view.detail');
         if (fullPhoto && fullPhoto.id !== r.id) await removePicture(fullPhoto);
+      } catch {
+        // The export is written: a failed clean-up never replaces its answer. A copy left in
+        // Recently Deleted is restored and reused by the next import of the same picture.
       } finally { busy = false; }
     }
   }

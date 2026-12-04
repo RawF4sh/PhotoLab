@@ -1,4 +1,4 @@
-"""Automatic follows the Settings sheet, and the Photo editor asks before it downloads its editor."""
+"""Automatic follows the Settings sheet, and the Photo editor asks before it downloads its editor and reports its exports."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -20,6 +20,10 @@ def test_automatic_sends_the_settings_and_no_guided_folder_choice():
 
 def test_editor_download_waits_for_a_click_and_names_its_size():
     _run("editor_download.cjs")
+
+
+def test_editor_export_is_reported_and_the_working_photo_stays_selected():
+    _run("editor_export.cjs")
 
 
 def test_selection_setup_shows_each_step_and_keeps_no_token():

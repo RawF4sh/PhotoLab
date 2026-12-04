@@ -247,7 +247,8 @@ function applySnap(s) {
     const doubt = told.filter(isUnsure).length, simple = told.filter(t => t.autoSimple).length;
     if (doubt) bits.push(doubt + ' with an unsure scene');
     if (simple) bits.push('Auto used Simple for ' + photos(simple));
-    view.note = 'Done: ' + s.done + (s.done === 1 ? ' photo' : ' photos') + ' in AutoEdit Exports' + (bits.length ? ' · ' + bits.join(' · ') : '');
+    // A photo to look at is exported too (jobs.py counts it under review, not done), as Automatic counts it.
+    view.note = 'Done: ' + photos(s.done + s.review) + ' in AutoEdit Exports' + (bits.length ? ' · ' + bits.join(' · ') : '');
   } else if (s.status === 'cancelled') view.note = 'Stopped after ' + s.processed + ' of ' + s.total + '.';
   else if (s.status === 'error' || s.status === 'failed') {
     const bad = (s.items || []).find(i => i.error); view.kind = 'bad';

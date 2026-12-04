@@ -28,6 +28,14 @@ All notable changes to this project are documented here. Format follows
 - `scripts/pair_goals.py` is now `autoedit.pair_goals`.
 - Fixed: the word "null" on the Tools page, under Your style and under a tool's result that
   names no file.
+- Fixed: Photo editor's **Export** of a hand-made change to a JPEG, PNG, TIFF or WebP without AI
+  Edit wrote the file and then failed, so the project did not record it and the next Export
+  refused. The full-size copy left LightCraft filtered to its own name, hiding the photo being
+  edited, and LightCraft then would not delete the copy. Export now restores the filter, keeps
+  the photo selected, and never fails over the copy's clean-up.
+- Fixed: the Folder's line after a batch counted only the finished photos, not those to look at,
+  which are exported too ("Done: 1 photo in AutoEdit Exports · 1 to look at" for two exported
+  photos). It now counts both, as Automatic does.
 - Not shown yet: that such a Style beats Simple by eye. That waits for the owner's blind sheet.
 
 ## [Unreleased] — Installers (F69), built and not yet run

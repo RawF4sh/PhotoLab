@@ -2678,8 +2678,9 @@ Its five points, all taken:
    - It happened twice in a row, the second time without leaving the page, with LightCraft
      0.21.1, the version F58 probed.
    - The code is in `editor_native.js` and `editor_host.js`, which F70 does not touch.
-   - Until it is repaired, a Style saved from photos finished in Photo editor needs the folder
-     opened again after their export.
+   - Fixed since: Export puts back LightCraft's filter, selects the photo again and never fails
+     over the copy's clean-up (`tests/js/editor_export.cjs`).
 8. **The Folder's line after a batch** reads "Done: 1 photo in AutoEdit Exports · 1 to look at"
    when both photos were exported and one of them is to look at: the count is of finished photos
-   only (`folder.js`). It did before F70.
+   only (`folder.js`). It did before F70. Fixed since: the line counts the photos to look at too,
+   as Automatic does (`tests/js/folder_scenes.cjs`).

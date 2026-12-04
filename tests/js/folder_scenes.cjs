@@ -102,14 +102,19 @@ async function open(saved, job, listed = []) {
 (async () => {
   const told = { 'a.jpg': ['daylight', 'direct'], 'b.jpg': ['daylight', 'default'], 'c.jpg': ['landscape', 'broader'],
     'd.jpg': ['mist', 'neighbours'], 'e.jpg': ['landscape', 'broader'] };
-  // The stand-in server answers a batch at once, with what jobs.py would say for each photo.
-  const done = sent => ({ id: 'job', status: 'done', total: sent.files.length, processed: sent.files.length, done: sent.files.length,
-    review: 0, failed: 0, out_dir: dir + '/AutoEdit Exports',
-    items: sent.files.map(src => {
-      const name = src.split('/').pop(), chosen = sent.photo_options?.[src]?.scene;
-      return { src, name, status: 'finished', out: dir + '/AutoEdit Exports/' + name, scene: chosen || told[name][0],
-        scene_how: chosen ? 'user' : told[name][1], auto_simple: true };
-    }) });
+  // The stand-in server answers a batch at once, with what jobs.py would say for each photo. The photo
+  // named in `toLook` comes back to look at, exported all the same, as after a failed quality check.
+  let toLook = '';
+  const done = sent => {
+    const items = sent.files.map(src => {
+      const name = src.split('/').pop(), chosen = sent.photo_options?.[src]?.scene, look = name === toLook;
+      return { src, name, status: look ? 'review' : 'finished', out: dir + '/AutoEdit Exports/' + name, scene: chosen || told[name][0],
+        scene_how: chosen ? 'user' : told[name][1], auto_simple: true, ...(look ? { warn: 'highlight clipping', quality_warn: 'highlight clipping' } : {}) };
+    });
+    const review = items.filter(i => i.status === 'review').length;
+    return { id: 'job', status: 'done', total: items.length, processed: items.length, done: items.length - review, review, failed: 0,
+      out_dir: dir + '/AutoEdit Exports', items };
+  };
   // With `hold` the batch stays running until a control call (Pause, here) brings its last snapshot.
   let hold = false, last = null;
   const job = sent => { last = sent; return hold ? { ...done(sent), status: 'running', processed: 0, done: 0,
@@ -135,11 +140,14 @@ async function open(saved, job, listed = []) {
   assert.equal(page.view.find(e => e['aria-label'] === 'Undo set scene').hidden, true);
   assert.equal(page.project.getPhoto(at('a.jpg')).history, undefined);
 
-  // A batch lands: each tile says the scene its export used and how sure Auto was.
+  // A batch lands: each tile says the scene its export used and how sure Auto was. A photo to look at
+  // is exported too, so the line counts it with the photos in AutoEdit Exports.
+  toLook = 'e.jpg';
   await page.button('Edit 5 photos').click();
+  toLook = '';
   assert.deepEqual(page.tiles(), ['a.jpg|Daylight|shown', 'b.jpg|Daylight · a guess|shown', 'c.jpg|Landscape · unsure|shown',
     'd.jpg|Overcast or mist · from neighbours|shown', 'e.jpg|Landscape · unsure|shown']);
-  assert(page.note().includes('4 with an unsure scene') && page.note().endsWith('Auto used Simple for 5 photos'), page.note());
+  assert.equal(page.note(), 'Done: 5 photos in AutoEdit Exports · 1 to look at · 4 with an unsure scene · Auto used Simple for 5 photos');
   assert.equal(scene.parentNode.hidden, false);
   assert.deepEqual(scene.options.map(o => o.textContent), ['All scenes · 5', 'Unsure · 4', 'Daylight · 2', 'Overcast or mist · 1', 'Landscape · 2']);
   assert(page.view.find(e => e.tagName === 'BUTTON' && e['aria-label'] === 'Open b.jpg').title.includes('Simple made the edit.'));
