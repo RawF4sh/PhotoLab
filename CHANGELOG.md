@@ -36,6 +36,9 @@ All notable changes to this project are documented here. Format follows
 - Fixed: the Folder's line after a batch counted only the finished photos, not those to look at,
   which are exported too ("Done: 1 photo in AutoEdit Exports · 1 to look at" for two exported
   photos). It now counts both, as Automatic does.
+- Fixed: Photo editor's note under **Scene** ran Auto's reason into the next sentence ("scene
+  chosen by the user Mine has no goal of its own for twilight."). The reason now reads as a
+  sentence of its own.
 - Not shown yet: that such a Style beats Simple by eye. That waits for the owner's blind sheet.
 
 ## [Unreleased] — Installers (F69), built and not yet run

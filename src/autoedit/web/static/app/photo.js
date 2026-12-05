@@ -179,8 +179,8 @@ function metaLine(j) {
     n ? el('span', { class: 'warn' }, ' · ' + n + ' not understood') : null].filter(Boolean));
   v.scene = r.scene || ''; title();
   if (u.sceneNote) {
-    const info = r.audit?.auto;
-    u.sceneNote.textContent = info ? [info.reason, info.note, info.fallback].filter(Boolean).join(' ') : 'Only Auto uses the finer scenes. Here the scene tells people, landscape and other photos apart.';
+    const info = r.audit?.auto, why = info?.reason;   // a fragment, as the sidecar puts it in brackets: a sentence here
+    u.sceneNote.textContent = info ? [why && why[0].toUpperCase() + why.slice(1) + '.', info.note, info.fallback].filter(Boolean).join(' ') :'Only Auto uses the finer scenes. Here the scene tells people, landscape and other photos apart.';
   }
 }
 function title() {

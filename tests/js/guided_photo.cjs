@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 async function check() {
   const requests = [], timers = new Map(), nodes = [], stored = new Map();
-  let activePhoto = {sliders:{exposure:0.4}}, timer = 0, projectEvent, destination = '', pointerCapture;
+  let activePhoto = {sliders:{exposure:0.4}}, timer = 0, projectEvent, destination = '', pointerCapture, previewResult = {};
   const folder = {};   // the Folder's settings, as runOptions merges them
   const files = [{ path: '/photos/first.raw', thumb: '/photos/first.jpg', name: 'first.raw' },
     { path: '/photos/next.jpg', thumb: '/photos/next.jpg', name: 'next.jpg' }];
@@ -40,7 +40,7 @@ async function check() {
     location: { assign: value => { destination = value; } },
   });
   const routes = {
-    './main.js': { el, api: async (url, body) => { requests.push([url, body]); return url === '/local-styles' ? {styles:[{id:'standard',label:'Simple'},{id:'auto',label:'Auto'},{id:'mine',label:'Mine',saved:true}]} : url === '/run-one' ? {image_out:'/out/next.jpg', result:{scene:'people'}, scene:'people', scene_how:'user'} : {result:{}}; },
+    './main.js': { el, api: async (url, body) => { requests.push([url, body]); return url === '/local-styles' ? {styles:[{id:'standard',label:'Simple'},{id:'auto',label:'Auto'},{id:'mine',label:'Mine',saved:true}]} : url === '/run-one' ? {image_out:'/out/next.jpg', result:{scene:'people'}, scene:'people', scene_how:'user'} : {result:{...previewResult}}; },
       state: { files, settings: {}, folderSliders: {} }, store: { get: (_key, fallback) => fallback }, nice: String,
       thumbUrl: path => path, loadPhotoPath: noop, go: (screen,params) => { destination = [screen,params?.index].join('/'); }, toast: noop, getSchema: () => pending, setBar: noop, backButton: noop, gearButton: noop, openSheet: noop },
     './settings.js': { runOptions: () => ({ ...folder }) }, './tools.js': { runTool: noop }, './share.js': { exportsDir: noop },
@@ -205,6 +205,10 @@ async function check() {
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(find(n => n.id === 'photo-local-style').value, 'mine');
   assert.equal(String(find(n => n.id === 'strength').max), '1.5');
+  // The scene note reads as sentences. Auto's reason is a fragment, and a scene set by hand ran into the next
+  // sentence: "scene chosen by the user Mine has no goal of its own for twilight."
+  previewResult = {scene:'landscape', audit:{auto:{scene:'twilight', reason:'scene chosen by the user',
+    note:'Mine has no goal of its own for twilight.', fallback:'Auto is not ready for twilight. Used Simple.'}}};
   await button('AI Edit').fire('click');
   await button('Run AI Edit').fire('click');
   for (const fn of [...timers.values()]) fn();
@@ -212,6 +216,8 @@ async function check() {
   const mine = requests.find(([route]) => route === '/preview')[1];
   assert.equal(mine.style, 'mine'); assert.equal(mine.intensity, 1.5);
   assert.equal(activePhoto.style, 'mine', 'Run AI Edit keeps the saved Style');
+  assert.equal(find(n => n.children.includes(find(n => n.id === 'photo-scene'))).lastChild.textContent,
+    'Scene chosen by the user. Mine has no goal of its own for twilight. Auto is not ready for twilight. Used Simple.');
   screen.unmount();
 }
 check().then(() => console.log('Guided and primary original-first screens, local edit and sidebar controls pass.')).catch(error => { console.error(error); process.exitCode = 1; });

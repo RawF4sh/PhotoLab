@@ -2574,7 +2574,8 @@ photos. After a fail, the next step is the goal that holds a move ("Left out").
 2. **The word "null" on the Tools page,** in two places. Repaired in T3, since the new form sits
    under one of them.
 3. **"scene chosen by the user" runs into the next sentence** of the scene note without a full
-   stop. It did before F70.
+   stop. It did before F70. Fixed since: Photo editor writes Auto's reason as a sentence, capital
+   and full stop (`tests/js/guided_photo.cjs`); the sidecar keeps it in brackets.
 4. **F27's section is called "Style from your edits"** and makes a look. The docs of T5 tell the
    two apart.
 5. **The plan entry.** "Uses Auto's goal and says so" is Simple today, because no scene of Auto
