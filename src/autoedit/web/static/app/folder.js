@@ -61,7 +61,9 @@ export async function loadFolderPath(path, { photo } = {}) {
     api('/list?dir=' + encodeURIComponent(output)).then(names => {   // exports should not delay opening the workspace
       if (state.dir !== path) return;
       const done = new Map(names.map(n => [stemOf(n), joinPath(output, n)]));
-      state.files.forEach(f => { const p = done.get(stemOf(f.name)); if (!p) return;
+      const listed = new Set(names.map(n => folderAndName(joinPath(output, n))));
+      // The export the project knows, while it is there, over another file of the same name: an older TIFF sorts after a JPEG.
+      state.files.forEach(f => { const p = f.exported && listed.has(folderAndName(f.exported)) ? f.exported : done.get(stemOf(f.name)); if (!p) return;
         if (!f.status) f.status = 'finished';
         // Another file than the project knew, also one of the same name in a subfolder: its scene is not known (F68).
         if (folderAndName(f.exported || '') !== folderAndName(p)) noteScene(f);

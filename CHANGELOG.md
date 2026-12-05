@@ -42,6 +42,10 @@ All notable changes to this project are documented here. Format follows
 - Fixed: a run that names a style no table holds, such as a saved Style deleted since, said so
   nowhere. It is edited as Simple, and its sidecar now says "No style is named 'mine'. Used
   Simple."
+- Fixed: a folder opened again could point a photo at the wrong export when its exports folder
+  held two formats of it. It took the file whose name sorts last, such as an older TIFF beside the
+  JPEG the project knew, and forgot the photo's scene. The export the project knows now stays
+  while it is there.
 - Not shown yet: that such a Style beats Simple by eye. That waits for the owner's blind sheet.
 
 ## [Unreleased] — Installers (F69), built and not yet run

@@ -259,12 +259,14 @@ async function open(saved, job, listed = []) {
   await page.project.persistProject();
   const saved = page.posts.filter(([route]) => route === '/project').at(-1)[1].project;
   assert.deepEqual(saved.files[at('a.jpg')], { checked: true, dirty: false, status: 'finished', out: dir + '/AutoEdit Exports/a.jpg', sceneUsed: 'landscape' });
-  // The exports folder holds the exports of a.jpg and b.jpg, another file for e.jpg, and a c.jpg beside the
-  // subfolder that held c's export: the folder points at those two files, and their scenes are not known.
+  // The exports folder holds the exports of a.jpg and b.jpg, an older TIFF of a.jpg that sorts after its export,
+  // another file for e.jpg, and a c.jpg beside the subfolder that held c's export. a.jpg keeps the export the project
+  // knows (it took the TIFF and forgot its scene); c.jpg and e.jpg point at those other files, their scenes not known.
   saved.files[at('c.jpg')].out = dir + '/AutoEdit Exports/sub/c.jpg';
-  const again = await open(saved, job, ['a.jpg', 'b.jpg', 'c.jpg', 'e.tif']);
+  const again = await open(saved, job, ['a.jpg', 'a.tif', 'b.jpg', 'c.jpg', 'e.tif']);
   assert.deepEqual(again.tiles(), ['a.jpg|Landscape|shown', 'b.jpg|Sunset · set by you|shown', 'c.jpg||hidden',
     'd.jpg|Overcast or mist · not exported yet|shown', 'e.jpg|Sunset · not exported yet|shown']);
+  assert.equal(again.state.files[0].exported, dir + '/AutoEdit Exports/a.jpg');
   assert.equal(again.state.files[2].exported, dir + '/AutoEdit Exports/c.jpg');
   assert.equal(again.state.files[4].exported, dir + '/AutoEdit Exports/e.tif');
   assert.equal(again.view.find(e => e['aria-label'] === 'Open b.jpg').title, 'Scene: Sunset. You set this scene. Simple made the edit.');

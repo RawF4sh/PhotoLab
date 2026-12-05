@@ -1289,6 +1289,8 @@ None. F68 needs no photo, vote, account or decision from the owner.
    the select shows the style `options()` sends, and `tests/js/guided_photo.cjs` holds the case.
 7. **The folder-open listing matches exports by stem.** With two formats of one photo in the
    exports folder, the photo points at whichever name comes last. F68 then forgets its scene.
+   Fixed since: the export the project knows stays while it is in the folder; the name decides
+   only for a photo whose export is gone or was never recorded (`tests/js/folder_scenes.cjs`).
 8. **A recipe's scene condition reads the detected scene, never one set by hand**, and under a
    folder-wide Auto a finer scene does not match a "Landscape" condition. Read, not run.
 9. **A night frame's reason reads "scene chosen by the user".** The night-sky setting uses the
