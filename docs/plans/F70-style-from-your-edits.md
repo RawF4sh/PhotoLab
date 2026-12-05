@@ -2570,7 +2570,8 @@ photos. After a fail, the next step is the goal that holds a move ("Left out").
 1. **A run that names a style that does not exist says nothing.** It runs the natural look with
    the generic things to find, which is not quite Simple. F70 makes this reachable from the
    page: delete a Style that a photo still names. A note in the sidecar would help. Not F70's.
-   Since the build such a run is edited as Simple (see "Result"); the note is still not written.
+   Since the build such a run is edited as Simple (see "Result"). Fixed since: its sidecar says
+   "No style is named 'mine'. Used Simple." (`tests/test_style_save.py`).
 2. **The word "null" on the Tools page,** in two places. Repaired in T3, since the new form sits
    under one of them.
 3. **"scene chosen by the user" runs into the next sentence** of the scene note without a full
@@ -2664,7 +2665,7 @@ Its five points, all taken:
 - A run that names a style no table holds, or none, is edited as Simple (`styles.style_for`; a
   line in test 12). Walk step 9 showed Simple for a photo that still names a deleted Style while
   the engine ran something else. Recorded under "Decisions" and in the plan's table. A sidecar
-  note that says so is still not written ("Found on the way" 1).
+  note that says so is written since ("Found on the way" 1).
 - Checker points 2 to 4: a line in `style_save.lines` (asserted in test 2), the lock and the part
   file's name in `style_save`, and `AUTO_MAX_STRENGTH` in `contract.py` and `pipeline.py`.
 

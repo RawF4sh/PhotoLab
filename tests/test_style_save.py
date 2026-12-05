@@ -395,6 +395,15 @@ def test_delete_removes_the_style_and_its_goals(tmp_path):
     assert [row["id"] for row in local_catalog(styles)] == ["standard", "auto", "other"]
     # a photo that still names the deleted Style is edited as Simple, which Photo editor shows for it
     assert style_for("mine", styles) == style_for(None, styles) == style_for("standard", styles)
+    # and its sidecar says so; a name that a table holds says nothing of the kind
+    kw = paths.config_paths(None, profile)
+    gone, result = render(kw, "mine", None, frame(1))
+    assert "No style is named 'mine'. Used Simple." in result.notes
+    for name in ("standard", "natural", "auto", "other"):
+        pixels, result = render(kw, name, None, frame(1))
+        assert not any(note.startswith("No style is named") for note in result.notes), name
+        if name == "standard":
+            assert np.array_equal(gone, pixels)
 
 
 def test_nothing_is_written_when_no_scene_has_enough_photos(tmp_path):

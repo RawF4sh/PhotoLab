@@ -756,7 +756,9 @@ class Pipeline:
                 if rep:
                     region_ref_note = "reference match (region): " + ", ".join(r["name"] for r in rep)
 
-        style_notes = []
+        # A name no table holds, such as a saved Style deleted since (F70), is edited as Simple: say so.
+        style_notes = [] if not cfg.style or cfg.style == "standard" or cfg.style in self.styles else [
+            f"No style is named {cfg.style!r}. Used Simple."]
         if auto_audit:
             whose = style.label if choice.own else "Auto"
             style_notes = [f"Auto scene: {auto_scene} ({auto_audit['reason']}).", *filter(None, [choice.note]),

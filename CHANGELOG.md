@@ -39,6 +39,9 @@ All notable changes to this project are documented here. Format follows
 - Fixed: Photo editor's note under **Scene** ran Auto's reason into the next sentence ("scene
   chosen by the user Mine has no goal of its own for twilight."). The reason now reads as a
   sentence of its own.
+- Fixed: a run that names a style no table holds, such as a saved Style deleted since, said so
+  nowhere. It is edited as Simple, and its sidecar now says "No style is named 'mine'. Used
+  Simple."
 - Not shown yet: that such a Style beats Simple by eye. That waits for the owner's blind sheet.
 
 ## [Unreleased] — Installers (F69), built and not yet run
