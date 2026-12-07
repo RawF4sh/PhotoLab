@@ -1278,7 +1278,9 @@ None. F68 needs no photo, vote, account or decision from the owner.
    `tests/test_manual_stage.py::test_a_run_of_manual_saves_is_one_undo_step_and_leaves_one_file`
    filters paths by the word "manual", and pytest's temporary folder carries the test's name,
    which holds that word. Seen four times of four on the system Python. Not F68's: T1's proof
-   deselects it. A fix is a filter on the folder's name instead of the whole path.
+   deselects it. A fix is a filter on the folder's name instead of the whole path. Fixed since:
+   the test lists only the `.manual` folders, so the project file, also named by a hash, no
+   longer counts.
 5. **`APP_GUIDE.md` says Automatic edit "does not even a folder's brightness from photo to
    photo".** Under Auto it sends `consistent: true` (`modes.js:107`), and the prototype's
    Automatic run under Auto gave every item a shoot receipt. Whether the sentence still holds

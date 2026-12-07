@@ -127,8 +127,8 @@ def test_a_run_of_manual_saves_is_one_undo_step_and_leaves_one_file(tmp_path):
     photo = projects.load(folder, profile)["photos"][path]
     assert photo["history"] == [*before.get("history", []), {"look": "warm"}]    # one new entry, no manual in it
     assert photo["manual"]["sha256"] == expected
-    assert [p.name for p in (Path(profile) / "projects").rglob("*.json") if len(p.stem) == 64 and "manual" in str(p)] \
-        == [expected + ".json"]
+    # Only the stage folders: the project file has a hash name too, and pytest's temp path holds the word manual.
+    assert [p.name for p in (Path(profile) / "projects").glob("*.manual/*/*.json")] == [expected + ".json"]
     undo = {**projects.load(folder, profile), "photos": {path: {**photo["history"][-1], "history": photo["history"][:-1],
                                                                 "future": [{k: v for k, v in photo.items() if k not in ("history", "future")}]}}}
     projects.save(folder, undo, profile, manual_expected={path: expected})
