@@ -53,6 +53,8 @@ All notable changes to this project are documented here. Format follows
   (daylight, mist, sunset, twilight), and **Plan** matched a photo by its detected scene even when
   its scene was set by hand. Those scenes count as Landscape now, and a scene set by hand decides
   the match, as it decides the edit.
+- Fixed: on a narrow screen the Folder's **Show** label could end one line while its menu began the
+  next, in a folder with time groups. The two now wrap together, as **Scene** and **Sequence** do.
 - Not shown yet: that such a Style beats Simple by eye. That waits for the owner's blind sheet.
 
 ## [Unreleased] — Installers (F69), built and not yet run

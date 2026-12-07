@@ -15,7 +15,7 @@
 .burst-label { margin-left: auto; }
 /* Two lines at most, so a narrow tile keeps its photo and its tick box; the tile's title holds the whole sentence. */
 .cell-scene { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.scene-filter { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.show-filter, .scene-filter { display: inline-flex; align-items: center; gap: var(--sp-2); }   /* a label wraps with its select */
 /* The Set scene sheet: one row per choice, each a full-height target, as are its two buttons. */
 .sheet-body .scene-choices { gap: 0; }
 .scene-choices label { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; }

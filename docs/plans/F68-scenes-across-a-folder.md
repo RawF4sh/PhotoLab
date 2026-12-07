@@ -1310,7 +1310,8 @@ None. F68 needs no photo, vote, account or decision from the owner.
    second `classify` that is given only a scene set by hand ("Auto scene: twilight (night
    exposure and low ambient light)."). Not a bug.
 10. **At 375 px the "Show" label parts from its select** when the tools row wraps. So it does
-    before F68.
+    before F68. Fixed since: the label and its select sit in one span, as Scene's do, so they wrap
+    together. Seen in a folder with time groups, whose Sequence menu fills the line before.
 11. **A sheet opens with the focus on its × button.** So does every sheet of the page. In Set
     scene the choices are one Tab away, and the arrow keys then choose.
 12. **`reopenGroup` had no test.** No test clicks a row of Automatic edit's "Open original in

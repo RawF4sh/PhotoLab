@@ -635,7 +635,8 @@ export const folder = {
           el('strong', null, 'Start with one photo'),
           el('button', { type: 'button', class: 'line', on: { click: () => { const i = state.files.findIndex(file => file.checked); go('photo', { index: i < 0 ? 0 : i }); } } }, 'Preview a photo')),
         el('div', { class: 'tools' }, el('label', null, all, ' ', allText), setSceneButton, el('span', { class: 'grow' }),
-          burstControl, el('label', { htmlFor: 'show' }, 'Show '), filter, sceneField, review, findNote, clear),
+          burstControl, el('span', { class: 'show-filter' }, el('label', { htmlFor: 'show' }, 'Show'), filter),
+          sceneField, review, findNote, clear),
         line, grid, empty, pager),
       side));
     view.ui = { all, allText, run, note, line, pause, cancel, findNote, clear, filter, review, grid, empty, pageText, prev, next, pager,
