@@ -421,9 +421,11 @@ scene of N photos**, the ones Auto was not sure of. Each opens in Photo editor o
 and output settings. Use **Match a reference photo** when you have a finished image you want to
 aim for. For a before/after screenshot use only the finished rendition. A photo with a saved
 LightCraft stage must finish in Photo editor so its manual work appears in the export.
-Automatic edit exports each photo on its own. It does not even a folder's brightness from photo
-to photo, so a photo comes out the same here, in Photo editor and from `autoedit run` on that one
-file.
+Under **Simple** or a saved Style, Automatic edit exports each photo on its own, so a photo comes
+out the same here, in Photo editor and from `autoedit run` on that one file. Under **Auto** it
+first evens the folder out, as **Edit N photos** does: each photo moves a little toward the photos
+like it (Settings › Batch › **Consistency**), so it can differ a little from the same photo edited
+alone.
 
 #### Photo editor
 
@@ -488,6 +490,9 @@ done, look at this, failed. The side panel holds what applies to the whole folde
 - **Export as**: a preset (format, size, name, subfolder).
 - **Edit N photos**: edits the checked photos. Progress, Pause and Cancel sit under the grid. A
   stopped run resumes. Photos that failed or need a look are listed, and one bad photo never stops the rest.
+  Under every style it first evens the checked photos out: each moves a little toward the photos
+  like it (Settings › Batch › **Consistency**), so an export can differ a little from the same
+  photo edited alone.
 - **Find**: type words ("snow lake") to filter by what is in the photos.
 - **Share** and **Tools** in the top bar; the gear opens Settings.
 - The grid shows 100 photos per page. Shift-click checkboxes for a range; selections survive page

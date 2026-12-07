@@ -1284,7 +1284,12 @@ None. F68 needs no photo, vote, account or decision from the owner.
 5. **`APP_GUIDE.md` says Automatic edit "does not even a folder's brightness from photo to
    photo".** Under Auto it sends `consistent: true` (`modes.js:107`), and the prototype's
    Automatic run under Auto gave every item a shoot receipt. Whether the sentence still holds
-   under Auto was not settled. F68 leaves the sentence alone.
+   under Auto was not settled. F68 leaves the sentence alone. Checked since with the stub: under
+   Simple or a saved Style it holds, since Automatic edit asks for `consistent` only under Auto.
+   Under Auto it does not: four photos of one folder each moved up to 0.08 toward their group,
+   up to 5 levels away from the same photo run alone. **Edit N photos** sends no `consistent`,
+   and a job's default is on, so it evens a folder under every style: under Simple the same four
+   photos moved alike. The guide now says both.
 6. **The Local style select shows Simple under a folder-wide Auto.** A photo with no style of its
    own previews under the folder's style while the select says Simple, and **Run AI Edit** then
    stores Simple for it. Seen in the prototype's walk. Not F68's. Fixed after F68 (2026-12-04):
