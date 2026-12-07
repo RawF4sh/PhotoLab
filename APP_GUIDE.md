@@ -513,8 +513,10 @@ done, look at this, failed. The side panel holds what applies to the whole folde
   Unmatched photos return to their pre-plan settings and keep later manual adjustments.
   **Edit N photos** runs the export.
 - Set a recipe's optional scene and up to three measurement tests under **Edit name or conditions**.
-  A recipe without conditions matches any photo, so put a general fallback last. Failed files and
-  missing objects are listed in the plan. A missing target gets a review mark on the photo.
+  A photo's scene is the one you set by hand, if any, and Sunset, Twilight, Daylight and Overcast
+  or mist count as Landscape. A recipe without conditions matches any photo, so put a general
+  fallback last. Failed files and missing objects are listed in the plan. A missing target gets a
+  review mark on the photo.
 
 #### Guided photo
 

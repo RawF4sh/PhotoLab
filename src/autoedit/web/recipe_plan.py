@@ -12,7 +12,7 @@ ANALYSIS_OPTIONS = frozenset(("backend", "device", "genre", "style", "preset", "
 
 
 def _inputs(payload):
-    if set(payload) - {"folder", "out", "photos", "recipes", "options"}:
+    if set(payload) - {"folder", "out", "photos", "recipes", "options", "scenes"}:
         raise ValueError("Unsupported folder plan field")
     folder = payload["folder"]
     service.ensure_allowed(folder)
@@ -37,9 +37,15 @@ def _inputs(payload):
         if real in real_paths:
             raise ValueError("A photo appears more than once in the selection")
         real_paths.add(real)
+    # The scenes set by hand, as Edit N photos sends them (F68). They decide the match over the
+    # detected scene. Measurements come before the scene, so nothing is analysed again.
+    scenes = payload.get("scenes", {})
+    if (not isinstance(scenes, dict) or set(scenes) - set(photos)
+            or not all(scene in recipe_conditions.PHOTO_SCENES for scene in scenes.values())):
+        raise ValueError("Set a known scene for photos in this plan")
     cache_dir = payload.get("out") or os.path.join(folder, "AutoEdit Exports")
     service.ensure_allowed(cache_dir)
-    return photos, options, cache_dir
+    return photos, options, cache_dir, scenes
 
 
 def _analyze(pipe, path):
@@ -54,7 +60,7 @@ def _analyze(pipe, path):
 
 
 def run(payload, configs_dir, profile, log):
-    photos, options, cache_dir = _inputs(payload)
+    photos, options, cache_dir, scenes = _inputs(payload)
     records = edit_presets.ordered(payload["recipes"], profile, configs_dir)
     measures = recipe_conditions.measures(configs_dir, profile)
 
@@ -82,9 +88,10 @@ def run(payload, configs_dir, profile, log):
                 v = getattr(stats, key)
                 # ISO is zero when EXIF is absent. A photo with unknown ISO matches neither comparison.
                 values[key] = v if math.isfinite(v) and (key != "iso" or v > 0) else None
+            scene = scenes.get(path, result.scene)
             record = next((r for r in records if recipe_conditions.matches(
-                r["settings"].get("condition", {}), result.scene, values)), None)
-            item.update(scene=result.scene, values=values, objects=objects)
+                r["settings"].get("condition", {}), scene, values)), None)
+            item.update(scene=scene, values=values, objects=objects)
             if record:
                 key, settings = record["id"], record["settings"]
                 targets = settings.get("region_settings", {})

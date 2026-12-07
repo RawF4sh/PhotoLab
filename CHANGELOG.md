@@ -49,6 +49,10 @@ All notable changes to this project are documented here. Format follows
 - Fixed: the release workflow used its four actions by tag, which their owners can move to other
   code. It now names their commits, as the other workflows do, and a test fails on any workflow
   that uses an action by tag.
+- Fixed: under Auto a recipe for Landscape missed most landscapes, whose scenes are finer
+  (daylight, mist, sunset, twilight), and **Plan** matched a photo by its detected scene even when
+  its scene was set by hand. Those scenes count as Landscape now, and a scene set by hand decides
+  the match, as it decides the edit.
 - Not shown yet: that such a Style beats Simple by eye. That waits for the owner's blind sheet.
 
 ## [Unreleased] — Installers (F69), built and not yet run

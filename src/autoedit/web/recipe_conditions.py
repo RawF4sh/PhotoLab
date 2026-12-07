@@ -4,8 +4,10 @@ import os
 
 from .. import paths
 from ..contract import GlobalStatsModel
+from ..scene import LANDSCAPES
 
 SCENES = ("people", "landscape", "other")
+PHOTO_SCENES = (*SCENES, *LANDSCAPES)   # the scenes a photo can be set to by hand (F68)
 
 
 def measures(configs_dir=None, profile=None):
@@ -51,7 +53,8 @@ def check(value, table):
 
 
 def matches(condition, scene, values):
-    if "scene" in condition and scene != condition["scene"]:
+    # A finer scene, Auto's or one set by hand, is a landscape, as the classifier says.
+    if "scene" in condition and ("landscape" if scene in LANDSCAPES else scene) != condition["scene"]:
         return False
     for test in condition.get("tests", []):
         observed = values.get(test["measure"])

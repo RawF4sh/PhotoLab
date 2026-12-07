@@ -88,6 +88,43 @@ def test_conditions_and_order_validate_and_use_all_tests(tmp_path):
             edit_presets.check_order(order)
 
 
+def test_a_plan_matches_auto_scenes_and_scenes_set_by_hand(tmp_path):
+    # F68: under Auto a landscape has a finer scene, and a scene set by hand decides, as in Edit N photos.
+    import os
+    import numpy as np
+    from PIL import Image
+    from autoedit import paths
+    from autoedit.scene import LANDSCAPES
+    from autoedit.web import recipe_conditions as rules, recipe_plan, service
+    assert [s for s in rules.PHOTO_SCENES if rules.matches({'scene': 'landscape'}, s, {})] == ['landscape', *LANDSCAPES]
+    assert not rules.matches({'scene': 'landscape'}, 'night', {})
+    folder = tmp_path / 'photos'
+    folder.mkdir()
+    service.approve_root(str(folder))
+    for name, sky, land in (('day.png', (140, 184, 242), (51, 128, 51)), ('pale.png', (199, 204, 209), (89, 107, 89))):
+        rgb = np.zeros((96, 128, 3), np.uint8)
+        rgb[:48], rgb[48:] = sky, land
+        Image.fromarray(rgb).save(folder / name)
+    land = edit_presets.save('Landscapes', {'condition': {'scene': 'landscape'}}, profile=str(tmp_path))
+    people = edit_presets.save('People', {'condition': {'scene': 'people'}}, profile=str(tmp_path))
+
+    def plan(style, **scenes):
+        out = recipe_plan.run({'folder': str(folder), 'recipes': [land['id'], people['id']],
+                               'options': {'backend': 'stub', 'style': style}, **scenes}, paths.configs_dir(), str(tmp_path), None)
+        return {os.path.basename(row['path']): (row['scene'], row['recipe_id']) for row in out['items']}
+
+    auto = plan('auto')
+    assert {scene for scene, _ in auto.values()} <= set(LANDSCAPES), auto      # finer scenes, not "landscape"
+    assert {recipe for _, recipe in auto.values()} == {land['id']}, auto
+    day = str(folder / 'day.png')
+    assert plan('natural') == {'day.png': ('landscape', land['id']), 'pale.png': ('landscape', land['id'])}
+    assert plan('natural', scenes={day: 'people'})['day.png'] == ('people', people['id'])
+    assert plan('auto', scenes={day: 'sunset'})['day.png'] == ('sunset', land['id'])
+    for bad in ({day: 'night'}, {day: ''}, {str(tmp_path / 'elsewhere.png'): 'people'}, [day]):
+        with pytest.raises(ValueError):
+            plan('natural', scenes=bad)
+
+
 def test_portable_offsets_use_folded_totals_without_retaining_source_details(tmp_path):
     source = {'photo_settings': {'exposure': -.1}, 'region_settings': {'sky': {'temp': 4}},
               'edit_steps': [{'id': 'abc-0', 'origin': 'suggested', 'label': 'Personal note',

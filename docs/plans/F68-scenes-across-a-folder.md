@@ -1294,7 +1294,9 @@ None. F68 needs no photo, vote, account or decision from the owner.
    Fixed since: the export the project knows stays while it is in the folder; the name decides
    only for a photo whose export is gone or was never recorded (`tests/js/folder_scenes.cjs`).
 8. **A recipe's scene condition reads the detected scene, never one set by hand**, and under a
-   folder-wide Auto a finer scene does not match a "Landscape" condition. Read, not run.
+   folder-wide Auto a finer scene does not match a "Landscape" condition. Read, not run. Fixed
+   since, after a stub run showed both: a finer scene counts as Landscape, and **Plan** sends the
+   scenes set by hand, which decide the match as they decide the edit (`tests/test_edit_presets.py`).
 9. **A night frame's reason reads "scene chosen by the user".** The night-sky setting uses the
    classifier's override. Read, not run. F68 reads `run_config.scene` for this reason.
 10. **At 375 px the "Show" label parts from its select** when the tools row wraps. So it does

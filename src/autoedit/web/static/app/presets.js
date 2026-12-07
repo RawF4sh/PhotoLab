@@ -96,9 +96,11 @@ function routingPanel(recipes, note, take, repaint) {
     const settings = runOptions();
     const allowed = ['backend','device','genre','style','preset','concepts','look','raw_mode','raw_recover','fast_analysis','night_sky','lens_ca','lens_vignette','snap_edges'];
     const selectedOptions = Object.fromEntries(allowed.filter(k => k in settings).map(k => [k, settings[k]]));
+    // A scene set by hand decides the match, as it decides the scene of Edit N photos (F68).
+    const scenes = Object.fromEntries(inputs.map(f => [f.path, getPhoto(f.path).scene]).filter(([, scene]) => scene));
     // An empty order only clears earlier assignments, and that needs no measuring.
     const data = active.length
-      ? await runTool('plan-recipes', { folder: dir, photos: inputs.map(f => f.path), recipes: active.slice(), options: selectedOptions })
+      ? await runTool('plan-recipes', { folder: dir, photos: inputs.map(f => f.path), recipes: active.slice(), options: selectedOptions, scenes })
       : { recipes: [], counts: {}, unmatched: inputs.length, missing_objects: 0, failed: 0,
         items: inputs.map(f => ({ path: f.path, recipe_id: null, missing: [] })) };
     if (state.dir !== dir || revision !== snapshot || !results.isConnected) return;
