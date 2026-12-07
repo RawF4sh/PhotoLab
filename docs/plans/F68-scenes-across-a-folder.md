@@ -1298,7 +1298,12 @@ None. F68 needs no photo, vote, account or decision from the owner.
    since, after a stub run showed both: a finer scene counts as Landscape, and **Plan** sends the
    scenes set by hand, which decide the match as they decide the edit (`tests/test_edit_presets.py`).
 9. **A night frame's reason reads "scene chosen by the user".** The night-sky setting uses the
-   classifier's override. Read, not run. F68 reads `run_config.scene` for this reason.
+   classifier's override. Read, not run. F68 reads `run_config.scene` for this reason. Checked
+   since with the stub, under Simple and Auto: no output says it. The words stay in the first
+   `classify`, whose reason nothing reads. The sidecar names the night rules itself ("night sky:
+   a night frame (median 0.07, ISO 6400): the night rules"), and under Auto the scene comes from a
+   second `classify` that is given only a scene set by hand ("Auto scene: twilight (night
+   exposure and low ambient light)."). Not a bug.
 10. **At 375 px the "Show" label parts from its select** when the tools row wraps. So it does
     before F68.
 11. **A sheet opens with the focus on its × button.** So does every sheet of the page. In Set
