@@ -1699,7 +1699,9 @@ The checklist for O4, the same for both systems:
    the wheel. `pip install -e .` again refreshes it; the owner's call.
 5. **`release.yml` uses actions by tag** (`@v4`, `@v5`, `@v2`, `@release/v1`), while `ci.yml` and
    `privacy.yml` pin by commit. The new workflow pins by commit. Pinning `release.yml` is a small
-   follow-up.
+   follow-up. Fixed since: `release.yml` names the commits its tags named on 6 December 2026
+   (checkout v4.4.0, setup-python v5.6.0, gh-action-pypi-publish v1.14.3, action-gh-release
+   v2.6.2), and `tests/test_packaging.py` fails on any workflow that uses an action by tag.
 6. **An installed app cannot add an extra.** `doctor` answers a missing HEIC reader with a pip
    command. In an installed app HEIC photos simply do not open (D10). Bundling `pillow-heif`
    needs a licence look first: from memory its wheels carry an encoder under the GPL, and a

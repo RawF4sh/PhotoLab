@@ -1,4 +1,6 @@
-"""The wheel ships every data file the package reads, and the version is said once (F64). No build."""
+"""The wheel ships every data file the package reads, and the version is said once (F64). No build.
+The workflows use actions by commit (F69)."""
+import re
 import tomllib
 from pathlib import Path
 
@@ -45,3 +47,15 @@ def test_the_sam_packages_are_the_projects():
     from autoedit import models
 
     assert list(models.SAM_PACKAGES) == _pyproject()["project"]["optional-dependencies"]["sam"]
+
+
+def unpinned(text):
+    """The actions a workflow uses by tag or branch, which can be moved to other code; a commit cannot."""
+    return [line.strip() for line in text.splitlines()
+            if "uses:" in line and not re.search(r"uses: [\w.-]+/[\w.-]+@[0-9a-f]{40}(\s|$)", line)]
+
+
+def test_every_workflow_uses_its_actions_by_commit():
+    workflows = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+    assert workflows and {f.name: unpinned(f.read_text(encoding="utf-8")) for f in workflows} == {f.name: [] for f in workflows}
+    assert unpinned("      - uses: actions/checkout@v4") and unpinned("        uses: pypa/gh-action-pypi-publish@release/v1")

@@ -46,6 +46,9 @@ All notable changes to this project are documented here. Format follows
   held two formats of it. It took the file whose name sorts last, such as an older TIFF beside the
   JPEG the project knew, and forgot the photo's scene. The export the project knows now stays
   while it is there.
+- Fixed: the release workflow used its four actions by tag, which their owners can move to other
+  code. It now names their commits, as the other workflows do, and a test fails on any workflow
+  that uses an action by tag.
 - Not shown yet: that such a Style beats Simple by eye. That waits for the owner's blind sheet.
 
 ## [Unreleased] — Installers (F69), built and not yet run
