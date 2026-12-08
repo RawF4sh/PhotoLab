@@ -26,7 +26,7 @@ import os
 import numpy as np
 
 from ..imageio import Image
-from .base import RegionMask, parse_mark
+from .base import RegionMask, parse_mark, parse_position, pick_side
 from .cache import pixel_digest
 
 # Must be set before torch initialises the MPS backend; harmless elsewhere.
@@ -34,20 +34,57 @@ os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 
 
 _IMPORTABLE: bool | None = None
+_IMPORT_PROBLEM = ""
+
+
+def failing_package(exc: BaseException) -> str:
+    """The top folder under site-packages / dist-packages of the deepest frame of `exc` that lies
+    in one, or "" when none does (so a broken scipy binary names scipy)."""
+    found = ""
+    tb = exc.__traceback__
+    while tb is not None:
+        path = tb.tb_frame.f_code.co_filename.replace("\\", "/")
+        for marker in ("/site-packages/", "/dist-packages/"):
+            if marker in path:
+                found = path.split(marker, 1)[1].split("/", 1)[0]
+        tb = tb.tb_next
+    return found
+
+
+def describe(exc: BaseException) -> str:
+    pkg = failing_package(exc)
+    line = (str(exc).splitlines() or [""])[0][:200]
+    return f"{type(exc).__name__}{' in ' + pkg if pkg else ''}: {line}"
+
+
+def transformers_has_sam3() -> bool:
+    import importlib.util
+
+    try:
+        return importlib.util.find_spec("transformers.models.sam3") is not None
+    except Exception:
+        return False
 
 
 def importable() -> bool:
     """Can the SAM 3 classes really be imported here? The packages can be installed and the import
     can still fail (seen: a broken binary in a dependency), and only the import tells. It costs
     the torch import once; the answer is kept for the process."""
-    global _IMPORTABLE
+    global _IMPORTABLE, _IMPORT_PROBLEM
     if _IMPORTABLE is None:
         try:
             from transformers import Sam3Model, Sam3Processor  # type: ignore  # noqa: F401
             _IMPORTABLE = True
-        except Exception:
+        except Exception as exc:
             _IMPORTABLE = False
+            _IMPORT_PROBLEM = describe(exc)
     return _IMPORTABLE
+
+
+def import_problem() -> str:
+    """Why the SAM 3 classes do not import here, or "" when they do."""
+    importable()
+    return _IMPORT_PROBLEM
 
 
 def pick_device(requested: str = "auto") -> str:
@@ -80,13 +117,16 @@ class Sam3Segmenter:
     open_vocabulary = True
 
     def __init__(self, model_id: str = "facebook/sam3", device: str = "auto",
-                 score_threshold: float = 0.4, mask_threshold: float = 0.5):
+                 score_threshold: float = 0.4, mask_threshold: float = 0.5, side_share: float = 0.25):
         self.device = pick_device(device)
         self.model_id = model_id
         # Kept a touch permissive — resolve.py applies the authoritative per-concept min_score
         # (configs/concepts.toml); this only drops near-zero DETR queries before that.
         self.score_threshold = score_threshold
         self.mask_threshold = mask_threshold
+        # "The left tree" is picked among the instances at least this share of the largest one's
+        # size (F76): of 18 trees SAM 3 found in a forest, the leftmost was 0.1 % of the frame.
+        self.side_share = side_share
         self._model = None  # lazily loaded, then kept resident for the whole run
         self._processor = None
         # Digest, image features and sizes of the last photo, so that a new concept on the same
@@ -142,9 +182,13 @@ class Sam3Segmenter:
             mark = parse_mark(concept)
             if mark is not None and mark[0] != "thing":
                 continue                        # an area is a shape, not something to find
-            instances = self._run_concept(vision, sizes, mark[2] if mark else concept)
+            pos = parse_position(concept)
+            instances = self._run_concept(vision, sizes, mark[2] if mark else pos[1] if pos else concept)
             if mark is not None:                # of everything with that name: what was pointed at
                 instances = [(m, s) for m, s in instances if _centre_in(m, mark[1])]
+            elif pos is not None:               # of everything with that name: the one on that side (F76)
+                i = pick_side([m for m, _ in instances], pos[0], self.side_share)
+                instances = [] if i is None else [instances[i]]
             if not instances:
                 continue
             union = np.zeros((h, w), dtype=bool)

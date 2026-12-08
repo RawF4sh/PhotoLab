@@ -17,8 +17,8 @@ from collections.abc import Callable
 from dataclasses import asdict
 from types import SimpleNamespace
 
-from . import curate, paths
-from .imageio import downscale_long_edge, load_image, raw_opts_from, save_image
+from . import curate, emit, paths
+from .imageio import downscale_long_edge, load_image, raw_opts_from
 from .looks import Look
 
 _DEFAULT = asdict(Look())
@@ -190,9 +190,10 @@ def _render_round(out: str, state: dict, photo_dir: str, cfg, number: int,
         for pair in (p for p in pairs if p["photo"] == photo):
             for sign in (1, -1):
                 pipe.looks[state["look"]] = variant(state["base"], state["steps"][pair["dimension"]], sign, bounds)
-                rgb, _ = pipe.process_one(path, image=img)
+                rgb, result = pipe.process_one(path, image=img)
                 slot = pair["plus_slot"] if sign == 1 else 3 - pair["plus_slot"]
-                save_image(rgb, os.path.join(folder, f"{pair['id']}_{'ab'[slot - 1]}.jpg"), "jpeg", 90)
+                emit.write_image(rgb, os.path.join(folder, f"{pair['id']}_{'ab'[slot - 1]}.jpg"), "jpeg", 90,
+                                 **emit.finish_args(result, pipe.cfg))
     with open(os.path.join(folder, "pairs.json"), "w", encoding="utf-8") as fh:
         json.dump({"gallery_id": gid, "round": number, "pairs": sorted(pairs, key=lambda p: p["id"])}, fh, indent=2)
     page = _PAGE.replace("__TITLE__", f"AutoEdit calibration, round {number} of {state['rounds']}") \

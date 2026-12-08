@@ -57,17 +57,13 @@ _HEURISTICS = {
     "skin": _skin,
     "foliage": _foliage,
     "water": _water,
-    # crude aliases so presets don't all come back empty in stub mode
-    "person": _subject,
-    "dress": _subject,
-    "suit": _subject,
-    "flowers": _foliage,
 }
 
 
 class StubSegmenter:
     name = "stub"
     open_vocabulary = False
+    finds = frozenset(_HEURISTICS)   # the only names it can look for; a name outside it is absent
 
     def segment(self, img: Image, concepts: list[str]) -> list[RegionMask]:
         out: list[RegionMask] = []

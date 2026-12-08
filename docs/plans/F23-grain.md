@@ -418,7 +418,9 @@ Changed in existing tests, nothing else. On the scratch build exactly these thre
   The mean is kept; a median can move a little (check 5).
 - The checks judge the picture before the grain. Tools that write their own pictures show the
   edit without it: `scripts/blindtest.py`, `autoedit calibrate`, `experiments.py`, the safety
-  workflow. `scripts/contact_sheet.py --panel` shows it.
+  workflow. `scripts/contact_sheet.py --panel` shows it. Since
+  [F77](F77-one-render-path-for-the-evaluation-tools.md) the blind test and `calibrate` show it
+  too; `experiments.py` and the safety workflow still do not.
 - The word "grain" is now a verb: "darken the wood grain" is not understood (two verbs). "less
   grain" is not understood either, and a typed sum cannot go below 0, so a follow-up cannot take
   grain away. Lower `--grain`.

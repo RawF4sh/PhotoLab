@@ -585,6 +585,7 @@ an explicit request, not a default.
 
 - The grammar is small on purpose: verb, optional amount, target, joined by "and" or commas. No
   numbers ("by 20 %"), no positions ("the left mountain" is passed to the segmenter as typed).
+  Both came later, in [F76](F76-typed-amounts-and-positions.md).
 - Each cell costs one full-frame pass at apply time. Three instructions on a 22 MP photo add
   several seconds until F4 lands.
 - The stub segmenter knows a handful of concepts; everything else is "not found" without SAM 3.

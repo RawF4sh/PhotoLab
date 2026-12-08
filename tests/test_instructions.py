@@ -107,8 +107,10 @@ def test_parse_rejects():
                  "lighten the warm tones"):
         adjs, problems = _p(text)
         assert adjs == [] and any("more than one verb" in p for p in problems), text
-    adjs, problems = _p("brighten the sky by 20%")
+    adjs, problems = _p("warm the sky 2x")
     assert adjs == [] and any("numbers" in p for p in problems)
+    (t, o), = _flat("brighten the sky by 20%")      # F76: a typed amount is read
+    assert t == "sky" and abs(o["exposure"] - 0.263) < 1e-3
     adjs, problems = _p("darken the")
     assert adjs == [] and any("no target" in p for p in problems)
     _adjs, problems = _p("do \x1b something")

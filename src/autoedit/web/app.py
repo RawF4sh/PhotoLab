@@ -216,6 +216,13 @@ def create_app(configs_dir: str | None = None, local_only: bool = True, profile:
                             headers={"Cache-Control": "max-age=3600"})
         return guard(go)
 
+    @api.get("/why")
+    def why(path: str):
+        def go():
+            service.ensure_allowed(path)
+            return service.why(path)
+        return guard(go)
+
     @api.post("/pick")
     def pick(kind: str = "folder"):
         # POST (not GET): picking pops a native dialog and registers a new approved workspace
@@ -336,6 +343,30 @@ def create_app(configs_dir: str | None = None, local_only: bool = True, profile:
             j = jobs.get(job_id) or _unknown("unknown job")
             jobs.control(j, payload.get("action", ""))
             return jobs.snapshot(j)
+        return guard(go)
+
+    # ── batches an earlier run left unfinished (F74) ──
+    @api.get("/batches")
+    def batches(dir: str = ""):
+        if not dir:
+            return {"batches": []}
+        return guard(lambda: (service.ensure_allowed(dir), {"batches": jobs.unfinished(dir)})[1])
+
+    @api.post("/batches/resume")
+    def batch_resume(payload: dict = Body(...)):
+        def go():
+            _require(payload, "out_dir")
+            service.ensure_allowed(payload["out_dir"])
+            return jobs.snapshot(jobs.resume(payload["out_dir"], configs_dir, profile))
+        return guard(go)
+
+    @api.post("/batches/forget")
+    def batch_forget(payload: dict = Body(...)):
+        def go():
+            _require(payload, "out_dir")
+            service.ensure_allowed(payload["out_dir"])
+            jobs.forget(payload["out_dir"])
+            return {"ok": True}
         return guard(go)
 
     # ── culling jobs (M1): copy a curated subset for review/training ──

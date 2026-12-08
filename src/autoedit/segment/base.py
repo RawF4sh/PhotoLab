@@ -82,3 +82,60 @@ def parse_mark(name: str) -> tuple[str, tuple[float, float, float, float], str] 
     if parts[1] == "area" and len(parts) == 4:
         return None
     return parts[1], box, spelled.split(":", 3)[3] if parts[1] == "thing" else ""
+
+
+POSITION = "pos:"   # a thing picked by the side it lies on (F76): `pos:left:tree`
+SIDES = ("left", "right", "top", "bottom")
+
+
+def position_name(side: str, concept: str) -> str:
+    """The one spelling of a positioned thing. ValueError for an unknown side, an empty concept, or
+    a concept that is itself a mark or a position."""
+    if side not in SIDES:
+        raise ValueError(f"side {side!r} is not one of {SIDES}")
+    concept = " ".join(str(concept).lower().split())
+    if not concept:
+        raise ValueError("a position needs a thing")
+    if concept.startswith((MARK, POSITION)):
+        raise ValueError("a position names a plain thing")
+    return f"{POSITION}{side}:{concept}"
+
+
+def parse_position(name: str) -> tuple[str, str] | None:
+    """(side, concept) of a positioned name, else None (also for anything malformed)."""
+    if not isinstance(name, str) or not name.startswith(POSITION):
+        return None
+    parts = name.split(":", 2)
+    if len(parts) != 3:
+        return None
+    try:
+        return (parts[1], parts[2]) if position_name(parts[1], parts[2]) == name else None
+    except ValueError:
+        return None
+
+
+def pick_side(masks, side: str, min_share: float = 0.0) -> int | None:
+    """Which of `masks` (bool, HxW) `side` names: of two or more, the one whose middle (the mean
+    position of its pixels, as a share of the frame) lies furthest to that side; a lone one only
+    when its middle lies on that half (left: below 0.5 of the width). Empty masks do not count,
+    nor a mask smaller than `min_share` of the largest one: in a forest the sliver of a tree at the
+    frame's edge is not "the left tree" (F76, seen with SAM 3). None when there is none."""
+    if side not in SIDES:
+        raise ValueError(f"side {side!r} is not one of {SIDES}")
+    middles = []                        # (index, share across, share down, pixels)
+    for i, m in enumerate(masks):
+        ys, xs = np.nonzero(np.asarray(m, dtype=bool))
+        if len(xs):
+            h, w = np.asarray(m).shape[:2]
+            middles.append((i, (xs.mean() + 0.5) / w, (ys.mean() + 0.5) / h, len(xs)))
+    if not middles:
+        return None
+    big = max(t[3] for t in middles)
+    middles = [t for t in middles if t[3] >= min_share * big]
+    axis = 1 if side in ("left", "right") else 2
+    far = side in ("right", "bottom")   # the bigger share lies furthest to these sides
+    key = lambda t: -t[axis] if far else t[axis]  # noqa: E731
+    best = min(middles, key=key)        # min keeps the first of a tie
+    if len(middles) == 1 and not (best[axis] > 0.5 if far else best[axis] < 0.5):
+        return None                     # 0.5 is what "on that half" means, not a tuning value
+    return best[0]

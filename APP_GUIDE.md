@@ -415,7 +415,9 @@ change an individual image. Both use the same local development engine.
 #### Automatic edit
 
 Choose a photo or folder, review the originals, then select **Run AI Edit & export**.
-The result screen links to the saved files. It lists the photos per scene and, under **Check the
+The
+result screen shows each export: **Before** shows the original in its place, **Why** lists what the
+edit did, from the photo's `.autoedit.json` file, and the photo's name opens it in Photo editor. It lists the photos per scene and, under **Check the
 scene of N photos**, the ones Auto was not sure of. Each opens in Photo editor on **AI Edit**, where
 **Scene** corrects it. The gear controls the region finder, RAW development
 and output settings. Use **Match a reference photo** when you have a finished image you want to
@@ -426,6 +428,8 @@ out the same here, in Photo editor and from `autoedit run` on that one file. Und
 first evens the folder out, as **Edit N photos** does: each photo moves a little toward the photos
 like it (Settings › Batch › **Consistency**), so it can differ a little from the same photo edited
 alone.
+If AutoEdit closes during an export, choose the same folder again: the app says how far it got and
+offers **Finish it**, which edits the rest into the same folder.
 
 #### Photo editor
 
@@ -492,7 +496,8 @@ done, look at this, failed. The side panel holds what applies to the whole folde
   stopped run resumes. Photos that failed or need a look are listed, and one bad photo never stops the rest.
   Under every style it first evens the checked photos out: each moves a little toward the photos
   like it (Settings › Batch › **Consistency**), so an export can differ a little from the same
-  photo edited alone.
+  photo edited alone. If AutoEdit closes during a batch, open the same folder again: the app says how
+  far it got and offers **Finish it**, which edits the rest into the same folder.
 - **Find**: type words ("snow lake") to filter by what is in the photos.
 - **Share** and **Tools** in the top bar; the gear opens Settings.
 - The grid shows 100 photos per page. Shift-click checkboxes for a range; selections survive page
@@ -560,8 +565,13 @@ edit. The status line gives the reason, and a missing object is named in the Cha
 - **Compare looks** previews looks on the current photo. **Match a reference** brings the reference
   choice and matching strength into this panel. References outside the opened folder may need
   choosing again after restarting the app.
-- **Say what to change** in the box under the photo ("warm the grass a little"). Each sentence
-  appears under **Your changes** and can be removed.
+- **Say what to change** in the box under the photo ("warm the grass a little"). An amount can be a
+  number: "brighten the sky by 20 %", "darken the water by half a stop", "warm the grass by 15 %". A
+  percent changes the light for brightness (20 % brighter is +0.26 stop) and the tool's own scale
+  for the others; a stop changes brightness only. A number obeys the same ceilings as a word: at
+  most 0.75 stop on one thing, so "+1 stop" gives +0.75 and says it was held back. A side picks one
+  of several things: "warm the left tree", "the boat on the right", "the upper lake"; this needs
+  SAM 3. Each sentence appears under **Your changes** and can be removed.
 - **Mark** (or M): drag an oval, then say what changes there ("make this guy more purple"). A
   sentence that names a thing edits that thing inside the oval; any other sentence edits the oval as
   an area. If the thing is not found, nothing is applied and the chip says so. Without SAM 3 every
@@ -756,8 +766,9 @@ The interface covers the everyday loop. These commands do the same work, and a f
 terminal. `autoedit <command> --help` lists every option.
 
 - **Say what you want in words:** `autoedit run ./photos ./out --edit "brighten the jacket, darken the sky slightly"`.
-  Any thing the segmenter can find may be named. The sidecar says for each instruction whether it was
-  applied, clamped or not found.
+  Any thing the segmenter can find may be named. An amount may be a number ("by 20 %", "by half a
+  stop") and a side picks one of several things ("the left tree", with SAM 3). The sidecar says for
+  each instruction how it was read and whether it was applied, clamped or not found.
 - **Fix one photo after the batch:** `autoedit adjust ./out/photo.jpg --set sky.exposure=-0.3` or
   `--edit "warm the grass a little"`. It renders that photo again from its sidecar; `--reset` drops
   your adjustments.

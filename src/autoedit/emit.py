@@ -9,6 +9,7 @@ import os
 import numpy as np
 
 from . import __version__, geometry as geometry_mod, history, watermark as watermark_mod
+from .captures import sha256_file
 from .contract import DetectedConcept, GlobalStatsModel, MaskOps, RegionStatsModel, Result, Settings
 from .edit import ops
 from .imageio import export_exif, resize_long_edge, save_image, srgb_profile
@@ -91,6 +92,13 @@ def grain_args(result: Result, cfg) -> tuple[float, float, int] | None:
     return amount, float(cfg.grain_size), seed
 
 
+def finish_args(result: Result, cfg) -> dict:
+    """The steps that finish an edit after its checks, as `write_image` keywords: the geometry
+    (F32) and the grain (F23). Every picture of an edit gets them, an export and an evaluation
+    picture alike; the delivery steps (long edge, watermark, metadata) are the export's own (F77)."""
+    return {"geometry": result.geometry, "grain": grain_args(result, cfg)}
+
+
 def write_image(rgb: np.ndarray, path: str, fmt: str = "jpeg", quality: int = 92,
                 source: str | None = None, metadata: str = "none", long_edge: int | None = None,
                 grain: tuple[float, float, int] | None = None, geometry=None,
@@ -132,11 +140,11 @@ def write_image(rgb: np.ndarray, path: str, fmt: str = "jpeg", quality: int = 92
 def write_outputs(out_rgb, result: Result, image_out: str, sidecar: str, cfg, source: str) -> None:
     """Write the baked image (when there are pixels) and the sidecar that explains it."""
     if out_rgb is not None:
-        grain = grain_args(result, cfg)
+        finish = finish_args(result, cfg)
+        grain = finish["grain"]
         mark = watermark_mod.args(cfg)      # a missing logo raises: the photo fails, never an export without its mark
         note = write_image(out_rgb, image_out, cfg.out_format, cfg.quality,
-                           source=source, metadata=cfg.metadata, long_edge=cfg.out_long_edge, grain=grain,
-                           geometry=result.geometry, watermark=mark)
+                           source=source, metadata=cfg.metadata, long_edge=cfg.out_long_edge, watermark=mark, **finish)
         if note:
             result.notes.append(note)
         if grain:
@@ -147,6 +155,8 @@ def write_outputs(out_rgb, result: Result, image_out: str, sidecar: str, cfg, so
             result.notes.append(f"watermark: laid over the {cfg.watermark_corner.replace('_', ' ')} corner of "
                                 "the export after the checks, the resize and the grain; no measurement sees it")
         result.audit["output"] = os.path.basename(image_out)
+        if os.path.isfile(source):
+            result.audit["source_sha256"] = sha256_file(source)     # F77: the tone report proves the source unchanged by it
     write_sidecar(result, sidecar)
     if out_rgb is not None:
         history.record(result, cfg)

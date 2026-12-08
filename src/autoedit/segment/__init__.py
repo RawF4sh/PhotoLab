@@ -7,7 +7,7 @@ from .stub import StubSegmenter
 
 __all__ = ["RegionMask", "Segmenter", "ResolvedRegions", "resolve", "StubSegmenter",
            "CachingSegmenter", "DiskMaskCache", "MASK_CACHE_DIR", "make_segmenter",
-           "sam3_ready", "resolve_backend"]
+           "sam3_ready", "resolve_backend", "finds"]
 
 
 def make_segmenter(backend: str = "stub", device: str = "auto", model_id: str = "facebook/sam3") -> Segmenter:
@@ -52,3 +52,13 @@ def sam3_ready(model_id: str = "facebook/sam3", cache_dir: str | None = None) ->
 def resolve_backend(backend: str) -> str:
     """"auto" -> "sam3" when it is ready, else "stub". Any other name is returned as is."""
     return ("sam3" if sam3_ready() else "stub") if backend == "auto" else backend
+
+
+def finds(segmenter) -> frozenset | None:
+    """The names a backend can look for, or None when it finds any name (open vocabulary)."""
+    if getattr(segmenter, "open_vocabulary", False):
+        return None
+    own = getattr(segmenter, "finds", None)
+    if own is None and getattr(segmenter, "inner", None) is not None:
+        own = getattr(segmenter.inner, "finds", None)
+    return frozenset(own) if own is not None else None

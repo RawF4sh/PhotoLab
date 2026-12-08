@@ -16,7 +16,7 @@ const MAX_RECENT = 8;
 const DATA_IMG = /^data:image\//;
 const PAGE_SIZE = 100;
 
-const view = { note: '', kind: '', filter: 'all', out: '', hits: null, findNote: '', ui: null, last: -1, page: 0, anchor: -1, burst: '', scene: '', undo: null };   // ui: the live elements, null when the screen is away
+const view = { note: '', kind: '', filter: 'all', out: '', hits: null, findNote: '', ui: null, last: -1, page: 0, anchor: -1, burst: '', scene: '', undo: null, resume: null };   // resume: a batch an earlier run left unfinished (F74). ui: the live elements, null when the screen is away
 let stream = null;
 let opening = false;
 let batchSettings = new Map();
@@ -55,7 +55,7 @@ export async function loadFolderPath(path, { photo } = {}) {
     } }); }
     catch (error) { toast('This project could not be opened: ' + error.message); return; }
     const last = Number.isInteger(saved.last_index) ? Math.min(saved.last_index, state.files.length - 1) : -1;
-    Object.assign(view, { note: '', kind: '', filter: 'all', out: '', hits: null, findNote: '', last, page: Math.max(0, Math.floor(last / PAGE_SIZE)), anchor: -1, burst: '', scene: '', undo: null });
+    Object.assign(view, { note: '', kind: '', filter: 'all', out: '', hits: null, findNote: '', last, page: Math.max(0, Math.floor(last / PAGE_SIZE)), anchor: -1, burst: '', scene: '', undo: null, resume: null });
     assignBursts();
     const output = exportsDir();
     api('/list?dir=' + encodeURIComponent(output)).then(names => {   // exports should not delay opening the workspace
@@ -73,6 +73,9 @@ export async function loadFolderPath(path, { photo } = {}) {
     store.set('recent', [{ path, name: baseName(path), count: g.length, at: Date.now() },
       ...recents().filter(r => r.path !== path)].slice(0, MAX_RECENT));
     scheduleProjectSave();
+    api('/batches?dir=' + encodeURIComponent(path)).then(r => {
+      if (state.dir === path && !running() && r.batches.length) { view.resume = r.batches[0]; paintAll(); }
+    }).catch(() => { /* no offer is no harm */ });
     if (photo) {
       const exact = state.files.findIndex(f => f.path === photo);
       const index = exact >= 0 ? exact : state.files.findIndex(f => f.thumb === photo);
@@ -249,6 +252,9 @@ function applySnap(s) {
     const doubt = told.filter(isUnsure).length, simple = told.filter(t => t.autoSimple).length;
     if (doubt) bits.push(doubt + ' with an unsure scene');
     if (simple) bits.push('Auto used Simple for ' + photos(simple));
+    const missing = {};
+    for (const i of s.items || []) for (const t of i.not_found || []) missing[t] = (missing[t] || 0) + 1;
+    for (const [t, n] of Object.entries(missing)) bits.push(t + ' not found in ' + photos(n));
     // A photo to look at is exported too (jobs.py counts it under review, not done), as Automatic counts it.
     view.note = 'Done: ' + photos(s.done + s.review) + ' in AutoEdit Exports' + (bits.length ? ' · ' + bits.join(' · ') : '');
   } else if (s.status === 'cancelled') view.note = 'Stopped after ' + s.processed + ' of ' + s.total + '.';
@@ -280,10 +286,30 @@ function startStream(id) {
   };
 }
 
+async function finishBatch() {
+  const out = view.resume && view.resume.out_dir;
+  if (!out || running()) return;
+  view.note = 'Starting…'; view.kind = ''; view.undo = null; paintAll();
+  try {
+    batchSettings = new Map();
+    const s = await api('/batches/resume', { out_dir: out });
+    view.resume = null;
+    applySnap(s); startStream(s.id);
+  } catch (e) { state.job = null; view.note = e.message; view.kind = 'bad'; paintAll(); }
+}
+
+async function forgetBatch() {
+  const out = view.resume && view.resume.out_dir;
+  if (!out) return;
+  try { await api('/batches/forget', { out_dir: out }); view.resume = null; }
+  catch (e) { view.note = e.message; view.kind = 'bad'; }
+  paintAll();
+}
+
 async function editPhotos() {
   const files = state.files.filter(f => f.checked);
   if (!files.length || running()) return;
-  view.note = 'Starting…'; view.kind = ''; view.undo = null; paintAll();
+  view.note = 'Starting…'; view.kind = ''; view.undo = null; view.resume = null; paintAll();   // a new batch replaces an unfinished one's record
   try {
     batchSettings = new Map(files.map(f => [f.path, {
       signature: photoSignature(f.path), status: f.status, error: f.error || '',
@@ -382,7 +408,10 @@ function paintAll() {
   u.allText.textContent = 'All · ' + total;
   u.run.textContent = 'Edit ' + n + (n === 1 ? ' photo' : ' photos');
   u.run.disabled = !n || running();
-  u.note.textContent = view.note; u.line.className = 'statusline' + (view.kind ? ' ' + view.kind : '');
+  const offer = view.resume && !running() && !view.note;
+  u.finish.hidden = u.forget.hidden = !offer;
+  u.note.textContent = offer ? 'A batch stopped after ' + view.resume.done + ' of ' + photos(view.resume.total) + '.' : view.note;
+  u.line.className = 'statusline' + (view.kind ? ' ' + view.kind : '');
   u.line.title = view.out;
   u.findNote.textContent = view.findNote; u.clear.hidden = !view.hits;
   u.pause.hidden = u.cancel.hidden = !running();
@@ -616,7 +645,9 @@ export const folder = {
     const pause = el('button', { type: 'button', hidden: true, on: { click: () => control(state.job.status === 'paused' ? 'resume' : 'pause') } }, 'Pause');
     const cancel = el('button', { type: 'button', hidden: true, on: { click: () => control('cancel') } }, 'Cancel');
     const undo = el('button', { type: 'button', hidden: true, 'aria-label': 'Undo set scene', on: { click: undoSetScene } }, 'Undo');
-    const line = el('div', { class: 'statusline' }, note, undo, pause, cancel);
+    const finish = el('button', { type: 'button', hidden: true, on: { click: finishBatch } }, 'Finish it');
+    const forget = el('button', { type: 'button', hidden: true, on: { click: forgetBatch } }, 'Forget it');
+    const line = el('div', { class: 'statusline' }, note, finish, forget, undo, pause, cancel);
     const setSceneButton = el('button', { type: 'button', class: 'line', on: { click: openSetScene } }, 'Set scene');
     const scene = el('select', { id: 'scene-filter' });
     scene.addEventListener('change', () => { view.scene = scene.value; view.page = 0; paintAll(); });
@@ -640,7 +671,7 @@ export const folder = {
         line, grid, empty, pager),
       side));
     view.ui = { all, allText, run, note, line, pause, cancel, findNote, clear, filter, review, grid, empty, pageText, prev, next, pager,
-      setScene: setSceneButton, undo, scene, sceneField };
+      setScene: setSceneButton, undo, scene, sceneField, finish, forget };
     paintAll();
   },
   focus() {   // back from a photo: the tile it came from; else the first one shown

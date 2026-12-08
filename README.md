@@ -108,6 +108,7 @@ autoedit curate ./photos ./curated --mode aesthetic --aesthetic-model ./aestheti
 autoedit run ./raws ./out --raw-mode preview_ev_headroom       # RAW development candidate (default: none)
 autoedit run ./photos ./out --metadata keep                    # keep GPS and serial numbers too (default shareable drops both; none writes no EXIF)
 autoedit run ./photos ./out --edit "brighten the jacket, darken the sky slightly"   # region instructions in words
+autoedit run ./photos ./out --edit "darken the sky by half a stop, warm the left tree by 15 %"   # numbers, and a side (the side needs SAM 3)
 autoedit adjust ./out/IMG_0001.jpg --set sky.exposure=-0.3   # re-render one photo from its sidecar
 autoedit adjust ./out/IMG_0001.jpg --mark 0.58,0.12,0.92,0.94 --edit "make this guy more purple" --explain   # an oval (shares of the frame) and what should change there
 autoedit run ./photos ./out --workers 4                        # render processes for a batch (default 1)
@@ -140,6 +141,9 @@ autoedit pick ./shoot -o ./picks                               # per burst, the 
 autoedit doctor        # check device + backend availability
 autoedit presets       # list concept presets
 ```
+
+Without SAM 3 the stub backend looks only for sky, subject, skin, foliage and water; the run names
+what it did not look for and every typed instruction that found nothing.
 
 `train-aesthetic` is for datasets like AVA/Flickr-AES that score finished photos. That scorer
 does not teach the editor how to transform an original into an edit; it acts as a critic/ranker

@@ -85,7 +85,10 @@ PYTHONPATH=src python3 scripts/tone_report.py /path/to/photos --out /path/to/exp
 
 The report checks recorded hashes, output/sidecar completeness and actual exported
 pixels. Legacy sidecars without source hashes cannot prove original integrity and
-fail strict verification. `--render` uses the safe wrapper in memory; use
+fail strict verification. Since F77 `autoedit run` and the app record each source's
+hash in its sidecar, and `--out` also reads the folders they write: a row per export,
+the run's failures and two sidecars of one photo as errors. Only a folder of `autoedit
+run` counts its photos, so only there is a missing sidecar an error. `--render` uses the safe wrapper in memory; use
 `--unsafe-control` to diagnose the original unremediated pipeline. In-memory results
 are proxy evidence, not exported/native evidence. The report's stricter RGB and
 shadow failures intentionally replace the older luminance-only success definition.

@@ -18,6 +18,13 @@
     "query": [],
     "body": false
   },
+  "GET /api/v1/batches": {
+    "path": [],
+    "query": [
+      "dir"
+    ],
+    "body": false
+  },
   "GET /api/v1/curate/jobs/{job_id}": {
     "path": [
       "job_id"
@@ -165,6 +172,13 @@
     "query": [],
     "body": false
   },
+  "GET /api/v1/why": {
+    "path": [],
+    "query": [
+      "path"
+    ],
+    "body": false
+  },
   "POST /api/v1/aesthetic/score": {
     "path": [],
     "query": [],
@@ -176,6 +190,16 @@
     "body": true
   },
   "POST /api/v1/assist": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/batches/forget": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/batches/resume": {
     "path": [],
     "query": [],
     "body": true

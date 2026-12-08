@@ -109,9 +109,9 @@ def _python(path):
 
 
 @contextlib.contextmanager
-def _stub_backend():
+def _stub_backend(name="stub"):
     old = segment.resolve_backend
-    segment.resolve_backend = lambda backend="auto": "stub"
+    segment.resolve_backend = lambda backend="auto": name
     try:
         yield
     finally:
@@ -123,10 +123,10 @@ def _with(hub, fn, missing=()):
         return fn()
 
 
-def _cli(hub, argv, missing=()):
+def _cli(hub, argv, missing=(), backend="stub"):
     buf, err = io.StringIO(), io.StringIO()
     def go():
-        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err), _stub_backend():
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err), _stub_backend(backend):
             return cli.main(argv)
     code = _with(hub, go, missing)
     return code, buf.getvalue() + err.getvalue()
@@ -401,7 +401,7 @@ def test_cli_status_lists_the_steps():
     assert command in lines[0] and (f"{gb} GB" if gb else "not measured") in lines[0]
     assert "3.4 GB" in lines[2] and "hf auth login" in lines[2] and models.LICENCE_URL in lines[1]
     assert "setup: nothing is missing" not in out
-    code, out = _cli(_Hub([_repo()]), ["models", "status"])
+    code, out = _cli(_Hub([_repo()]), ["models", "status"], backend="sam3")
     assert code == 0 and "setup: nothing is missing" in out and "step:" not in out
 
 

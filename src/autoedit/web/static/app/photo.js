@@ -38,7 +38,8 @@ function fmtVal(op, x) {
 const pct = x => { const n = (+x || 0) * 100; return (n < 10 && n !== 0 ? n.toFixed(1).replace(/\.0$/, '') : Math.round(n)) + ' %'; };
 const MARK_NAME = /mark:(thing|area):(?:\d(?:\.\d+)?,){3}\d(?:\.\d+)?(?::([^/@]*))?(?:\/([^@]*))?(?:@(.*))?$/;
 function niceName(n) {
-  const s = String(n), m = MARK_NAME.exec(s); if (!m) return s;
+  const s = String(n), p = /^pos:(left|right|top|bottom):(.+)$/.exec(s); if (p) return `the ${p[1]} ${p[2]}`;  // F76
+  const m = MARK_NAME.exec(s); if (!m) return s;
   const bits = ['marked ' + (m[1] === 'thing' && m[2] ? m[2] : 'area')];
   if (m[3]) bits.push(m[3] === 'guarded' ? 'protected part' : m[3]);
   if (m[4]) bits.push(m[4]);

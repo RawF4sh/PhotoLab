@@ -375,6 +375,7 @@ with the landscape set neither. Sidecars are compared without the two timing fie
   portrait, wedding, events, travel and phone photos need only data that exists, and a measurement.
 - `RunConfig(genre=...)` alone applies nothing. `scripts/quality_workflow.py`,
   `scripts/raw_benchmark.py` and `experiments.py` build their own config and take no genre.
+  `scripts/blindtest.py` takes `--genre` since [F77](F77-one-render-path-for-the-evaluation-tools.md).
 - Studio has no menu, and today's page would win over a genre's concept set and look (fact 7).
 - The profile's `defaults.toml` counts as written by the user: `denoise = false` there wins over
   a genre's `denoise = true`. A profile can add a genre and change a key of a packaged one; it

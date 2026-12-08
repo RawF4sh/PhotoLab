@@ -12,7 +12,7 @@ from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from concurrent.futures.process import BrokenProcessPool
 
-from . import consistency, emit, reveal
+from . import consistency, emit, instructions, reveal, segment
 from .contract import RevealReport, RunConfig
 from .edit import par
 from .imageio import is_supported
@@ -70,6 +70,21 @@ def _worker_init(cfg: RunConfig, out_dir: str, threads: int, open_vocabulary: bo
     _WORKER["pipe"] = pipe
 
 
+_RANK = {"clamped": 0, "applied": 1, "blocked": 2, "not_found": 3}
+
+
+def _asked(result) -> list[list[str]]:
+    """The typed instructions of a photo, as [instruction, target, status]: one row per instruction
+    and target, however many adjustments it made ("brighten and warm the sky" makes two)."""
+    best: dict[tuple[str, str], str] = {}
+    for a in result.adjustments:
+        if a.source and a.scope != "look" and a.status:
+            key = (a.source, a.target)
+            if key not in best or _RANK.get(a.status, 9) < _RANK.get(best[key], 9):
+                best[key] = a.status
+    return [[src, tgt, status] for (src, tgt), status in best.items()]
+
+
 def _render_with(pipe, path: str, image_out: str, sidecar: str, bias: float, gid: str,
                  do_apply: bool, wb: tuple[float, float] = (0.0, 0.0), auto_shoot=None) -> dict:
     out_rgb, result = pipe.process_one(path, do_apply=do_apply, exposure_bias=bias, batch_group=gid,
@@ -77,7 +92,8 @@ def _render_with(pipe, path: str, image_out: str, sidecar: str, bias: float, gid
     emit.write_outputs(out_rgb if do_apply else None, result, image_out, sidecar, pipe.cfg, path)
     return {"scene": result.scene, "group": result.batch_group, "ms": result.timing_ms,
             "regions": [m.target for m in result.masks],
-            "present": [c.name for c in result.concepts if c.present]}
+            "present": [c.name for c in result.concepts if c.present],
+            "asked": _asked(result), "looked": [c.name for c in result.concepts]}
 
 
 def _render(path: str, image_out: str, sidecar: str, bias: float, gid: str, do_apply: bool,
@@ -159,6 +175,8 @@ def run(cfg: RunConfig, input_dir: str, out_dir: str, do_apply: bool = True, res
     scene_mix: Counter = Counter()
     concept_hits: Counter = Counter()
     group_mix: Counter = Counter()
+    asked: dict[tuple[str, str], Counter] = {}   # (instruction, target) -> status counts, first seen first
+    looked: set[str] = set()                     # every concept name the run looked for
     taken: set[str] = set()          # de-dupe same-stem outputs (IMG_001.dng + IMG_001.jpg)
     sources = emit.source_ids(images)   # no export may land on any input of this run
     t0 = time.perf_counter()
@@ -172,6 +190,11 @@ def run(cfg: RunConfig, input_dir: str, out_dir: str, do_apply: bool = True, res
     lost: list[tuple] = []           # jobs a dead worker left without a result
     broken = False
 
+    def _tally(rows, names) -> None:
+        looked.update(names)
+        for src, tgt, status in rows:
+            asked.setdefault((src, tgt), Counter())[status] += 1
+
     def _record(i: int, path: str, r: dict) -> None:
         nonlocal processed
         processed += 1
@@ -180,6 +203,7 @@ def run(cfg: RunConfig, input_dir: str, out_dir: str, do_apply: bool = True, res
             group_mix[r["group"]] += 1
         for c in r["present"]:
             concept_hits[c] += 1
+        _tally(r["asked"], r["looked"])
         print(f"[{i}/{len(images)}] {os.path.basename(path)}  scene={r['scene']}  "
               f"regions={r['regions']}  {r['ms']:.0f}ms")
 
@@ -271,6 +295,7 @@ def run(cfg: RunConfig, input_dir: str, out_dir: str, do_apply: bool = True, res
                 for c in result.concepts:
                     if c.present:
                         concept_hits[c.name] += 1
+                _tally(_asked(result), [c.name for c in result.concepts])
                 print(f"[{i}/{len(images)}] {os.path.basename(path)}  scene={result.scene}  "
                       f"regions={[m.target for m in result.masks]}  {result.timing_ms:.0f}ms")
             except Exception as e:  # isolate per-image failures
@@ -308,6 +333,19 @@ def run(cfg: RunConfig, input_dir: str, out_dir: str, do_apply: bool = True, res
         "dry_run": not do_apply,
         "workers": n_workers,
     }
+    if asked:
+        manifest["instructions"] = [
+            {"instruction": src, "target": tgt, "photos": sum(c.values()), "applied": c["applied"],
+             "clamped": c["clamped"], "blocked": c["blocked"], "not_found": c["not_found"]}
+            for (src, tgt), c in asked.items()]
+    names = segment.finds(pipeline.segmenter)
+    missing: list[str] = []
+    if names is not None:
+        wanted = {t for t in looked | {t for _, t in asked}
+                  if not segment.base.parse_mark(t) and t != instructions.GLOBAL and not instructions.is_place(t)}
+        missing = sorted(wanted - names)
+        if missing:
+            manifest["not_looked_for"] = missing
     if cfg.colour_report and do_apply:
         manifest["colour_report"] = consistency.colour_report(
             sidecars, ((pipeline.rules or {}).get("consistency") or {}).get(
@@ -343,6 +381,26 @@ def run(cfg: RunConfig, input_dir: str, out_dir: str, do_apply: bool = True, res
 
     print(f"\nDone: {processed} edited, {skipped} skipped, {len(failures)} failed, "
           f"{manifest['duration_s']}s. Scene mix: {dict(scene_mix)}")
+    for e in manifest.get("instructions", []):
+        n, k, tot = e["not_found"], e["blocked"], e["photos"]
+        if not (n or k):
+            continue
+        ph, what = f"{tot} photo" + ("" if tot == 1 else "s"), instructions.shown(e["target"])
+        if e["applied"] + e["clamped"] == 0:
+            if n == tot:
+                print(f'warning: instruction "{e["instruction"]}": {what} was not found in any of the {ph}')
+            else:
+                print(f'warning: instruction "{e["instruction"]}": nothing applied ({n} not found, {k} blocked)')
+        elif n:
+            print(f'instruction "{e["instruction"]}": {what} not found in {n} of {ph}'
+                  + (f", blocked in {k}" if k else ""))
+        else:
+            print(f'instruction "{e["instruction"]}": blocked in {k} of {ph}')
+    if missing:
+        def _join(xs):
+            return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+        print(f"note: the stub looks only for {_join(sorted(names))}; it did not look for {_join([instructions.shown(t) for t in missing])}. "
+              "Named things need SAM 3: autoedit models status")
     if pipeline.reveal is not None:
         reveal.write_page(out_dir, items, pipeline.reveal, unchecked, warped)
     if "colour_report" in manifest:

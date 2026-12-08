@@ -76,6 +76,13 @@
 .automatic-thumbs { display: flex; flex-wrap: wrap; gap: .4rem; }
 .automatic-thumbs img { width: 72px; height: 72px; object-fit: cover; background: var(--raised); border-radius: var(--r-s); }
 .automatic-thumbs.single-original { width: 100%; }
+.automatic-compares { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: .75rem; width: 100%; }
+.automatic-compare { margin: 0; display: grid; gap: .35rem; align-content: start; }
+.automatic-compare img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--raised); border-radius: var(--r-s); }
+.automatic-compare figcaption { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.automatic-compare figcaption .link { flex-basis: 100%; overflow-wrap: anywhere; text-align: start; }
+.automatic-why { margin: 0; padding-inline-start: 1.1rem; font-size: .9em; }
+.automatic-why li { overflow-wrap: anywhere; margin-bottom: .2rem; }
 .single-original img { width: 100%; height: auto; max-height: 36vh; object-fit: contain; }
 .automatic-controls { display: grid; width: 100%; justify-items: start; gap: .85rem; }
 .automatic-style, .automatic-key label { display: grid; gap: .35rem; }

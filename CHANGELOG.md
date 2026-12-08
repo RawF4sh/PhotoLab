@@ -3,6 +3,97 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses [SemVer](https://semver.org/).
 
+## [Unreleased] — One render path for the evaluation tools (F77)
+
+- A blind sheet (`scripts/blindtest.py`) and a calibration round (`autoedit calibrate`) now finish
+  an edit as an export does: the grain and the straightening an export gets are in the picture you
+  vote on. `emit.finish_args` names these steps once, for the export, the contact sheet, the blind
+  test and calibrate. Every slot of one photo in a blind sheet is framed alike, so a cut and turned
+  slot does not give AutoEdit away. The long edge, the watermark and the metadata stay the
+  export's own, and the checks and `metrics.csv` still judge the picture before the finishing steps.
+- `scripts/blindtest.py --genre NAME` renders as `autoedit run --genre NAME` does; an unknown name
+  is one line, not a traceback.
+- `scripts/tone_report.py --out` reads a folder that `autoedit run` or the app wrote: a row per
+  export; the run's failures, two sidecars of one photo, and in a folder of `autoedit run` a
+  missing sidecar, are errors. Before, it found no rows there and called the run's
+  `run.json` a broken manifest. For this, the sidecar of every export now records the SHA-256 of
+  its source (`audit.source_sha256`); folders written before keep failing that check, as they did.
+- With the defaults (no grain, no straightening) every export and every blind slot is byte-identical.
+
+## [Unreleased] — Typed amounts and positions in an instruction (F76)
+
+- An instruction may give its amount as a number: "brighten the sky by 20 %", "darken the water
+  by half a stop", "brighten the grass by 0.5 ev", "brighten the sky +1 stop", "make the sky 20 %
+  more saturated". A percent changes the light for exposure (20 % brighter is log2(1.2) = +0.26 EV,
+  20 % darker −0.32 EV) and the op's own scale for the others (saturation +20); a stop changes
+  exposure only. A number needs a verb that changes one op ("deepen by 20 %" is refused). It obeys
+  the same ceilings as a word: "+1 stop" gives +0.75 EV and the note says it was held back. Before,
+  a number was refused, "stop" turned a clause down as a negation, and "0.5" split a clause at its
+  point.
+- A side picks one of several things: "warm the left tree", "the boat on the right", "the leftmost
+  cloud", "the upper lake". Of the things SAM 3 finds by that name that are at least a quarter the
+  size of the largest, the one whose middle lies furthest to that side is edited; a lone one only
+  when it lies on that half of the frame. The stub finds no separate things, so it does not look
+  for a positioned thing and says so. Before, SAM 3 was asked for "leftmost tree" as typed and
+  edited every tree.
+- `leftmost`, `upper`, `lower` and the other words of the new `[positions]` table now name a side;
+  the new `[numbers]` table holds the units and number words. "The left part of the sky" and "the
+  top of the mountain" (a part of a thing) stay not understood.
+- A run without `--edit` is unchanged: every export is byte-identical.
+
+## [Unreleased] — App batches that survive a restart (F74)
+
+- A batch of the app (Automatic edit, or **Edit N photos** in the Folder view) keeps a small record,
+  `.autoedit-batch.json`, in its export folder while it runs. If AutoEdit closes or stops during the
+  batch, choosing the same folder again (Automatic edit) or opening it again (the Folder view) says
+  how far it got and offers **Finish it**, which edits the remaining photos into the same folder
+  with the same options and the same file names, or **Forget it**. The photos already exported are
+  not written again. Before, the batch was lost with the window and a new one started over in a new
+  folder.
+- A batch that ends, or that is stopped with **Stop**, leaves no record; one that ends with an error
+  keeps it. The record holds no key and no consent to a cloud service, and **Finish it** takes
+  neither from a record: a batch that used the cloud decider is finished with the rules decider. A
+  batch that asks Gemini keeps no record.
+- New routes: `GET /api/v1/batches?dir=`, `POST /api/v1/batches/resume` and
+  `POST /api/v1/batches/forget`.
+- No engine change: every export is byte-identical.
+
+## [Unreleased] — Before and after, and why, in Automatic edit's result (F73)
+
+- The result of Automatic edit shows a tile per export, twelve first and then **Show all N
+  photos**. **Before** shows the original in the export's place, **Why** lists the notes of the
+  photo's `.autoedit.json` file (without the names it looked for and did not find, and without the
+  export's own lines), and the photo's name opens it in Photo editor. Before, the screen showed at
+  most six small exports, and only Auto's photos could be opened from it.
+- `GET /api/v1/why?path=<export>` answers what the sidecar beside an export says: its lines, whether
+  it is marked for review and why, and its scene.
+- No engine change: every export is byte-identical.
+
+## [Unreleased] — Say only what is true about named things (F72)
+
+- The stub no longer passes its centred oval off as a dress, a suit or a person, nor its foliage
+  colours as flowers. With the stub, `--edit "brighten the dress"` wrote "applied to dress" and
+  lifted the middle of the frame; now the dress is not found, as every other name the stub does not
+  know already was. A default run is unchanged.
+- `autoedit run` ends with a line per typed instruction that found nothing (`warning: instruction
+  "brighten the lake": lake was not found in any of the 2 photos`), and `run.json` counts each
+  instruction's photos (`instructions`), each photo once however many changes the instruction asks
+  for. A place reads as a person says it ("the light", not `place:light`). A run on the stub names
+  the things it did not look for.
+- The Folder view's done line names each typed instruction that found nothing ("lake not found in
+  3 photos"). A thing missing from some photos of a folder is not a reason to look at them, so
+  their status does not change.
+- `autoedit models status` no longer says "setup: nothing is missing" when SAM 3 is installed but
+  does not load, and `autoedit doctor` names the package that fails to load (on a Python with a
+  broken scipy: scipy) instead of blaming Transformers. When the cached revision of SAM 3 has no
+  weights file, `models status` says that instead.
+
+## [Unreleased] — Test folders are removed after a run
+
+- `tests/run_all.py` removes the temporary folders of the tests that passed when the run ends. It
+  left one per test that asked for one, and a developer's `.tmp` had grown to over 120,000 of them.
+  A failing test keeps its folder and names it.
+
 ## [Unreleased] — A Style saved from your own edits (F70), off until you save one
 
 - `autoedit style save NAME ORIGINALS FINISHED` measures your finished photos against Simple's

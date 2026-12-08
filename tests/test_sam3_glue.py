@@ -65,7 +65,7 @@ class _Model:
 
 def _seg() -> Sam3Segmenter:
     s = Sam3Segmenter.__new__(Sam3Segmenter)   # bypass __init__/_ensure_model (no torch needed)
-    s.device, s.score_threshold, s.mask_threshold = "cpu", 0.4, 0.5
+    s.device, s.score_threshold, s.mask_threshold, s.side_share = "cpu", 0.4, 0.5, 0.25
     s._model, s._processor = _Model(), _Proc()
     s._kept = None
     return s
@@ -196,3 +196,13 @@ def test_a_thing_mark_is_its_name_inside_the_box():
         assert kw["vision_embeds"] == "vision-marker"
         assert "pixel_values" not in kw
     assert s._model.encoder_calls == 1
+
+
+def test_sam3_picks_one_thing_by_its_side():
+    s = _seg()
+    regions = _segment(s, ["pos:left:thing", "pos:bottom:thing"])
+    assert [r.name for r in regions] == ["pos:left:thing", "pos:bottom:thing"]
+    left, bottom = regions
+    assert int(left.mask.sum()) == 9 and left.mask[:3, :3].all() and left.instance_count == 1
+    assert int(bottom.mask.sum()) == 9 and bottom.mask[3:, 3:].all()
+    assert s._processor.texts == ["thing", "thing"]       # the word, never the position's name

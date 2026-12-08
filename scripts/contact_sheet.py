@@ -217,8 +217,7 @@ def _render(pipe: Pipeline | None, path: str, out_dir: str, image=None) -> tuple
             with tempfile.TemporaryDirectory(dir=out_dir) as staging:
                 jpg_tmp, mask_tmp, side_tmp = [os.path.join(staging, os.path.basename(x)) for x in (jpg, mask_path, side)]
                 np.savez_compressed(mask_tmp, **masks)
-                emit.write_image(rgb, jpg_tmp, "jpeg", pipe.cfg.quality, grain=emit.grain_args(res, pipe.cfg),
-                                 geometry=res.geometry)
+                emit.write_image(rgb, jpg_tmp, "jpeg", pipe.cfg.quality, **emit.finish_args(res, pipe.cfg))
                 emit.write_sidecar(res, side_tmp)
                 if os.path.exists(side):
                     os.unlink(side)

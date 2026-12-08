@@ -434,6 +434,8 @@ a stub pipeline, then sets `pipe.segmenter = Fake(masks)` and `pipe.cfg` to a co
   subjects far apart put a crop between them, and `autoedit adjust` cannot move the frame.
 - **Tools that write their own pictures** show the edit without geometry: `scripts/blindtest.py`,
   `autoedit calibrate`, `experiments.py`, the safety workflow. A genre (F30) cannot set straighten.
+  Since [F77](F77-one-render-path-for-the-evaluation-tools.md) the blind test (every slot of a
+  photo framed alike) and `calibrate` show it; `experiments.py` and the safety workflow still do not.
 
 ## Proposed plan row
 

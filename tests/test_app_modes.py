@@ -43,3 +43,11 @@ def test_the_scene_choices_are_the_engines():
     offered = re.findall(r"\['([a-z]*)', '", block)
     engine = [value for part in get_args(RunConfig.model_fields["scene"].annotation) for value in get_args(part)]
     assert offered[0] == "" and sorted(offered[1:]) == sorted(engine), (offered, engine)
+
+
+def test_automatic_result_compares_explains_and_opens():
+    _run("automatic_result.cjs")
+
+
+def test_automatic_offers_to_finish_an_unfinished_export():
+    _run("batch_resume.cjs")

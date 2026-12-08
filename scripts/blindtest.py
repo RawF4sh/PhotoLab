@@ -70,7 +70,7 @@ STRATA = ("dark", "mid", "bright")
 
 
 def make_config(configs_dir=None, backend=None, device=None, style=None, intensity=None,
-                raw_mode=None, quality=None):
+                raw_mode=None, quality=None, genre=None):
     """Build a RunConfig via the normal CLI loader, with everything defaulting to None so we only
     override what the harness exposes (the loader broke on the old stub's partial namespace)."""
     ns = argparse.Namespace()
@@ -87,6 +87,7 @@ def make_config(configs_dir=None, backend=None, device=None, style=None, intensi
     ns.intensity = intensity
     ns.raw_mode = raw_mode
     ns.quality = quality
+    ns.genre = genre
     return load_run_config(ns)
 
 
@@ -525,12 +526,17 @@ def render(corpus: str, out: str, cfg, seed: int = 7, limit: int | None = None,
             slots, local_rows, local_metrics, local_sidecars = [], [], [], []
             src_d = tm.describe(work.rgb) if metrics else None
             cam_d = tm.describe(cam_rgb) if metrics and cam_rgb is not None else None
+            # D2 (F77): one frame for every slot of the photo, the geometry of the autoedit result
+            frame = next((res.geometry for m, (_rgb, res) in variants.items()
+                          if m == "autoedit" and res is not None), None)
             for slot, method in enumerate(order):
                 rgb, result = variants[method]
                 if rgb is None or not np.isfinite(rgb).all():
                     raise ValueError(f"{method} produced missing or invalid pixels")
                 relative = f"{pid}/slot{slot}.jpg"
-                save_image(rgb, str(Path(out) / relative), "jpeg", quality)
+                slot_cfg = getattr(pipes.get(method), "cfg", cfg)
+                grain = emit.grain_args(result, slot_cfg) if result is not None else None
+                emit.write_image(rgb, str(Path(out) / relative), "jpeg", quality, geometry=frame, grain=grain)
                 if result is not None:
                     sidecar = f"{pid}/slot{slot}.autoedit.json"
                     emit.write_sidecar(result, str(Path(out) / sidecar))
@@ -955,6 +961,7 @@ def main() -> int:
     ap.add_argument("--backend", choices=["stub", "sam3"], default=None)
     ap.add_argument("--device", default=None)
     ap.add_argument("--style", default=None)
+    ap.add_argument("--genre", default=None, help="genre pack, as `autoedit run --genre` (F77)")
     ap.add_argument("--intensity", type=float, default=None)
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--limit", type=int, default=None)
@@ -995,9 +1002,12 @@ def main() -> int:
     if bool(args.configs_a) != bool(args.configs_b):
         ap.error("--configs-a and --configs-b must be given together")
 
-    cfg = make_config(args.configs_dir or paths.configs_dir(), backend=args.backend,
-                      device=args.device, style=args.style, intensity=args.intensity,
-                      raw_mode=args.raw_mode, quality=args.quality)
+    try:
+        cfg = make_config(args.configs_dir or paths.configs_dir(), backend=args.backend,
+                          device=args.device, style=args.style, intensity=args.intensity,
+                          raw_mode=args.raw_mode, quality=args.quality, genre=args.genre)
+    except ValueError as exc:       # an unknown --genre: one line, as `autoedit run` says it
+        ap.error(str(exc))
     common = dict(seed=args.seed, limit=args.limit, max_px=args.max_px, per_stratum=args.stratify,
                   burst_gap=args.burst_gap, metrics=args.metrics, quality=args.quality,
                   manifest_path=args.manifest, split=args.split,
@@ -1012,10 +1022,10 @@ def main() -> int:
         if args.configs_a:
             cfg_a = make_config(args.configs_a, backend=args.backend, device=args.device,
                                 style=args.style, intensity=args.intensity, raw_mode=args.raw_mode,
-                                quality=args.quality)
+                                quality=args.quality, genre=args.genre)
             cfg_b = make_config(args.configs_b, backend=args.backend, device=args.device,
                                 style=args.style, intensity=args.intensity, raw_mode=args.raw_mode,
-                                quality=args.quality)
+                                quality=args.quality, genre=args.genre)
         else:
             cfg_a = cfg.model_copy(update={"rules_path": args.rules_a,
                                            **({"looks_path": args.looks_a} if args.looks_a else {})})

@@ -10,8 +10,12 @@
 #               light the finder located). A place is one target per clause, never mixed with an
 #               object; it is blended on its own, like a vignette. Where it lies on skin or snow
 #               that the run found, that part gets the change after their policy ([shapes] guard).
+# [positions]   words that name a side ("the leftmost tree", F76): of everything with that name the run
+#               finds, the one that lies furthest to that side.
 # [sizes]       words that scale the extent of the place of their clause (a place only).
 # [amounts]     words that scale the deltas of their clause.
+# [numbers]     a typed amount ("by 20 %", "+1 stop", "half a stop", F76) that takes the place of the
+#               verb's own step.
 # [limits]      ceiling (absolute value) for the SUM of instruction deltas on one target, per op.
 # [target]      gating for an instructed concept that has no [concept.X] entry in concepts.toml,
 #               and the smallest overlap, as a fraction of the frame, that becomes its own cell.
@@ -158,6 +162,17 @@ shape = "glow"
 radius_scale = 4.0
 min_radius = 0.08
 
+[positions]
+# "the left tree", "the boat on the right" (F76): of everything with that name the run finds, the
+# one whose middle lies furthest to that side; a lone one only when its middle lies on that half of
+# the frame. The words of the places left, right, top and bottom mean the same in a clause that
+# names a thing, unless "of" follows them: "the top of the mountain" asks for a part of a thing and
+# is not understood. These words name a side only:
+left = ["leftmost", "left-hand", "far left"]
+right = ["rightmost", "right-hand", "far right"]
+top = ["topmost", "uppermost", "upper", "highest"]
+bottom = ["bottommost", "lowermost", "lower", "lowest"]
+
 [sizes]
 # Scale a place's extent (a gradient's reach, an oval's radii, a glow's radius). One per clause.
 "bigger" = 1.5
@@ -185,6 +200,29 @@ min_radius = 0.08
 "a lot" = 1.6
 "strongly" = 1.6
 "way" = 1.6
+
+[numbers]
+# Typed amounts (F76): "by 20 %", "+1 stop", "half a stop". A number with one of these units takes
+# the place of the verb's own step. It needs a verb that changes one op. A percent changes the light
+# for exposure (20 % brighter = log2(1.2) EV) and the op's own scale for the rest (saturation +20 =
+# 20 % more colour); a stop is exposure only. The ceilings under [limits] still apply.
+percent = ["%", "percent", "per cent", "pct"]
+stops = ["stop", "stops", "ev", "f-stop", "f-stops"]
+change = ["by"]          # the word before a number that marks a change ("by 20 %")
+level = ["to"]           # the word that marks a level ("to 20 %"), which an instruction never sets
+[numbers.words]          # a number written as a word, before its unit. "a" and "an" count only
+                         # after a word of `change` ("by a stop"): "a stop sign" is not an amount
+"a" = 1.0
+"an" = 1.0
+"one" = 1.0
+"two" = 2.0
+"three" = 3.0
+"half" = 0.5
+"a half" = 0.5
+"a third" = 0.3333
+"one third" = 0.3333
+"two thirds" = 0.6667
+"a quarter" = 0.25
 
 [limits]
 exposure = 0.75

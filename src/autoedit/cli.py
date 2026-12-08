@@ -715,19 +715,23 @@ def _cmd_doctor(args) -> int:
 
         dev = pick_device("auto")
         print(f"    torch: available, device(auto) -> {dev}")
-        try:
-            from transformers import Sam3Model, Sam3Processor  # noqa: F401
+        from .segment import sam3
 
+        if sam3.importable():
             print("    sam3 backend: ready (Transformers has SAM 3).")
             print("      weights are gated (Meta custom SAM License — not MIT; check terms before "
                   "commercial use); `autoedit models status` names what is missing.")
             if dev == "mps":
                 print("      apple silicon: runs on mps; PYTORCH_ENABLE_MPS_FALLBACK is on for "
                       "ops MPS lacks.")
-        except Exception as e:
-            print(f"    sam3 backend: torch OK but Transformers>=5.12 w/ SAM 3 missing ({e})")
+        elif not sam3.transformers_has_sam3():
+            print(f"    sam3 backend: torch OK but Transformers>=5.12 w/ SAM 3 missing ({sam3.import_problem()})")
             from . import models
             print(f"    -> {models.install_hint()[2:]}")
+        else:
+            print(f"    sam3 backend: SAM 3 does not load in this Python: {sam3.import_problem()}")
+            print("    -> its packages are installed; the one named above does not load here. "
+                  "The stub is used until it does.")
     except Exception as e:
         print(f"    torch/sam3: NOT available ({e})")
         print("    -> the stub backend works now; for SAM 3: Settings › Object selection setup in the "
@@ -916,7 +920,18 @@ def _cmd_models(args) -> int:
             print(f"step: weights (about {st['weights_gb']} GB): `hf auth login` (or set HF_TOKEN), "
                   "then `autoedit models download`")
         if not steps:
-            print("setup: nothing is missing")
+            if resolve_backend("auto") == "sam3":
+                print("setup: nothing is missing")
+            else:
+                from .segment import sam3
+                problem = sam3.import_problem() or (
+                    "" if sam3.transformers_has_sam3() else "Transformers has no SAM 3 (5.12 or later is needed)")
+                if problem:
+                    print(f"setup: everything is installed, but SAM 3 does not load in this Python: {problem}. "
+                          "The stub is used until it loads.")
+                else:                    # the weights sit in another revision than the config it reads
+                    print("setup: everything is installed, but the cached SAM 3 revision has no weights file; "
+                          "`autoedit models download` fetches it. The stub is used until then.")
         return 0
     try:
         if args.models_cmd == "install":

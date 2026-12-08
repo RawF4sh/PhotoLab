@@ -10,13 +10,15 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import threading
 import time
 import uuid
 from dataclasses import dataclass, field
 
-from .. import consistency, emit
+from .. import consistency, emit, instructions
 from ..imageio import is_supported
+from ..segment.base import parse_mark
 from . import edit_steps
 
 
@@ -38,6 +40,7 @@ class Item:
     error: str = ""
     ms: float = 0.0
     quality_warn: str = ""
+    not_found: list[str] = field(default_factory=list)   # typed things this photo did not have (does not mark it for review)
     object_checks: dict[str, bool] = field(default_factory=dict)
     ai_status: str = ""
     ai_reason: str = ""
@@ -66,6 +69,7 @@ class Job:
     default_change_notes: tuple = ()
     photo_change_notes: dict | None = None
     photo_options: dict | None = None  # persisted look, neutral/reference and slider offsets per photo
+    request: dict | None = None        # what start received, kept in the export folder's record (F74); None: no record
 
 
 _JOBS: dict[str, Job] = {}
@@ -316,7 +320,7 @@ class _AutomaticAI:
 
 
 def start(input_dir, files, out_dir, opts, configs_dir=None, profile=None, photo_edits=None,
-          photo_marks=None, photo_hide=None, photo_options=None) -> Job:
+          photo_marks=None, photo_hide=None, photo_options=None, keep: dict | None = None) -> Job:
     # An omitted selection means scan the folder; an explicit [] means no photos selected.
     srcs = list(files) if files is not None else _list_images(input_dir)
     if not srcs:                     # empty/bad dir → surface an error (was a silent 0-item "done")
@@ -325,6 +329,8 @@ def start(input_dir, files, out_dir, opts, configs_dir=None, profile=None, photo
     ai = None
     opts.pop("gemini_api_key", None)
     opts.pop("assist_prompt", None)
+    # For the record: no key and no cloud (_NOT_KEPT), edit_steps not yet folded.
+    plain = {k: v for k, v in opts.items() if k not in _NOT_KEPT}
     if "ai_edit" in opts:
         ai = _AutomaticAI.from_request(opts.pop("ai_edit"), opts.get("local_only", False))
         # Only the explicit suggestion call may use a cloud service in this mode.
@@ -345,7 +351,11 @@ def start(input_dir, files, out_dir, opts, configs_dir=None, profile=None, photo
         out_dir = os.path.join(base, "AutoEdit Exports")
     job = Job(id=uuid.uuid4().hex[:12], out_dir=out_dir, opts=dict(folded),
               default_change_notes=tuple(default_notes), photo_change_notes=notes,
-              items=[Item(name=os.path.basename(s), src=s) for s in srcs], created=time.time())
+              items=[Item(name=os.path.basename(s), src=s, **(keep or {}).get(s, {})) for s in srcs],
+              created=time.time())
+    if not ai:
+        job.request = {"input_dir": input_dir, "files": srcs, "opts": plain, "photo_edits": photo_edits,
+                       "photo_marks": photo_marks, "photo_hide": photo_hide, "photo_options": photo_options}
     job.photo_edits = edits
     job.photo_marks = marks
     job.photo_hide = hides
@@ -355,6 +365,155 @@ def start(input_dir, files, out_dir, opts, configs_dir=None, profile=None, photo
         _prune_locked()
     threading.Thread(target=_run, args=(job, configs_dir, profile, ai), daemon=True).start()
     return job
+
+
+RECORD = ".autoedit-batch.json"      # F74: what an interrupted batch needs to be finished, in its export folder
+# Never kept and never taken from a record: a key, consent to the cloud, a decider that would use it,
+# Gemini's request (manual_stage.issue drops the same), and what `start` gets as its own arguments.
+_NOT_KEPT = ("api_key", "allow_cloud", "decider", "ai_edit", "gemini_api_key", "assist_prompt",
+             "input_dir", "out_dir", "files", "photo_edits", "photo_marks", "photo_hide", "photo_options")
+# What the result screen shows of a photo exported before the stop, with the type it must have.
+_SHOWN = {"scene": str, "warn": str, "quality_warn": str, "scene_how": str, "style": str,
+          "ai_status": str, "ai_reason": str, "auto_simple": bool, "ms": (int, float)}
+_RESUME = threading.Lock()           # one Finish it at a time: two clicks must not start two batches
+
+
+def _save_record(job: Job) -> None:
+    # ponytail: the whole record is rewritten after each photo; split the request from the progress
+    # if batches with thousands of per-photo settings appear.
+    if job.request is None:
+        return
+    items = []
+    for i in job.items:
+        row = {"src": i.src, "out": i.out,
+               "status": i.status if i.status in ("finished", "review", "failed") else "waiting"}
+        if i.status in ("finished", "review"):
+            row.update({k: getattr(i, k) for k in _SHOWN}, not_found=list(i.not_found))
+        items.append(row)
+    tmp = ""
+    try:
+        fd, tmp = tempfile.mkstemp(dir=job.out_dir, prefix=RECORD + ".", suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump({"version": 1, "created": job.created, "request": job.request, "items": items}, fh)
+        os.replace(tmp, os.path.join(job.out_dir, RECORD))
+    except (OSError, TypeError, ValueError):   # a record must never fail a batch
+        if tmp:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+
+
+def _end_record(job: Job) -> None:
+    """A batch that ends or is stopped leaves no record; one that ends with an error keeps it."""
+    if job.status == "error":
+        _save_record(job)
+    elif job.status in ("done", "cancelled"):
+        try:
+            os.remove(os.path.join(job.out_dir, RECORD))
+        except OSError:
+            pass
+
+
+def _kept(item: Item) -> bool:
+    """An item that was exported already and whose export is still there (a failed photo is edited again)."""
+    return item.status in ("finished", "review") and bool(item.out) and os.path.exists(item.out)
+
+
+def _inside(out, out_dir: str) -> str | None:
+    """A record's export path spelled from `out_dir`, as the resumed batch names its files (a link or
+    another spelling of the folder would not match), or None when it is no file inside out_dir."""
+    if not isinstance(out, str) or not out:
+        return None
+    try:
+        rel = os.path.relpath(os.path.realpath(out), os.path.realpath(out_dir))
+    except ValueError:               # another drive
+        return None
+    if rel == os.pardir or rel.startswith(os.pardir + os.sep) or os.path.isabs(rel):
+        return None
+    path = os.path.join(out_dir, rel)
+    return path if os.path.isfile(path) else None
+
+
+def _read_record(out_dir: str) -> dict:
+    """The record of `out_dir`, its shape checked: it is only a file in a folder."""
+    with open(os.path.join(out_dir, RECORD), encoding="utf-8") as fh:
+        try:
+            rec = json.load(fh)
+        except ValueError as e:
+            raise ValueError(f"the record in {out_dir} cannot be read") from e
+    req = rec.get("request") if isinstance(rec, dict) else None
+    if not (isinstance(req, dict) and rec.get("version") == 1
+            and isinstance(req.get("files"), list) and all(isinstance(f, str) for f in req["files"])
+            and isinstance(req.get("input_dir"), (str, type(None))) and isinstance(req.get("opts", {}), dict)
+            and all(isinstance(req.get(k), (dict, type(None)))
+                    for k in ("photo_edits", "photo_marks", "photo_hide", "photo_options"))
+            and isinstance(rec.get("items"), list)
+            and all(isinstance(i, dict) and isinstance(i.get("src"), str) for i in rec["items"])):
+        raise ValueError(f"the record in {out_dir} cannot be read")
+    return rec
+
+
+def _running_in(out_dir: str) -> bool:
+    here = os.path.realpath(out_dir)
+    with _LOCK:
+        return any(j.status in ("running", "paused") and os.path.realpath(j.out_dir) == here
+                   for j in _JOBS.values())
+
+
+def unfinished(folder: str) -> list[dict]:
+    """Batches left unfinished in `folder`'s "AutoEdit Exports": the folder itself (the Folder
+    view's batches) and its direct sub-folders (Automatic edit's), newest first. A batch running
+    in this process is left out. Each: out_dir, created, total, done (photos whose export exists)."""
+    root = os.path.join(folder, "AutoEdit Exports")
+    if not os.path.isdir(root):
+        return []
+    found = []
+    for d in [root, *(os.path.join(root, n) for n in sorted(os.listdir(root)))]:
+        if not os.path.isfile(os.path.join(d, RECORD)) or _running_in(d):
+            continue
+        try:
+            rec = _read_record(d)
+        except (OSError, ValueError):
+            continue
+        created = rec.get("created")
+        found.append({"out_dir": d, "created": created if isinstance(created, (int, float)) else 0,
+                      "total": len(rec["items"]),
+                      "done": sum(1 for i in rec["items"] if i.get("status") in ("finished", "review")
+                                  and _inside(i.get("out"), d))})
+    return sorted(found, key=lambda b: b["created"], reverse=True)
+
+
+def resume(out_dir: str, configs_dir=None, profile=None) -> Job:
+    """Finish an unfinished batch: the same request, the photos already exported kept."""
+    rec = _read_record(out_dir)
+    req = rec["request"]
+    from .service import ensure_allowed      # a record is only a file: what it names must be approved too
+    ensure_allowed(req.get("input_dir"), *req["files"])
+    keep = {}
+    for i in rec["items"]:
+        out = _inside(i.get("out"), out_dir) if i.get("status") in ("finished", "review") else None
+        if out:
+            seen = i.get("not_found")
+            keep[i["src"]] = {"status": i["status"], "out": out,
+                              **{k: i[k] for k, kind in _SHOWN.items() if isinstance(i.get(k), kind)},
+                              **({"not_found": seen} if isinstance(seen, list)
+                                 and all(isinstance(t, str) for t in seen) else {})}
+    opts = {k: v for k, v in (req.get("opts") or {}).items() if k not in _NOT_KEPT}
+    with _RESUME:
+        if _running_in(out_dir):
+            raise ValueError("a batch is still running into this folder")
+        return start(req.get("input_dir"), req["files"], out_dir, opts, configs_dir, profile,
+                     req.get("photo_edits"), req.get("photo_marks"), req.get("photo_hide"),
+                     req.get("photo_options"), keep=keep)
+
+
+def forget(out_dir: str) -> None:
+    """Remove the record of an unfinished batch; its exports stay."""
+    try:
+        os.remove(os.path.join(out_dir, RECORD))
+    except FileNotFoundError:
+        pass
 
 
 def _note_input_dir(out_dir: str, srcs: list[str]) -> None:
@@ -376,6 +535,7 @@ def _run(job: Job, configs_dir, profile=None, ai=None) -> None:
 
         cfg = make_cfg(job.opts, configs_dir, profile)
         os.makedirs(job.out_dir, exist_ok=True)
+        _save_record(job)
         _note_input_dir(job.out_dir, [it.src for it in job.items])
         pipe = build_pipeline(cfg)       # resident model, shared with the preview endpoint
         pipe.use_mask_cache(job.out_dir)
@@ -423,7 +583,7 @@ def _run(job: Job, configs_dir, profile=None, ai=None) -> None:
                     biases.update(consistency.plan(group, chosen, engine))
 
         durs: list[float] = []
-        taken: set[str] = set()          # de-dupe same-stem outputs across the job's source list
+        taken: set[str] = set(it.out for it in job.items if _kept(it))   # de-dupe same-stem outputs across the job's source list
         sources = emit.source_ids(it.src for it in job.items)   # no export may land on an input
         manual = set()
         for folder in {os.path.dirname(os.path.abspath(it.src)) for it in job.items}:
@@ -431,13 +591,17 @@ def _run(job: Job, configs_dir, profile=None, ai=None) -> None:
         for i, item in enumerate(job.items):
             if job.cancelled:
                 job.status = "cancelled"
+                _end_record(job)
                 return
             while job.paused and not job.cancelled:
                 time.sleep(0.15)
             if job.cancelled:
                 job.status = "cancelled"
+                _end_record(job)
                 return
             job.cur = i
+            if _kept(item):              # exported before a restart (F74)
+                continue
             item.status = "editing"
             t0 = time.time()
             try:
@@ -464,6 +628,7 @@ def _run(job: Job, configs_dir, profile=None, ai=None) -> None:
                     opts, ai_status, ai_reason, ai_notes = ai.refine(item.src, preview, table, configs_dir, profile)
                     if job.cancelled:
                         item.status, job.status = "waiting", "cancelled"
+                        _end_record(job)
                         return
                 photo_adjs += settings_adjustments(opts.get("photo_settings"))
                 region_offsets = opts.get("region_settings") or {}
@@ -500,6 +665,9 @@ def _run(job: Job, configs_dir, profile=None, ai=None) -> None:
                 item.ai_status, item.ai_reason = ai_status, ai_reason
                 item.status, item.quality_warn = _safety(result)
                 item.warn = item.quality_warn
+                item.not_found = sorted({instructions.shown(a.target) for a in result.adjustments
+                                         if a.source and a.scope != "look" and not a.resolved_only
+                                         and a.status == "not_found" and not parse_mark(a.target)})
                 if change_notes:
                     item.object_checks = {adj.target: adj.status != "not_found" for adj in result.adjustments
                                           if adj.resolved_only and adj.status and adj.target in region_offsets}
@@ -513,12 +681,15 @@ def _run(job: Job, configs_dir, profile=None, ai=None) -> None:
             item.ms = (time.time() - t0) * 1000.0
             durs.append(item.ms)
             job.avg_ms = sum(durs) / len(durs)
+            _save_record(job)
         job.status = "done"
+        _end_record(job)
     except Exception as e:               # model load / config error → fail the whole job
         job.status = "error"
         for it in job.items:
             if it.status in ("waiting", "editing"):
                 it.status, it.error = "failed", str(e)
+        _end_record(job)
 
 
 def get(job_id: str) -> Job | None:
@@ -557,6 +728,7 @@ def snapshot(job: Job) -> dict:
                    "object_checks": i.object_checks, "error": i.error,
                    **({"auto_simple": i.auto_simple} if i.auto_simple is not None else {}),
                    **({"style": i.style} if i.style else {}),
+                   **({"not_found": i.not_found} if i.not_found else {}),
                    **({"auto_shoot": i.auto_shoot, "reopen": i.reopen} if i.auto_shoot else {}),
                    **({"ai_status": i.ai_status} if i.ai_status else {}),
                    **({"ai_reason": i.ai_reason} if i.ai_reason else {})} for i in job.items],

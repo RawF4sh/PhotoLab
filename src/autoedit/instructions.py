@@ -21,7 +21,7 @@ from .concepts import ConceptMeta
 from .contract import Adjustment, DetectedConcept, Settings
 from .edit import glow_alpha, gradient_alpha, radial_alpha
 from .edit.ops import OP_BOUNDS, OP_NAMES
-from .segment.base import MARK, RegionMask, mark_name, parse_mark
+from .segment.base import MARK, SIDES, RegionMask, mark_name, parse_mark, parse_position, position_name
 from .segment.resolve import ResolvedRegions, resolve
 
 GLOBAL = "global"
@@ -37,6 +37,15 @@ _PLACE_SHAPES = ("gradient", "oval", "oval_outside", "glow")
 
 def is_place(target: str) -> bool:
     return target.startswith(PLACE)
+
+
+def shown(target: str) -> str:
+    """A target as a summary names it: a place reads "the light", not "place:light"; a positioned
+    thing reads "the left tree", not "pos:left:tree"."""
+    pos = parse_position(target)
+    if pos:
+        return f"the {pos[0]} {pos[1]}"
+    return "the " + target[len(PLACE):] if is_place(target) else target
 
 
 def _toks(text: str) -> tuple[str, ...]:
@@ -69,6 +78,13 @@ class Vocab:
     verb_place: dict[str, str] = field(default_factory=dict)  # verb -> place of a clause with no target
     places: dict[str, dict] = field(default_factory=dict)     # place name -> shape and its numbers
     place_words: tuple = ()     # ((tokens, place name), ...), longest phrase first
+    where_words: tuple = ()     # ((tokens, ("place", name) | ("side", side)), ...), longest phrase first (F76)
+    number_re: re.Pattern | None = None     # a typed amount in raw text (F76)
+    percent_units: frozenset = frozenset()
+    stop_units: frozenset = frozenset()
+    change_words: frozenset = frozenset()
+    level_words: frozenset = frozenset()
+    number_words: dict[str, float] = field(default_factory=dict)
     amount_words: tuple = ()    # ((tokens, scale), ...), longest phrase first
     size_words: tuple = ()      # ((tokens, size factor), ...), longest phrase first
     limits: Settings = field(default_factory=dict)
@@ -77,7 +93,7 @@ class Vocab:
     reject: frozenset = frozenset()
     global_words: frozenset = frozenset()
     policy: dict[str, str] = field(default_factory=dict)
-    segment_split: re.Pattern = re.compile(r"[.,;!?\n]+")
+    segment_split: re.Pattern = re.compile(r"(?:[;!?\n]|(?<![0-9])[.,]|[.,](?![0-9]))+")
     part_split: re.Pattern | None = None
     max_target_words: int = 4
     max_target_chars: int = 40
@@ -86,6 +102,34 @@ class Vocab:
     min_cell_coverage: float = 0.002
     marks: dict = field(default_factory=lambda: dict(_MARK_DEFAULTS))   # [marks] (F37)
     shape_guard: bool = True                                           # guard under [shapes]
+
+
+def _number_pattern(numbers: dict, determiners=()) -> re.Pattern | None:
+    """A typed amount in raw text: [by|to] [sign] number [of a] unit (F76). A number word that is
+    also a determiner ("a", "an") counts only after a change word: "by a stop" is one stop, "a stop
+    sign" is a thing."""
+    units = [*numbers.get("percent", []), *numbers.get("stops", [])]
+    if not units:
+        return None
+
+    def alt(words):                 # a word needs \b on both sides, a symbol does not
+        return "|".join(rf"\b{re.escape(w)}\b" if w[:1].isalnum() else re.escape(w)
+                        for w in sorted(words, key=len, reverse=True))
+    num = r"[0-9]+\s*/\s*[0-9]+|[0-9]+(?:[.,][0-9]+)?|\.[0-9]+"
+    words = list(numbers.get("words", {}))
+    plain = [w for w in words if w not in determiners]       # "half", "one", "a third"
+    bare = [w for w in words if w in determiners]            # "a", "an"
+    if plain:
+        num += "|" + alt(plain)
+    preps = [*numbers.get("change", []), *numbers.get("level", [])]
+    prep = rf"(?:(?P<prep>{alt(preps)})\s+)?" if preps else ""
+    lead = rf"{prep}(?P<sign>[+\-\u2212])?\s*(?P<num>{num})"
+    change = numbers.get("change", [])
+    if bare and change:
+        lead = rf"(?:{lead}|(?P<wprep>{alt(change)})\s+(?P<wnum>{alt(bare)}))"
+    return re.compile(
+        rf"(?<![\w.,/])(?<!\band\s){lead}"
+        rf"(?:\s+(?:of\s+)?an?\b)?\s*(?P<unit>{alt(units)})(?![\w%])")
 
 
 def load_vocab(path: str) -> Vocab:
@@ -117,6 +161,18 @@ def load_vocab(path: str) -> Vocab:
             raise ValueError(f"instructions.toml: verb {name!r} uses unknown ops {bad}")
         verbs[name] = ops
         words += [(_toks(w), name) for w in body.get("words", [name])]
+    where = [(t, ("place", n)) for t, n in place_words]
+    for side, side_words in data.get("positions", {}).items():
+        if side not in SIDES or side not in places:
+            raise ValueError(f"instructions.toml: [positions] {side!r} is not a side that is also a place {SIDES}")
+        where += [(_toks(w), ("side", side)) for w in side_words]
+    numbers = data.get("numbers", {})
+    number_words = {}
+    for w, v in numbers.get("words", {}).items():
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v <= 0:
+            raise ValueError(f"instructions.toml: [numbers.words] {w!r} must be a positive number")
+        number_words[str(w).lower()] = float(v)
+    numbers = {**numbers, "words": number_words}
     amounts = [(_toks(w), float(v)) for w, v in data.get("amounts", {}).items()]
     sizes = [(_toks(w), float(v)) for w, v in data.get("sizes", {}).items()]
     longest = lambda item: -len(item[0])  # noqa: E731
@@ -126,11 +182,12 @@ def load_vocab(path: str) -> Vocab:
         marks[k] = tuple(str(w).lower() for w in v) if isinstance(v, list) else float(v)
 
     def alternation(words):                 # a word needs \b on both sides, a symbol does not
-        return "|".join(rf"\b{re.escape(w)}\b" if w[:1].isalnum() else re.escape(w) for w in words)
+        return "|".join(rf"\b{re.escape(w)}\b" if w[:1].isalnum() else re.escape(w) + r"(?!\s*[0-9.])"
+                        for w in words)     # a sign before a digit is part of a number ("+1 stop")
 
     seps = [str(w).lower() for w in parser.get("separators", [])]
     joins = [str(w).lower() for w in parser.get("joiners", [])]
-    segment_split = re.compile(r"[.,;!?\n]+" + ("|" + alternation(seps) if seps else ""))
+    segment_split = re.compile(r"(?:[;!?\n]|(?<![0-9])[.,]|[.,](?![0-9]))+" + ("|" + alternation(seps) if seps else ""))
     part_split = re.compile(alternation(joins)) if joins else None
     return Vocab(
         verbs=verbs,
@@ -138,6 +195,13 @@ def load_vocab(path: str) -> Vocab:
         verb_place=verb_place,
         places=places,
         place_words=tuple(sorted(place_words, key=longest)),
+        where_words=tuple(sorted(where, key=longest)),
+        number_re=_number_pattern(numbers, frozenset(parser.get("determiners", []))),
+        percent_units=frozenset(str(w).lower() for w in numbers.get("percent", [])),
+        stop_units=frozenset(str(w).lower() for w in numbers.get("stops", [])),
+        change_words=frozenset(str(w).lower() for w in numbers.get("change", [])),
+        level_words=frozenset(str(w).lower() for w in numbers.get("level", [])),
+        number_words=number_words,
         amount_words=tuple(sorted(amounts, key=longest)),
         size_words=tuple(sorted(sizes, key=longest)),
         limits={k: float(v) for k, v in data.get("limits", {}).items()},
@@ -169,6 +233,62 @@ def _take(tokens: list, table) -> list:
                 found.append((i, value))
                 tokens[i:i + n] = [None] * n
     return [value for _i, value in sorted(found, key=lambda item: item[0])]
+
+
+def _typed(chunk: str, vocab: Vocab) -> tuple[str, list[tuple]]:
+    """`chunk` with every typed amount blanked, and the amounts in text order as
+    (kind, value, sign, prep): kind "percent" or "stops", sign +1, -1 or 0, prep "change", "level"
+    or "" (F76). Run on raw text: `_toks` would drop the %, the sign and the decimal point."""
+    if vocab.number_re is None:
+        return chunk, []
+    found = []
+    for m in vocab.number_re.finditer(chunk):
+        g = m.groupdict()
+        num = g.get("num") or g.get("wnum")
+        if "/" in num:
+            a, b = (float(x) for x in num.split("/"))
+            value = a / b if b else 0.0
+        elif num in vocab.number_words:
+            value = vocab.number_words[num]
+        else:
+            value = float(num.replace(",", "."))
+        sign = {"+": 1, "-": -1, "\u2212": -1}.get(m.group("sign"), 0)
+        prep = g.get("prep") or g.get("wprep") or ""
+        found.append(("percent" if m.group("unit") in vocab.percent_units else "stops", value, sign,
+                      "change" if prep in vocab.change_words else "level" if prep in vocab.level_words else ""))
+    return vocab.number_re.sub(" ", chunk), found
+
+
+def _part_of(tokens, where_words, stop=frozenset()) -> bool:
+    """Some place or side phrase is followed by "of", directly or after one filler word: "the top of
+    the mountain", "the left part of the sky" (a part of a thing, F76)."""
+    def of_after(j):
+        return tokens[j:j + 1] == ["of"] or (j < len(tokens) and tokens[j] in stop and tokens[j + 1:j + 2] == ["of"])
+    return any(tuple(tokens[i:i + len(phrase)]) == phrase and of_after(i + len(phrase))
+               for phrase, _name in where_words for i in range(len(tokens) - len(phrase) + 1))
+
+
+def _ops(verb_ops: Settings, amount) -> Settings | str:
+    """The deltas of one clause: the verb's step scaled by an amount word, or a typed number (F76).
+    A string is the reason a number cannot be used."""
+    if not isinstance(amount, tuple):
+        scale = 1.0 if amount is None else amount
+        return {op: delta * scale for op, delta in verb_ops.items()}
+    kind, n, sign, prep = amount
+    if prep == "level":
+        return "a number is a change, not a level: say by 20 %"
+    if len(verb_ops) != 1:
+        return "a number needs a verb that changes one thing"
+    (op, step), = verb_ops.items()
+    if kind == "stops" and op != "exposure":
+        return "a stop is a change of brightness"
+    if sign * step < 0:
+        return "the sign goes against the verb"
+    if n <= 0 or (kind == "percent" and op == "exposure" and step < 0 and n >= 100):
+        return "the number is out of range"
+    if kind == "percent" and op == "exposure":
+        return {op: math.log2(1 + n / 100) if step > 0 else math.log2(1 - n / 100)}
+    return {op: math.copysign(n, step)}
 
 
 def _canonical(concept: str, known: set[str], vocab: Vocab) -> str | None:
@@ -375,16 +495,20 @@ def parse(text: str | None, vocab: Vocab, known=(), mark=None) -> tuple[list[Adj
         if not seg_tokens:
             continue
         parts = []
-        rejected = many_amounts = many_places = place_and_object = False
+        rejected = many_amounts = many_places = place_and_object = many_positions = stray_number = False
         n_sizes = 0
         for chunk in (vocab.part_split.split(segment) if vocab.part_split else [segment]):
+            chunk, typed = _typed(chunk, vocab)
             tokens = list(_toks(chunk))
+            part_of = _part_of(tokens, vocab.where_words, vocab.stop)
             verbs = _take(tokens, vocab.verb_words)
-            amounts = _take(tokens, vocab.amount_words)
+            amounts = typed + _take(tokens, vocab.amount_words)
             many_amounts = many_amounts or len(amounts) > 1
             sizes = _take(tokens, vocab.size_words)
             n_sizes += len(sizes)
-            places = _take(tokens, vocab.place_words)   # after the verbs: "sun glow" is a verb
+            found_where = _take(tokens, vocab.where_words)   # after the verbs: "sun glow" is a verb
+            places = [n for kind, n in found_where if kind == "place"]
+            positions = [n for kind, n in found_where if kind == "side"]
             many_places = many_places or len(places) > 1
             rest = [t for t in tokens if t is not None]
             # After the verb phrases are taken: "less saturated" is a verb, a stray "less" is not.
@@ -393,6 +517,11 @@ def parse(text: str | None, vocab: Vocab, known=(), mark=None) -> tuple[list[Adj
             det = any(t in vocab.determiners for t in rest)
             concept = " ".join(words)
             area_word = bool(mark and set(vocab.marks["area_words"]) & set(rest))
+            if mark or part_of:     # under a mark, or of a part ("the leftmost part of"), a side is a place
+                places, positions = places + positions, []
+            elif (len(places) == 1 and places[0] in SIDES and not part_of
+                    and concept and concept not in vocab.global_words):
+                positions, places = positions + places, []      # "the left tree": a side picks one thing
             if places and not mark:
                 # One target per clause: "the top of the frame" is a place, "the top of the
                 # mountain" is two targets and is not understood.
@@ -400,10 +529,15 @@ def parse(text: str | None, vocab: Vocab, known=(), mark=None) -> tuple[list[Adj
                 concept = PLACE + places[0]
             # A part of filler words only is dropped. With a mark a place is not a concept, and a
             # part that is only a place ("... and top") must stay, to be refused below.
+            # A number with nothing else in its part has nothing to change: "by one and a half
+            # stops" is split at "and" before its number is read, and must not lose it (F76).
+            stray_number = stray_number or bool(typed and not (verbs or concept or det or places))
             if verbs or concept or det or (mark and places):
                 parts.append({"verbs": verbs, "amount": amounts[0] if amounts else None,
                               "size": sizes[0] if sizes else None, "concept": concept, "det": det,
-                              "places": places, "area": area_word or "light" in places})
+                              "places": places, "area": area_word or "light" in places,
+                              "position": positions[0] if positions else None})
+            many_positions = many_positions or len(positions) > 1
         if rejected:
             problems.append(f'not understood (negation or exclusion): "{segment}"')
             continue
@@ -415,6 +549,8 @@ def parse(text: str | None, vocab: Vocab, known=(), mark=None) -> tuple[list[Adj
             continue
         if any(len(p["verbs"]) > 1 for p in parts):
             why = "more than one verb"
+        elif stray_number:
+            why = "a number with nothing to change"
         elif many_amounts:
             why = "more than one amount"
         elif mark and n_sizes:
@@ -429,6 +565,11 @@ def parse(text: str | None, vocab: Vocab, known=(), mark=None) -> tuple[list[Adj
             why = "more than one place"
         elif place_and_object and not mark:
             why = "a place and an object"
+        elif many_positions:
+            why = "more than one position"
+        elif any(p["position"] and (not p["concept"] or p["concept"] in vocab.global_words
+                                    or p["concept"].startswith(PLACE)) for p in parts):
+            why = "a position needs a thing"
         elif any(ch.isdigit() for p in parts for ch in p["concept"]):
             why = "numbers are not supported"
         found: list[Adjustment] = []
@@ -436,6 +577,7 @@ def parse(text: str | None, vocab: Vocab, known=(), mark=None) -> tuple[list[Adj
             if why:
                 break
             verbs, amount, concept, size = part["verbs"], part["amount"], part["concept"], part["size"]
+            position = part["position"]
             if not verbs:   # "brighten the jacket and the sky": the second part borrows the verb
                 before = [j for j in with_verb if j < i]
                 donor = parts[before[-1] if before else with_verb[0]]
@@ -458,9 +600,11 @@ def parse(text: str | None, vocab: Vocab, known=(), mark=None) -> tuple[list[Adj
                 if target is None:
                     why = "target too long"
                     break
-                adj = Adjustment(target=target, source=segment, size=1.0,
-                                 ops={op: delta * (1.0 if amount is None else amount)
-                                      for op, delta in vocab.verbs[verbs[0]].items()})
+                ops = _ops(vocab.verbs[verbs[0]], amount)
+                if isinstance(ops, str):
+                    why = ops
+                    break
+                adj = Adjustment(target=target, source=segment, size=1.0, ops=ops)
                 if not any(f.target == adj.target and f.ops == adj.ops for f in found):
                     found.append(adj)
                 continue
@@ -472,8 +616,8 @@ def parse(text: str | None, vocab: Vocab, known=(), mark=None) -> tuple[list[Adj
             elif not concept and not whole:  # "brighten and warm the jacket": the first part borrows the target
                 after = [j for j in with_concept if j > i]
                 before = [j for j in with_concept if j < i]
-                concept = parts[after[0]]["concept"] if after else (
-                    parts[before[-1]]["concept"] if before else "")
+                donor = parts[after[0]] if after else (parts[before[-1]] if before else None)
+                concept, position = (donor["concept"], donor["position"]) if donor else ("", None)
             target = _canonical(concept, known, vocab)
             if target is None:
                 why = "target too long"
@@ -484,9 +628,13 @@ def parse(text: str | None, vocab: Vocab, known=(), mark=None) -> tuple[list[Adj
             if size is not None and not is_place(target):
                 why = SIZE_ON_OBJECT
                 break
-            scale = 1.0 if amount is None else amount
-            adj = Adjustment(target=target, source=segment, size=1.0 if size is None else size,
-                             ops={op: delta * scale for op, delta in vocab.verbs[verbs[0]].items()})
+            if position and target != GLOBAL:
+                target = position_name(position, concept)   # as typed: one of them (F76)
+            ops = _ops(vocab.verbs[verbs[0]], amount)
+            if isinstance(ops, str):
+                why = ops
+                break
+            adj = Adjustment(target=target, source=segment, size=1.0 if size is None else size, ops=ops)
             if not any(f.target == adj.target and f.ops == adj.ops and f.size == adj.size for f in found):
                 found.append(adj)
         if why:
@@ -576,7 +724,9 @@ def _policy_owners(target: str, meta: dict[str, ConceptMeta], vocab: Vocab) -> l
     """The concepts whose region policy a target must obey: itself, and before it every protected
     concept one of its words names ("skin tones" -> skin, "snow field" -> snow and grass)."""
     owners: list[str] = []
-    for word in [target, *target.split()]:
+    pos = parse_position(target)
+    base = pos[1] if pos else target        # "the left sky" obeys the sky policy (F76)
+    for word in [base, *base.split()]:
         for cand in (word, word[:-1] if word.endswith("s") else word + "s"):
             like = vocab.policy.get(cand) or (cand if cand in meta else None)
             if like and like != target and like not in owners:
@@ -811,7 +961,7 @@ def report(adjustments: list[Adjustment], p: Plan, settings: dict[str, Settings]
     for a in adjustments:
         label = a.source if a.scope == "look" else (f'instruction "{a.source}"' if a.source else "adjustment")
         asked = ", ".join(f"{op} {delta:+.2f}" for op, delta in a.ops.items())
-        where = "the whole photo" if a.target == GLOBAL else a.target
+        where = "the whole photo" if a.target == GLOBAL else shown(a.target)
         if is_place(a.target):
             where = "the " + a.target[len(PLACE):]
         mark = parse_mark(a.target)
@@ -835,7 +985,7 @@ def report(adjustments: list[Adjustment], p: Plan, settings: dict[str, Settings]
                 notes.append(f"{label}: no light source found in this photo ({asked} not applied)")
                 continue
             why = "is too small in this photo" if a.target in p.present else "not found in this photo"
-            notes.append(f"{label}: {a.target} {why} ({asked} not applied)")
+            notes.append(f"{label}: {shown(a.target)} {why} ({asked} not applied)")
             continue
         regions = [c for c in cells if c != GLOBAL]
         if regions and all(op in p.before.get(c, {}) and op not in settings.get(c, {})

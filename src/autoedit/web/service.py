@@ -132,6 +132,33 @@ def path_allowed(path: str) -> bool:
     return False
 
 
+def why_lines(notes: list[str], cap: int = 12) -> list[str]:
+    """A photo's sidecar notes as the app shows them: in order, without the names the run looked
+    for and did not find ("… not detected → skipped") and without the export's own lines."""
+    kept = [str(n).strip() for n in notes
+            if str(n).strip() and not str(n).rstrip().endswith("not detected → skipped")
+            and not str(n).startswith("export:")]
+    if len(kept) > cap:
+        return kept[:cap] + [f"and {len(kept) - cap} more in the .autoedit.json file"]
+    return kept
+
+
+def why(export_path: str) -> dict:
+    """What the sidecar beside an export says about it. The caller checks the path first."""
+    sidecar = os.path.splitext(export_path)[0] + ".autoedit.json"
+    ensure_allowed(sidecar)          # a link beside the export may point out of the approved folders
+    if not os.path.isfile(sidecar):
+        raise FileNotFoundError(f"no explanation beside {os.path.basename(export_path)}")
+    with open(sidecar, encoding="utf-8") as fh:
+        doc = json.load(fh)
+    if not isinstance(doc, dict):
+        raise ValueError(f"the explanation beside {os.path.basename(export_path)} cannot be read")
+    return {"lines": why_lines(doc.get("notes") or []),
+            "review": bool(doc.get("needs_review")),
+            "review_reason": str(doc.get("review_reason") or ""),
+            "scene": str(doc.get("scene") or "")}
+
+
 def ensure_allowed(*candidate_paths: str | None) -> None:
     """Raise PermissionError if any given path is outside every approved workspace root.
 
@@ -652,7 +679,7 @@ def preview(image_path: str, opts: dict, configs_dir: str | None = None, max_px:
         "preview_edge": edge,
         "coordinate_space": "source" if opts.get("preview_unframed") or geo is None else "framed",
         "source": {"width": r["work"].width, "height": r["work"].height},
-        "objects": [{"name": c.name, "label": c.name.replace("_", " "), "found": c.name in actual,
+        "objects": [{"name": c.name, "label": instructions.shown(c.name).replace("_", " "), "found": c.name in actual,
                       "coverage": actual.get(c.name, {}).get("coverage", 0), "alpha": actual.get(c.name, {}).get("alpha")}
                      for c in r["result"].concepts],
         "editor": {"totals": {"global": opts.get("photo_settings") or {}, "regions": opts.get("region_settings") or {}},

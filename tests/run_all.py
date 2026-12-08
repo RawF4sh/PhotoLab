@@ -15,6 +15,7 @@ import inspect
 import os
 import pathlib
 import re
+import shutil
 import sys
 import tempfile
 import traceback
@@ -111,6 +112,7 @@ def main(argv=None) -> int:
             return 2
         test_files = [tf for tf in test_files if tf.name in names]
     passed = failed = skipped = 0
+    made: list[str] = []      # tmp dirs of this run; a failed test's dir is kept for a look
     for tf in test_files:
         spec = importlib.util.spec_from_file_location(tf.stem, tf)
         mod = importlib.util.module_from_spec(spec)
@@ -128,9 +130,10 @@ def main(argv=None) -> int:
         for name, fn in inspect.getmembers(mod, inspect.isfunction):
             if not name.startswith("test_"):
                 continue
-            kwargs = {}
+            kwargs, tmp = {}, ""
             if "tmp_path" in inspect.signature(fn).parameters:
-                kwargs["tmp_path"] = pathlib.Path(tempfile.mkdtemp(dir=temp_root))
+                tmp = tempfile.mkdtemp(dir=temp_root)
+                kwargs["tmp_path"] = pathlib.Path(tmp)
             try:
                 fn(**kwargs)
                 passed += 1
@@ -140,8 +143,14 @@ def main(argv=None) -> int:
                 print(f"SKIP {tf.name}::{name}: {why}")
             except fails:
                 failed += 1
-                print(f"FAIL {tf.name}::{name}")
+                print(f"FAIL {tf.name}::{name}" + (f"  (its files stay in {tmp})" if tmp else ""))
                 traceback.print_exc()
+                tmp = ""
+            if tmp:
+                made.append(tmp)
+    # Removed at the end, not after each test: a thread a test started may still be writing.
+    for tmp in made:
+        shutil.rmtree(tmp, ignore_errors=True)
     print(f"\n{passed} passed, {failed} failed" + (f", {skipped} skipped" if skipped else ""))
     return 1 if failed else 0
 

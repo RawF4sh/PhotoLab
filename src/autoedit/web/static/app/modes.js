@@ -3,8 +3,8 @@ import { el, api, go, state, setBar, backButton, gearButton, baseName, joinPath,
 import { runTool } from './tools.js';
 import { noteScene, sceneLine, sceneOptions, isUnsure, unsureFirst } from './scenes.js';
 
-const button = (label, action, cls = 'line', disabled = false) =>
-  el('button', { type: 'button', class: cls, disabled, on: { click: action } }, label);
+const button = (label, action, cls = 'line', disabled = false, attrs = {}) =>
+  el('button', { type: 'button', class: cls, disabled, ...attrs, on: { click: action } }, label);
 
 export const home = {
   mount(root) {
@@ -23,6 +23,13 @@ let jobId;
 try { jobId = sessionStorage.getItem(receiptKey); } catch (_) { /* Storage is optional. */ }
 let panel = null, selection = null, snapshot = null, pending = '', error = '', timer = 0, generation = 0;
 let cancelling = false;
+const SHOWN = 12;
+let shown = SHOWN;
+const before = new Set(), whyOf = new Map();   // whyOf: export path -> {open, lines, error}
+const opened = new Set();   // the result screen's open <details>, by name: a tile's click repaints the screen
+const keepOpen = key => ({ open: opened.has(key), on: { toggle: e => {
+  if (e.currentTarget.isConnected) { if (e.currentTarget.open) opened.add(key); else opened.delete(key); } } } });
+let unfinished = null;   // a batch of the chosen folder that an earlier run left unfinished (F74)
 let styles = [], style = 'standard', styleRequest = null, styleError = '';
 const finished = s => s && ['done', 'error', 'cancelled'].includes(s.status);
 const photoCount = n => n + (n === 1 ? ' photo' : ' photos');
@@ -81,6 +88,7 @@ function referenceControl(entry) {
 async function choose(kind) {
   if (pending || jobId) return;
   pending = 'Opening…'; error = ''; paint();
+  const turn = generation;
   try {
     const path = kind === 'sample' ? (await api('/sample', {})).dir : (await api('/pick?kind=' + kind, {})).path;
     if (!path) return;
@@ -94,9 +102,43 @@ async function choose(kind) {
       selection = files.length ? { label: baseName(path), dir: path, files } : null;
       if (!files.length) error = 'There are no supported photos in this folder.';
     }
+    unfinished = null;
     loadStyles();
+    if (selection) {
+      const entry = selection;
+      try {
+        const { batches } = await api('/batches?dir=' + encodeURIComponent(entry.dir));
+        if (entry === selection && generation === turn) unfinished = batches[0] || null;
+      } catch (_) { /* no offer is no harm */ }
+    }
   } catch (err) { error = err.message; }
   finally { pending = ''; paint(); }
+}
+
+async function finishJob() {
+  if (!unfinished || pending || jobId) return;
+  pending = 'Starting export…'; error = ''; paint();
+  try {
+    snapshot = await api('/batches/resume', { out_dir: unfinished.out_dir });
+    unfinished = null;
+    remember(snapshot.id);
+  } catch (err) { error = err.message; }
+  finally { pending = ''; paint(); }
+  schedulePoll();
+}
+
+async function forgetJob() {
+  if (!unfinished || pending) return;
+  try { await api('/batches/forget', { out_dir: unfinished.out_dir }); unfinished = null; }
+  catch (err) { error = err.message; }
+  paint();
+}
+
+function unfinishedOffer() {
+  return unfinished ? el('div', { class: 'automatic-unfinished' },
+    el('p', null, 'An export of this folder stopped after ' + unfinished.done + ' of ' + photoCount(unfinished.total) + '.'),
+    el('div', { class: 'automatic-actions' }, button('Finish it', finishJob, 'primary', !!pending),
+      button('Forget it', forgetJob, 'line', !!pending))) : null;
 }
 
 async function startJob() {
@@ -137,7 +179,7 @@ async function refresh() {
     if (!panel || generation !== turn || jobId !== id) return;
     if (err.status === 404) {
       remember(null); snapshot = null; cancelling = false;
-      error = 'This export session has ended. Look in AutoEdit Exports for saved photos.';
+      error = 'AutoEdit closed after this export started. If it did not finish, choose the folder again to finish it.';
     } else error = 'Reconnecting to the export…';
     paint();
   }
@@ -155,7 +197,7 @@ async function cancelJob() {
 
 function reset() {
   clearTimeout(timer); generation++; remember(null);
-  snapshot = null; selection = null; cancelling = false; error = ''; paint();
+  snapshot = null; selection = null; unfinished = null; cancelling = false; error = ''; shown = SHOWN; before.clear(); whyOf.clear(); opened.clear(); paint();
   loadStyles();
 }
 
@@ -193,7 +235,7 @@ function aiReceipt(items) {
   for (const item of exported) counts[item.ai_status] = (counts[item.ai_status] || 0) + 1;
   const labels = { applied: 'AI adjusted', unchanged: 'AI kept local edit', fallback: 'Used local fallback' };
   const summary = Object.entries(labels).filter(([key]) => counts[key]).map(([key, label]) => label + ' · ' + counts[key]);
-  return el('details', { class: 'automatic-issues' }, el('summary', null, summary.join(' / ')),
+  return el('details', { class: 'automatic-issues', ...keepOpen('ai') }, el('summary', null, summary.join(' / ')),
     el('ul', null, ...exported.map(i => el('li', null, el('strong', null, i.name + ' — '),
       labels[i.ai_status], i.ai_reason ? '. ' + i.ai_reason : ''))));
 }
@@ -209,7 +251,7 @@ function sceneReport(items) {
       return el('li', null, el('strong', null, label), ' · ' + [photoCount(count), unsure ? unsure + ' unsure' : '',
         simple ? (simple === count ? '' : simple + ' ') + 'edited with Simple' : ''].filter(Boolean).join(' · '));
     }))),
-  doubt.length ? el('details', { class: 'automatic-issues' },
+  doubt.length ? el('details', { class: 'automatic-issues', ...keepOpen('scenes') },
     el('summary', null, 'Check the scene of ' + photoCount(doubt.length)),
     el('ul', null, ...doubt.map(r => el('li', null, button(r.item.name, () => reopenGroup(r.item, 'ai'), 'link'), ' ' + sceneLine(r).text)))) : null];
 }
@@ -234,6 +276,48 @@ async function reopenGroup(item, tool = '') {
   } catch (err) { toast(err.message); }
 }
 
+async function openPhoto(item) {
+  if (item.auto_shoot || item.style || 'auto_simple' in item) return reopenGroup(item);
+  const previousMode = state.editorMode;
+  try {
+    const {loadPhotoPath} = await import('./folder.js');
+    state.editorMode = true; state.editorTool = '';
+    if (!await loadPhotoPath(item.src)) state.editorMode = previousMode;
+  } catch (err) { state.editorMode = previousMode; toast(err.message); }
+}
+
+async function toggleWhy(item) {
+  const entry = whyOf.get(item.out);
+  if (entry) { entry.open = !entry.open; paint(); return; }
+  const fresh = { open: true };
+  whyOf.set(item.out, fresh); paint();
+  const turn = generation;
+  try { Object.assign(fresh, await api('/why?path=' + encodeURIComponent(item.out))); }
+  catch (err) { fresh.error = err.message; }
+  if (generation === turn) paint();
+}
+
+function compareTile(item) {
+  const flipped = before.has(item.out), open = whyOf.get(item.out);
+  const lines = !open || !open.open ? null : open.error ? [open.error] : !open.lines ? ['Loading…']
+    : [...(open.review ? ['Marked for review: ' + (open.review_reason || 'see the sidecar')] : []), ...open.lines];
+  return el('figure', { class: 'automatic-compare' },
+    el('img', { src: thumbUrl(flipped ? item.src : item.out, 320),
+      alt: (flipped ? 'Original ' : 'Edited ') + item.name, loading: 'lazy' }),
+    el('figcaption', null,
+      button(item.name, () => openPhoto(item), 'link', false, { data: { key: 'open ' + item.out } }),
+      button('Before', () => { if (!before.delete(item.out)) before.add(item.out); paint(); }, 'line', false,
+        { 'aria-pressed': String(flipped), 'aria-label': 'Before: ' + item.name, data: { key: 'before ' + item.out } }),
+      button('Why', () => toggleWhy(item), 'line', false,
+        { 'aria-expanded': String(!!(open && open.open)), 'aria-label': 'Why: ' + item.name, data: { key: 'why ' + item.out } })),
+    lines ? el('ul', { class: 'automatic-why' }, ...(lines.length ? lines : ['No change was noted.']).map(t => el('li', null, t))) : null);
+}
+
+function compareList(items) {
+  return el('div', { class: 'automatic-compares' }, ...items.slice(0, shown).map(compareTile),
+    items.length > shown ? button('Show all ' + photoCount(items.length), () => { shown = items.length; paint(); }) : null);
+}
+
 function drawJob() {
   if (!snapshot) return el('p', { role: 'status' }, 'Loading export…');
   const s = snapshot, exported = s.done + s.review;
@@ -249,12 +333,9 @@ function drawJob() {
     el('p', null, photoCount(exported) + ' exported' + (s.failed ? ' · ' + s.failed + ' failed' : '')),
     aiReceipt(s.items),
     ...sceneReport(s.items),
-    s.items.some(i => i.out && i.auto_shoot) ? el('details', {class:'automatic-issues'},
-      el('summary', null, 'Open original in Photo editor'), el('ul', null, ...s.items.filter(i => i.out && i.auto_shoot)
-        .map(i => el('li', null, button(i.name, () => reopenGroup(i), 'link'))))) : null,
     exported ? el('p', { class: 'automatic-path' }, s.out_dir) : null,
-    exported ? previewStrip(s.items.filter(i => i.out).slice(0, 6).map(i => ({ path: i.out }))) : null,
-    issues.length ? el('details', { class: 'automatic-issues' }, el('summary', null, 'Review ' + photoCount(issues.length)),
+    exported ? compareList(s.items.filter(i => i.out)) : null,
+    issues.length ? el('details', { class: 'automatic-issues', ...keepOpen('issues') }, el('summary', null, 'Review ' + photoCount(issues.length)),
       el('ul', null, ...issues.map(i => el('li', null, el('strong', null, i.name + ' '), i.error || i.warn)))) : null,
     el('div', { class: 'automatic-actions' },
       exported ? button('Show exports', () => runTool('reveal', { path: s.out_dir }).catch(e => toast(e.message)), 'primary') : null,
@@ -263,6 +344,9 @@ function drawJob() {
 
 function paint() {
   if (!panel) return;
+  // A click that repaints keeps its place: the button with the same data-key gets the focus back.
+  const active = typeof document === 'undefined' ? null : document.activeElement;
+  const key = active && panel.contains(active) ? active.getAttribute('data-key') : null;
   const pick = !jobId && el('div', { class: 'automatic-actions' },
     button('Choose photo', () => choose('file'), 'line', !!pending),
     button('Choose folder', () => choose('folder'), 'line', !!pending));
@@ -271,11 +355,13 @@ function paint() {
       el('h2', null, selection.label), el('p', null, photoCount(selection.files.length)),
       previewStrip(selection.files, true)) : null,
     !jobId && !selection ? button('Try a sample set', () => choose('sample'), 'link', !!pending) : null,
+    !jobId && selection ? unfinishedOffer() : null,
     !jobId ? exportControls() : null,
     jobId ? drawJob() : null,
     pending ? el('p', { role: 'status' }, pending) : null,
     error ? el('p', { role: 'status', class: 'automatic-message' }, error) : null];
   panel.replaceChildren(...children.filter(Boolean));
+  if (key) for (const node of panel.querySelectorAll('[data-key]')) if (node.getAttribute('data-key') === key) { node.focus(); break; }
 }
 
 export const automatic = {

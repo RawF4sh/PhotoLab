@@ -339,11 +339,12 @@ def test_cli_quality_uses_config_default_and_explicit_override(tmp_path):
                 "--backend", "stub", "--max-px", "160", "--methods", "baseline,camera,autoedit"]
         if override is not None:
             argv += ["--quality", str(override)]
-        with patch.object(sys, "argv", argv), patch.object(bt, "save_image", wraps=bt.save_image) as save, \
+        # every slot is written through emit.write_image (F77), which hands the quality to save_image
+        with patch.object(sys, "argv", argv), patch.object(bt.emit, "save_image", wraps=bt.emit.save_image) as save, \
                 patch.object(bt, "camera_preview", return_value=bt.load_image(str(corpus / "a.jpg")).rgb):
             assert bt.main() == 0
             assert save.call_count == 3
-            assert all(call.args[3] == expected for call in save.call_args_list)
+            assert all(call.kwargs["quality"] == expected for call in save.call_args_list)
         metadata = json.loads((out / "run.json").read_text())
         assert metadata["config"]["quality"] == expected
         assert metadata["render"]["quality"] == expected

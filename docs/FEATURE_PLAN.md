@@ -98,6 +98,13 @@ scenes in the app. Two need the owner: installers, and a Style from your own edi
 | F68 | Scenes across a folder | M | done 2026-12-03. A job item, `/run-one` and the manual export say the scene, how it was reached (`scene_how`: set by the user, the photo's own light, a daylight guess, the neighbours, the broader scene) and, under Auto, whether Simple made the edit; the project keeps them with the export. The folder grid names each export's scene on its tile, filters by scene with the unsure photos first, and **Set scene** changes the ticked photos of the view in one step, with **Undo** for the photos not changed since. Automatic edit's result counts the photos per scene and lists the unsure ones, each opening Photo editor on AI Edit. Photo editor's Scene field shows under every style, and its preview now sends a scene set by hand under every style, as a batch already did. No engine change: default exports byte-identical. Walked with the stub on the sample set and the smoke corpus, in light and dark, at 1,024 and 375 px. Spec and result [F68](plans/F68-scenes-across-a-folder.md) |
 | F69 | Installers (U12 of F49) | L | built 2026-12-04 in the unattended run, without a build; open until the first one. In the tree: `installer/` (the launcher, the build script, the PyInstaller spec file, the Windows installer's script, the pinned build tools), `scripts/check_build.py` and `.github/workflows/installers.yml`, on a pull request that touches them and by hand. An installer build adds the SAM 3 packages on F67's click with the pip its Python ships, into a folder of its own in the cache, appended to the import path; `autoedit models install` and `app --self-test` are new; 15 tests. Not done: the build tool was not installed (D2), so nothing was frozen and the job has not run; `release.yml` does not call it; unsigned. D1 to D11 and the owner's steps: [spec](plans/F69-installers.md) |
 | F70 | A Style saved from your own edits | M | done 2026-12-04, off by default. `autoedit style save NAME ORIGINALS FINISHED`, or Tools › Your style from the photos finished in Photo editor, measures a goal per landscape scene from the user's finished photos against Simple's render and writes only numbers, the label and the tables' names into the profile; the Style stands beside Simple and Auto with Auto's limits, fault checks and strength, a scene without a goal of its own is edited as Auto edits it, and `style delete NAME` removes it; 24 tests. Open: the owner's blind sheet (7 of 10 against Simple) on a dozen or more own finished photos of one scene. [spec](plans/F70-style-from-your-edits.md) |
+| F71 | Simple on night frames | M | spec 2026-12-06; waits for the owner's answers (D1 to D6) and, for the pixels, a blind vote. On the 16 night originals of F61's Blue hour round Simple marks 2 for review for the black it leaves in the sky (it had halved it), lifts the sky 2.36 times and lands the frame 0.7 to 0.8 EV above the camera's rendering. Proposed: a night frame known from the light on the land at capture and a dark top third; on it the absolute shadow rule is off (added black still counts), the app's own check follows the engine, and Simple's shadow lift is halved. Prototype on a scratch copy: 0 of 16 marked, tone report clean, frames that are not night frames unchanged. [spec](plans/F71-simple-on-night-frames.md) |
+| F72 | Say only what is true about named things | S | done 2026-12-07: the stub stops passing its centred oval off as a dress, a suit or a person, and foliage as flowers; `autoedit run` and the Folder view name each typed instruction that found nothing, and a stub run names what it did not look for; `models status` and `doctor` name the package that keeps SAM 3 from loading. Default exports byte-identical (5 photos); both suites green. [spec](plans/F72-say-only-what-is-true.md) |
+| F73 | Before and after, and why, in Automatic edit's result | M | done 2026-12-07: a tile per export with **Before** (the original in its place), **Why** (the notes of its sidecar) and its name, which opens Photo editor. No engine change; walked with the stub under Simple and Auto, and at 375 px. [spec](plans/F73-automatic-before-after-and-why.md) |
+| F74 | App batches that survive a restart | M | done 2026-12-07: a batch of the app keeps a record in its export folder; after the app closes or stops, choosing or opening the folder again offers **Finish it**, which edits the rest into the same folder under the same names. Walked with the stub: the server killed after 2 of 5 photos, in Automatic edit and in the Folder view. [spec](plans/F74-app-batches-survive-a-restart.md) |
+| F75 | A walk through a folder of 500 photos | S | closed 2026-12-07: on 500 generated 12 MP photos the app's memory stayed flat (about 2.5 GB resident with the stub; a footprint of 11 to 16 GB with SAM 3), every photo got its export and sidecar, the result screen and the Folder view's grid load and scroll, and SAM 3 took 9.98 s a photo (median 8.91 s; B.3's bar is 20 s). No fault found. [spec](plans/F75-a-500-photo-folder.md) |
+| F76 | Typed amounts and positions in an instruction | M | closed 2026-12-07: "by 20 %", "+1 stop", "by half a stop" take the place of the verb's step, under the same ceilings; "the left tree" picks one of the things SAM 3 finds. Checked with SAM 3 on three public photos. [spec](plans/F76-typed-amounts-and-positions.md) |
+| F77 | One render path for the evaluation tools | M | closed 2026-12-07: a blind sheet and a calibration round show the grain and the straightening an export gets, and `tone_report.py` reads the folder of `autoedit run` or of the app. [spec](plans/F77-one-render-path-for-the-evaluation-tools.md) |
 
 Size: S is a few files and one short spec; M is a new op or module with its tests; L is a new
 subsystem. Status values: planned, spec, building, checking, done. Two more exist since the
@@ -755,7 +762,8 @@ Rewritten on 2026-12-02. F62 retired Blue hour, Sunset glow and Moody landscape 
 can no longer be run by name, and their rounds are closed. Sunset and mist are scenes of Auto now.
 
 1. Simple on night frames (O6 of F61, which calls it Standard): its review rule marks a black sky,
-   and it lifts night shadows to a grey. Still open, as an item of its own.
+   and it lifts night shadows to a grey. Now [F71](plans/F71-simple-on-night-frames.md), a spec
+   that waits for the owner's answers (D1 to D6) and a blind vote.
 2. The release rounds for sunset and mist are tickets 17 and 19 of F62. They wait for the owner's
    photos of those scenes (ticket 29, O2).
 3. Finished portraits from the owner or a photographer, for Natural portrait. Portraits under Auto
@@ -1022,6 +1030,42 @@ and what follows on Auto's side is specified and judged from what it records.
   output, speech, a client's picks, a release checklist. None is built (checked on 2026-12-02),
   and none stands between the app and another photographer.
 
+## Phase 14: what a first user meets (added 2026-12-07)
+
+The review of 2026-12-06 ranked twelve ideas by value against cost, and the owner said to do the
+next ones. This phase holds the six that need nothing from the owner, in the review's order: F72 to
+F74, and F75 to F77, added the same day when the owner said to go on. The others wait for the owner
+where they already stand: the first release (F64), the RAW default and the other waiting defaults
+(the table at the end), OpenCV and HEIC in the installed app, photos of people, sample photos, and a
+second segmenter.
+
+- **F72. Say only what is true about named things (S).** The stub stops faking four named things,
+  the run and the Folder view say which typed instructions found nothing, and the setup messages
+  name the package that keeps SAM 3 from loading.
+- **F73. Before and after, and why, in Automatic edit's result (M).** The screen a first-time user
+  judges AutoEdit on shows each export against its original and what its sidecar says.
+- **F74. App batches that survive a restart (M).** A batch of the app is lost when the window
+  closes; `autoedit run` already resumes (finish line B.4).
+- **F75. A walk through a folder of 500 photos (S).** F68 walked folders of up to five photos.
+- **F76. Typed amounts and positions in an instruction (M).** "By 20 %", "+1 stop", "the left tree".
+- **F77. One render path for the evaluation tools (M).** A vote judges the picture users get.
+
+F72 to F74 closed together on 2026-12-07. On the final tree `.venv/bin/python tests/run_all.py`
+passed 1556 tests and failed none; `python3` passed 1551, failed none and skipped 5.
+F75 to F77 closed the same evening (F76, then F77, then F75). On the final tree
+`.venv/bin/python tests/run_all.py` passed 1576 tests and failed none; `python3` passed 1571, failed
+none and skipped 5. Every default export is byte-identical to before F72 (10 photos with a RAW).
+
+Not taken from the review, with the reason:
+
+- OpenCV in the `app` extra (F69, found on the way, item 7). `opencv-python` and
+  `opencv-python-headless` cannot be installed together, `accel` already names the first, and the
+  size an installer may grow by is the owner's.
+- LightCraft's own welcome dialog inside **Adjust**. It is LightCraft's first-run screen; hiding it
+  means writing LightCraft's private state.
+- `run.json` keeps `input_dir` and `out_dir` as absolute paths. `autoedit adjust` reads them to find
+  the originals, so they stay.
+
 ## Ideas, not planned yet (added 2026-11-16)
 
 None has a spec. Whether people want them was not researched, except where it says so. Checked on
@@ -1180,3 +1224,17 @@ plan said:
 | F70: a goal stays a range. Where the user carries a measure one way on 70 % of a scene's photos, the range starts at the median, and a saved Style brings a photo to the near edge | The plan left "ranges, or the user's median move" to the spec. F63's record and ticket 30: a wide range asks little, and a goal that holds a move missed the bar | `min_move = 1` in `[save]` of `style.toml` gives plain ranges; `aim = 0.5` gives Auto's aim |
 | F70: a scene needs 12 finished photos for a goal of its own | The plan's proposal, and F27's bar for a habit | `min_photos` in `[save]` of `style.toml` |
 | F70: a style name that no table holds, such as a saved Style deleted since, is edited as Simple; before, it ran the natural look with the generic things to find | Found in the walk: after a delete, Photo editor shows Simple for a photo that still names the Style, and the confirm promises it is "edited without it". Its sidecar says so since: "No style is named 'mine'. Used Simple." | `styles.style_for` returning `Style(name=name or "natural")` again |
+| F72 (2026-12-07): the stub's four stand-ins (`person`, `dress`, `suit` and `flowers` read as the centred oval or as foliage) are removed; under the stub a preset that names them finds nothing | They wrote "applied to dress" and lifted the middle of any frame; no default style names them, and five default exports were byte-identical after | Put the four lines back into `_HEURISTICS` in `segment/stub.py` |
+| F72: a typed instruction that found nothing is named in the run's summary and the Folder view's done line, but does not mark a photo for review | A thing missing from some photos of a folder is normal | `not_found` in `web/jobs.py` |
+| F73: **Why** shows the sidecar's own notes, without the names it looked for and did not find and without the export's lines, at most 12; the result shows 12 tiles, then **Show all** | The notes are the record the engine keeps (plain words are a later feature); hundreds of thumbnails at once load hundreds of decodes | `service.why_lines`; `SHOWN` in `modes.js` |
+| F73: a Simple export's name opens its original in Photo editor as it is; an Auto or saved-Style export opens as F68's scene list opens it | `reopenGroup` gives a photo without a shoot receipt the style `auto` | `openPhoto` in `modes.js` |
+| F74: the record lives in the export folder as `.autoedit-batch.json`; a batch stopped with **Stop** keeps none, one that ends with an error keeps it, a batch that asks Gemini keeps none, a failed photo is edited again, and only the newest unfinished batch of a folder is offered | It belongs to that folder's exports; stopping is a choice; a key is never written to disk; a failure may have passed; one question at a time | `RECORD`, `_end_record` and `_kept` in `web/jobs.py`; the `[0]` in `modes.js` and `folder.js` |
+| F74: a batch record never holds, and **Finish it** never takes from one, a key, cloud consent, the decider or Gemini's request; a batch that used the cloud decider is finished with the rules decider | A record is only a file in a folder: anyone who can write there could otherwise turn on a cloud service (`manual_stage.issue` drops the same keys) | `_NOT_KEPT` in `web/jobs.py` |
+| F76 (2026-12-07): a percent changes the light for exposure (log2(1 + p/100)) and the op's own scale for the other ops; a stop is exposure only; a number needs a verb that changes one op | It is what the ops mean, and "deepen by 20 %" has three ops and no one reading | `_ops` in `instructions.py` |
+| F76: a typed amount obeys the same ceilings as a word ("+1 stop" gives +0.75 EV and says it was held back) | A number must not open a way around the limits | `exposure` under `[limits]` in `instructions.toml` |
+| F76: "the left tree" is, of the things SAM 3 finds at least a quarter the size of the largest, the one whose middle lies furthest left; a lone one only on that half of the frame | One tree is meant; in a forest the leftmost was a sliver below the bar for being found | `pick_side` in `segment/base.py`, `side_share` in `segment/sam3.py` |
+| F76: `leftmost`, `upper`, `lower` and the other words of `[positions]` name a side; "a" and "an" are a number only after "by"; a positioned thing keeps its noun as typed | SAM 3 got "leftmost tree" as typed and edited every tree; "a stop sign" became an amount; the notes said "the left trees" | `[positions]` and `[numbers.words]` in `instructions.toml`; `_number_pattern` and `parse` in `instructions.py` |
+| F77 (2026-12-07): a blind slot, a calibration slot and a contact sheet get the export's finishing steps (geometry and grain), never its delivery steps (long edge, watermark, EXIF, ICC profile) | A watermark would give AutoEdit's slot away; a vote must judge the picture users get | `finish_args` in `emit.py` |
+| F77: every slot of a photo in a blind sheet is framed by the `autoedit` method's geometry; the grain is each slot's own | A cut slot among uncut ones gives the method away | The `frame` line in `blindtest.render` |
+| F77: `autoedit run` records the source's SHA-256 in each sidecar (`audit.source_sha256`) | The tone report refuses a photo it cannot prove unchanged; about 30 ms for a 50 MB RAW | The line in `emit.write_outputs` |
+| F77: the tone report reads a `run.json` of `autoedit run` or of the app as a run summary: a row per sidecar; each failure and two sidecars of one photo are errors, and a missing sidecar where the run counts its photos (`autoedit run`, not the app); a subfolder with its own `run.json` is another run's | It is what `autoedit run` and the app write | `_run_summary_records` in `scripts/tone_report.py` |

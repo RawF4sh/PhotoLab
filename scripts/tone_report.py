@@ -24,6 +24,7 @@ import json
 import os
 import sys
 import time
+from collections import Counter
 
 import numpy as np
 
@@ -74,6 +75,8 @@ def _records(src_dir, out_dir, errors=None, metadata=None):
     except Exception as exc:
         _record_error(manifest, exc, errors)
         return []
+    if "input_dir" in run and not any(k in run for k in ("entries", "items", "outputs", "selected_inputs")):
+        return _run_summary_records(run, src_dir, out_dir, errors, metadata)   # F77, D6
     metadata.update(manifest_status=run.get("status", "complete_from_boolean" if run.get("complete") is True else "missing"),
                     manifest_declared_complete=run.get("complete"))
     expected = run.get("expected")
@@ -149,6 +152,53 @@ def _records(src_dir, out_dir, errors=None, metadata=None):
         record.setdefault("source", selection.get("source", ""))
         result.append(record)
     return result
+
+
+def _run_summary_records(run, src_dir, out_dir, errors, metadata):
+    """`run.json` written by `autoedit run` (or the app): a record per sidecar, the failures as errors (F77, D6)."""
+    sidecars = []
+    for folder, dirs, files in os.walk(out_dir):
+        # a hidden folder, or a folder with its own run.json (the app's Automatic edit inside the
+        # Folder view's export folder), is not this run's
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and not os.path.isfile(os.path.join(folder, d, "run.json")))
+        sidecars += [os.path.join(folder, f) for f in files if f.endswith(".autoedit.json")]
+    sidecars.sort()
+    records = []
+    for path in sidecars:
+        record = {"sidecar": path}
+        try:
+            with open(path) as fh:
+                d = json.load(fh)
+            record["source"] = os.path.join(src_dir, d["image"])
+            name = (d.get("audit") or {}).get("output")
+            if name:
+                record["output"] = os.path.join(os.path.dirname(path), name)
+            else:
+                record["_record_error"] = "sidecar records no export (a dry run?)"
+        except Exception as exc:
+            record["source"] = path
+            record["_record_error"] = f"unreadable sidecar: {exc}"
+        records.append(record)
+    failures = run.get("failures") if isinstance(run.get("failures"), list) else []
+    processed = run.get("processed")
+    # a resumed run's skipped photos keep their sidecars, so they count with the processed ones
+    expected = processed + (run.get("skipped") if type(run.get("skipped")) is int else 0) \
+        if type(processed) is int else len(records)
+    total = run.get("total")         # the photos the run was asked for, the failed ones too
+    metadata.update(mode="run_summary", expected=total if type(total) is int else expected + len(failures),
+                    record_count=len(records), manifest_status="failures" if failures else "complete")
+    for failure in failures:
+        name = failure.get("image", "") if isinstance(failure, dict) else str(failure)
+        error = failure.get("error", "") if isinstance(failure, dict) else ""
+        _record_error(name or "run.json", ValueError(f"the run failed on this photo: {error}"), errors)
+    if len(records) != expected:
+        _record_error(os.path.join(out_dir, "run.json"),
+                      ValueError(f"manifest integrity: the run counts {expected} photos, {len(records)} sidecars found"), errors)
+    # two sidecars of one photo (a copy in a subfolder): the count can match with a photo missing
+    for name, n in sorted(Counter(r["source"] for r in records).items()):
+        if n > 1:
+            _record_error(name, ValueError(f"{n} sidecars name this photo"), errors)
+    return records
 
 
 def _verify_selection(record, src_dir, out_dir):

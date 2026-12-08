@@ -5,7 +5,7 @@ import os
 import tomllib
 
 from . import instructions
-from .segment.base import parse_mark
+from .segment.base import parse_mark, parse_position
 
 _RANK = ["not_found", "blocked", "clamped", "applied"]
 TABLES = ("op", "mask", "guard", "step", "check", "try")
@@ -35,6 +35,8 @@ def _label_kind(target: str) -> tuple[str, str]:
         return "the whole photo", "photo"
     if instructions.is_place(target):
         return "the " + target[len(instructions.PLACE):], "place"
+    if parse_position(target):
+        return instructions.shown(target), "named"
     mark = parse_mark(target)
     if mark:
         return ("the marked area", "area") if mark[0] == "area" else ("the marked " + mark[2], "thing")
@@ -70,8 +72,10 @@ def _mask(target, kind, label, found, plan, lessons) -> dict:
         elif kind == "place":
             why = f"No {label[4:]} was found in this photo."
         else:
-            why = (f"The {target} is too small in this photo." if target in plan.present
-                   else f"No {target} was found in this photo.")
+            pos = parse_position(target)
+            name = f"{pos[0]} {pos[1]}" if pos else target
+            why = (f"The {name} is too small in this photo." if target in plan.present
+                   else f"No {name} was found in this photo.")
     m = {"kind": kind, "target": target, "found": found, "why": why, "line": why}
     if kind in ("thing", "area"):
         m["box"] = [float(v) for v in mark[1]]
