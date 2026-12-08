@@ -67,7 +67,7 @@ def test_render_then_score(tmp_path):
             assert (out / pid / f"slot{slot}.jpg").exists()
 
     # manifest: 2 photos × 3 slots, every method present once per photo
-    rows = list(csv.DictReader(open(out / "manifest.csv")))
+    rows = list(csv.DictReader(open(out / "manifest.csv", encoding="utf-8")))
     assert len(rows) == 6
     by_photo: dict = {}
     for r in rows:
@@ -76,12 +76,12 @@ def test_render_then_score(tmp_path):
     # Independent shuffles may legitimately give two photographs the same slot order.
 
     # self-contained gallery written
-    html = (out / "index.html").read_text()
+    html = (out / "index.html").read_text(encoding="utf-8")
     assert "photo001" in html and "Photo comparison" in html and len(html) > 1000
     assert "autoedit" not in html.casefold()
 
     # simulate a human who always picks AutoEdit → it should win the gate 100%
-    with open(out / "results.csv", "w", newline="") as fh:
+    with open(out / "results.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["gallery_id", "photo", "best_slot"])
         for pid, methods in by_photo.items():
@@ -107,14 +107,14 @@ def test_rules_ab_mode(tmp_path):
     _make(str(corpus / "a.jpg"), [70, 120, 80])
 
     rules_src = (pathlib.Path(__file__).resolve().parent.parent
-                 / "src" / "autoedit" / "configs" / "rules.toml").read_text()
+                 / "src" / "autoedit" / "configs" / "rules.toml").read_text(encoding="utf-8")
     before_landscape, marker, landscape_onward = rules_src.partition("[landscape.global]")
     assert marker
     rules_b = before_landscape + marker + landscape_onward.replace(
         'vibrance   = "4"', 'vibrance   = "90"', 1)
-    ra = tmp_path / "rules_a.toml"; ra.write_text(rules_src)
-    rb = tmp_path / "rules_b.toml"; rb.write_text(rules_b)
-    assert ra.read_text() != rb.read_text()
+    ra = tmp_path / "rules_a.toml"; ra.write_text(rules_src, encoding="utf-8")
+    rb = tmp_path / "rules_b.toml"; rb.write_text(rules_b, encoding="utf-8")
+    assert ra.read_text(encoding="utf-8") != rb.read_text(encoding="utf-8")
 
     out = tmp_path / "ab"
     old_argv = sys.argv
@@ -127,9 +127,9 @@ def test_rules_ab_mode(tmp_path):
     finally:
         sys.argv = old_argv
 
-    rows = list(csv.DictReader(open(out / "manifest.csv")))
+    rows = list(csv.DictReader(open(out / "manifest.csv", encoding="utf-8")))
     assert {r["method"] for r in rows} == {"rules_a", "rules_b"}
-    metadata = json.loads((out / "run.json").read_text())
+    metadata = json.loads((out / "run.json").read_text(encoding="utf-8"))
     configs = metadata["pipelines"]
     assert configs["rules_a"]["config_files"]["rules_path"]["sha256"] == hashlib.sha256(ra.read_bytes()).hexdigest()
     assert configs["rules_b"]["config_files"]["rules_path"]["sha256"] == hashlib.sha256(rb.read_bytes()).hexdigest()
@@ -139,7 +139,7 @@ def test_rules_ab_mode(tmp_path):
     s1 = np.asarray(PILImage.open(out / "photo001" / "slot1.jpg"), np.float32)
     assert np.abs(s0 - s1).mean() > 1.0                   # the configured vibrance delta is visible
 
-    with open(out / "results.csv", "w", newline="") as fh:
+    with open(out / "results.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh); w.writerow(["gallery_id", "photo", "best_slot"]); w.writerow([metadata["gallery_id"], "photo001", 0])
     res = bt.score(str(out / "results.csv"))
     assert set(res["pair"]) == {"rules_a", "rules_b"}
@@ -159,11 +159,11 @@ def test_score_print_order_is_stable_regardless_of_manifest_row_order(tmp_path):
     def _score_with_manifest(rows):
         manifest = tmp_path / f"manifest_{len(rows)}_{rows[0][2]}.csv"
         results = tmp_path / f"results_{len(rows)}_{rows[0][2]}.csv"
-        with open(manifest, "w", newline="") as fh:
+        with open(manifest, "w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
             w.writerow(["photo", "slot", "method"])
             w.writerows(rows)
-        with open(results, "w", newline="") as fh:
+        with open(results, "w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
             w.writerow(["photo", "best_slot"])
             w.writerow(["p1", 0])
@@ -198,12 +198,12 @@ def test_multi_method_score_requires_predeclared_pair(tmp_path):
     bt = _load_blindtest()
     manifest = tmp_path / "manifest.csv"
     results = tmp_path / "results.csv"
-    with open(manifest, "w", newline="") as fh:
+    with open(manifest, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh); w.writerow(["photo", "slot", "method"])
         for photo in ("p1", "p2", "p3"):
             for slot, method in enumerate(("alpha", "beta", "gamma")):
                 w.writerow([photo, slot, method])
-    with open(results, "w", newline="") as fh:
+    with open(results, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh); w.writerow(["photo", "best_slot"])
         w.writerows([("p1", 0), ("p2", 0), ("p3", 0)])
 
@@ -243,17 +243,17 @@ def test_camera_arm_stratify_groups_and_metrics(tmp_path):
                             methods=("camera", "autoedit"), per_stratum=1)
     assert summary["photos"] == 3                            # one per tercile
     assert summary["camera_missing"] == 0                    # explicit camera reference fixture
-    rows = list(csv.DictReader(open(out / "manifest.csv")))
+    rows = list(csv.DictReader(open(out / "manifest.csv", encoding="utf-8")))
     assert {r["method"] for r in rows} == {"camera", "autoedit"}
     assert {r["stratum"] for r in rows} == {"dark", "mid", "bright"}
     assert all(r["group"].startswith("b") for r in rows)
-    metrics = list(csv.DictReader(open(out / "metrics.csv")))
+    metrics = list(csv.DictReader(open(out / "metrics.csv", encoding="utf-8")))
     assert len(metrics) == 6 and {"out_fg_p50", "dark_made_darker", "method"} <= set(metrics[0])
 
     by_photo: dict = {}
     for r in rows:
         by_photo.setdefault(r["photo"], {})[r["method"]] = int(r["slot"])
-    with open(out / "results.csv", "w", newline="") as fh:
+    with open(out / "results.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["gallery_id", "photo", "best_slot"])
         for pid, methods in by_photo.items():
@@ -286,7 +286,7 @@ def test_gallery_retains_pipeline_sidecars_and_public_run_metadata(tmp_path):
         bt.render(str(corpus), str(out), cfg, seed=4, max_px=160,
                   methods=("baseline", "camera", "autoedit"), baseline_workflow="historical")
 
-    metadata_text = (out / "run.json").read_text()
+    metadata_text = (out / "run.json").read_text(encoding="utf-8")
     metadata = json.loads(metadata_text)
     assert "test-secret-do-not-serialize" not in metadata_text and '"api_key"' not in metadata_text
     assert metadata["status"] == "complete" and metadata["summary"]["photos"] == 1
@@ -302,12 +302,12 @@ def test_gallery_retains_pipeline_sidecars_and_public_run_metadata(tmp_path):
     assert pathlib.Path(rules_metadata["path"]).is_absolute()
     assert metadata["pipelines"]["autoedit"]["segmenter"]["name"] == "stub"
 
-    manifest = list(csv.DictReader((out / "manifest.csv").open()))
+    manifest = list(csv.DictReader((out / "manifest.csv").open(encoding="utf-8")))
     autoedit_row = next(row for row in manifest if row["method"] == "autoedit")
     sidecar_path = f"{autoedit_row['photo']}/slot{autoedit_row['slot']}.autoedit.json"
     assert metadata["sidecars"] == [{"photo": "photo001", "slot": int(autoedit_row["slot"]),
                                       "method": "autoedit", "path": sidecar_path}]
-    sidecar = json.loads((out / sidecar_path).read_text())
+    sidecar = json.loads((out / sidecar_path).read_text(encoding="utf-8"))
     assert sidecar["global_stats"] and sidecar["post_edit_stats"]
     assert sidecar["region_stats"] and sidecar["post_region_stats"]
     assert {"needs_review", "quality_score", "review_reason", "warnings", "decode_ev"} <= sidecar.keys()
@@ -315,7 +315,7 @@ def test_gallery_retains_pipeline_sidecars_and_public_run_metadata(tmp_path):
     assert "rgb_highlight_clip_any" in sidecar["post_edit_stats"]
 
     # Fair comparison metrics remain whole-frame, while the sidecar retains sky-excluded stats.
-    rows = list(csv.DictReader((out / "metrics.csv").open()))
+    rows = list(csv.DictReader((out / "metrics.csv").open(encoding="utf-8")))
     assert len(rows) == 3
     whole_frame = bt.tm.describe(bt.load_image(str(source)).rgb)
     assert all(abs(float(row["src_fg_p50"]) - whole_frame["fg_p50"]) < 1e-7 for row in rows)
@@ -330,7 +330,7 @@ def test_cli_quality_uses_config_default_and_explicit_override(tmp_path):
     configs = tmp_path / "configs"
     shutil.copytree(pathlib.Path(bt.paths.configs_dir()), configs)
     defaults = configs / "defaults.toml"
-    defaults.write_text(defaults.read_text().replace("quality = 95", "quality = 71"))
+    defaults.write_text(defaults.read_text(encoding="utf-8").replace("quality = 95", "quality = 71"), encoding="utf-8")
     assert bt.make_config(str(configs)).quality == 71
 
     for override, expected in ((None, 71), (83, 83)):
@@ -345,7 +345,7 @@ def test_cli_quality_uses_config_default_and_explicit_override(tmp_path):
             assert bt.main() == 0
             assert save.call_count == 3
             assert all(call.kwargs["quality"] == expected for call in save.call_args_list)
-        metadata = json.loads((out / "run.json").read_text())
+        metadata = json.loads((out / "run.json").read_text(encoding="utf-8"))
         assert metadata["config"]["quality"] == expected
         assert metadata["render"]["quality"] == expected
         assert metadata["pipelines"]["autoedit"]["config"]["quality"] == expected
@@ -359,7 +359,7 @@ def test_no_metrics_still_retains_pipeline_results_and_explicit_api_quality(tmp_
     cfg = bt.make_config(backend="stub")
     out = tmp_path / "gallery"
     bt.render(str(corpus), str(out), cfg, max_px=160, quality=86, metrics=False, baseline_workflow="historical")
-    metadata = json.loads((out / "run.json").read_text())
+    metadata = json.loads((out / "run.json").read_text(encoding="utf-8"))
     assert metadata["config"]["quality"] == 95 and metadata["render"]["quality"] == 86
     assert metadata["render"]["metrics"] is False
     assert not (out / "metrics.csv").exists()
@@ -380,7 +380,7 @@ def _comparison_fixture(tmp_path):
              "group": "burst-1", "scene": "private scene", "category": "snow", "split": "holdout",
              "methods": {"baseline": str(baseline), "autoedit": str(edited)}}
     manifest = tmp_path / "comparisons.json"
-    manifest.write_text(json.dumps({"schema_version": 1, "entries": [entry]}))
+    manifest.write_text(json.dumps({"schema_version": 1, "entries": [entry]}), encoding="utf-8")
     return manifest, entry
 
 
@@ -396,15 +396,15 @@ def test_prerendered_gallery_never_decodes_raw_and_hides_identifiers(tmp_path):
             patch.object(bt.Pipeline, "build", side_effect=AssertionError("must not render")):
         summary = bt.render_comparison(str(manifest), str(out), split="holdout", quality=87)
     assert summary["photos"] == 1 and summary["failed"] == 0
-    html = (out / "index.html").read_text()
+    html = (out / "index.html").read_text(encoding="utf-8")
     for secret in ("snow_warm_original", "capture-private", "private scene", "baseline_natural", "autoedit_optimizer"):
         assert secret not in html
     assert "gallery_id,photo,best_slot" in html and summary["gallery_id"] in html
-    rows = list(csv.DictReader((out / "manifest.csv").open()))
+    rows = list(csv.DictReader((out / "manifest.csv").open(encoding="utf-8")))
     assert len(rows) == 2 and all(row["split"] == "holdout" for row in rows)
     assert all(row["sha256"] == hashlib.sha256((out / row["photo"] / f"slot{row['slot']}.jpg").read_bytes()).hexdigest()
                for row in rows)
-    with (out / "results.csv").open("w", newline="") as fh:
+    with (out / "results.csv").open("w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh); writer.writerow(["gallery_id", "photo", "best_slot"])
         writer.writerow([summary["gallery_id"], "photo001", 0])
     result = bt.score(str(out / "results.csv"))
@@ -416,9 +416,9 @@ def test_missing_camera_excludes_instead_of_substituting_source(tmp_path):
     manifest, entry = _comparison_fixture(tmp_path)
     summary = bt.render_comparison(str(manifest), str(tmp_path / "camera"), methods=("camera", "autoedit"))
     assert summary["photos"] == 0 and summary["camera_missing"] == 1
-    run = json.loads((tmp_path / "camera" / "run.json").read_text())
+    run = json.loads((tmp_path / "camera" / "run.json").read_text(encoding="utf-8"))
     assert run["exclusions"][0]["reason"] == "missing camera reference"
-    assert list(csv.DictReader((tmp_path / "camera" / "manifest.csv").open())) == []
+    assert list(csv.DictReader((tmp_path / "camera" / "manifest.csv").open(encoding="utf-8"))) == []
     corpus = tmp_path / "corpus"; corpus.mkdir()
     _make(str(corpus / "one.jpg"), [80, 90, 100])
     rendered = bt.render(str(corpus), str(tmp_path / "rendered"), bt.make_config(backend="stub"),
@@ -430,11 +430,11 @@ def test_prerendered_gallery_isolates_invalid_pairs_and_rejects_duplicate_captur
     bt = _load_blindtest()
     manifest, entry = _comparison_fixture(tmp_path)
     broken = {**entry, "capture_id": "broken", "methods": {**entry["methods"], "autoedit": str(tmp_path / "missing.jpg")}}
-    manifest.write_text(json.dumps({"entries": [broken, entry]}))
+    manifest.write_text(json.dumps({"entries": [broken, entry]}), encoding="utf-8")
     summary = bt.render_comparison(str(manifest), str(tmp_path / "out"))
     assert summary["photos"] == 1 and summary["failed"] == 1 and summary["expected"] == 2
-    assert {r["photo"] for r in csv.DictReader((tmp_path / "out" / "manifest.csv").open())} == {"photo002"}
-    manifest.write_text(json.dumps({"entries": [entry, entry]}))
+    assert {r["photo"] for r in csv.DictReader((tmp_path / "out" / "manifest.csv").open(encoding="utf-8"))} == {"photo002"}
+    manifest.write_text(json.dumps({"entries": [entry, entry]}), encoding="utf-8")
     with pytest.raises(ValueError):
         bt.render_comparison(str(manifest), str(tmp_path / "duplicates"))
 
@@ -443,10 +443,10 @@ def test_gallery_slots_are_stable_when_selection_or_another_photo_fails(tmp_path
     bt = _load_blindtest()
     manifest, entry = _comparison_fixture(tmp_path)
     entries = [{**entry, "capture_id": f"capture-{i}", "group": f"group-{i}"} for i in range(8)]
-    manifest.write_text(json.dumps({"entries": entries}))
+    manifest.write_text(json.dumps({"entries": entries}), encoding="utf-8")
     def orders(directory):
         result = {}
-        for row in csv.DictReader((directory / "manifest.csv").open()):
+        for row in csv.DictReader((directory / "manifest.csv").open(encoding="utf-8")):
             result.setdefault(row["capture_id"], {})[row["method"]] = row["slot"]
         return result
     bt.render_comparison(str(manifest), str(tmp_path / "full"), seed=17)
@@ -479,7 +479,7 @@ def test_score_rejects_duplicate_invalid_and_cross_gallery_votes(tmp_path):
     for votes in ([valid, valid], [[summary["gallery_id"], "photo001", 9]],
                   [[summary["gallery_id"], "unknown", 0]], [["other-gallery", "photo001", 0]],
                   [[summary["gallery_id"], "photo001", "NaN"]]):
-        with results.open("w", newline="") as fh:
+        with results.open("w", newline="", encoding="utf-8") as fh:
             writer = csv.writer(fh); writer.writerow(["gallery_id", "photo", "best_slot"]); writer.writerows(votes)
         with pytest.raises(ValueError):
             bt.score(str(results))
@@ -488,13 +488,13 @@ def test_score_rejects_duplicate_invalid_and_cross_gallery_votes(tmp_path):
 def test_grouped_votes_count_ties_and_report_split_separately(tmp_path):
     bt = _load_blindtest()
     manifest = tmp_path / "manifest.csv"
-    with manifest.open("w", newline="") as fh:
+    with manifest.open("w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh); writer.writerow(["gallery_id", "photo", "slot", "method", "group", "split"])
         for pid, group, split in (("p1", "g1", "tuning"), ("p2", "g1", "tuning"), ("p3", "g2", "holdout")):
             for slot, method in enumerate(("autoedit", "baseline")):
                 writer.writerow(["gid", pid, slot, method, group, split])
     results = tmp_path / "results.csv"
-    with results.open("w", newline="") as fh:
+    with results.open("w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh); writer.writerow(["gallery_id", "photo", "best_slot"])
         writer.writerows([["gid", "p1", 0], ["gid", "p2", 1], ["gid", "p3", 0]])
     result = bt.score(str(results))
@@ -535,13 +535,13 @@ def test_source_manifest_uses_camera_reference_and_split(tmp_path):
     entries = [{"capture_id": "capture-1", "source": str(source), "camera_reference": str(camera),
                 "group": "known-burst", "scene": "known-scene", "category": "dark", "split": "holdout"},
                {"capture_id": "capture-2", "source": str(tmp_path / "must-not-read.CR2"), "split": "tuning"}]
-    manifest = tmp_path / "sources.json"; manifest.write_text(json.dumps({"entries": entries}))
+    manifest = tmp_path / "sources.json"; manifest.write_text(json.dumps({"entries": entries}), encoding="utf-8")
     with patch.object(bt, "camera_preview", side_effect=AssertionError("paired reference should win")):
         summary = bt.render("unused", str(tmp_path / "out"), bt.make_config(backend="stub"),
                             methods=("camera", "autoedit"), manifest_path=str(manifest), split="holdout")
     assert summary["photos"] == 1 and summary["failed"] == 0
     assert all(row["group"] == "known-burst" and row["split"] == "holdout"
-               for row in csv.DictReader((tmp_path / "out" / "manifest.csv").open()))
+               for row in csv.DictReader((tmp_path / "out" / "manifest.csv").open(encoding="utf-8")))
 
 
 def test_fallback_burst_groups_never_mix_directories_or_camera_prefixes():
@@ -567,13 +567,13 @@ def _vote_fixture(tmp_path, photos, votes, methods=("autoedit", "baseline"), gal
     """Metadata-only fixture: photo tuples are (id, group, split, scene)."""
     manifest = tmp_path / "manifest.csv"
     results = tmp_path / "results.csv"
-    with manifest.open("w", newline="") as fh:
+    with manifest.open("w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh)
         writer.writerow(["gallery_id", "photo", "slot", "method", "group", "split", "scene"])
         for pid, group, split, scene in photos:
             for slot, method in enumerate(methods):
                 writer.writerow([gallery_id, pid, slot, method, group, split, scene])
-    with results.open("w", newline="") as fh:
+    with results.open("w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh)
         writer.writerow(["gallery_id", "photo", "best_slot"])
         writer.writerows([gallery_id, pid, value] for pid, value in votes)
@@ -637,7 +637,7 @@ def test_ties_preserve_vote_validation_and_reject_invalid_numeric_slots(tmp_path
         with pytest.raises(ValueError):
             bt.score(str(results), str(manifest))
     manifest, results = _vote_fixture(tmp_path, photos, [("p1", "tie")])
-    results.write_text("gallery_id,photo,best_slot\nwrong-gallery,p1,tie\n")
+    results.write_text("gallery_id,photo,best_slot\nwrong-gallery,p1,tie\n", encoding="utf-8")
     with pytest.raises(ValueError):
         bt.score(str(results), str(manifest))
 
@@ -661,7 +661,7 @@ def test_neutral_gallery_presents_and_exports_canonical_no_preference(tmp_path):
     bt = _load_blindtest()
     output = tmp_path / "comparison.html"
     bt._write_html(str(output), [{"id": "photo001", "slots": ["photo001/slot0.jpg", "photo001/slot1.jpg"]}], "opaque-gallery-id")
-    html = output.read_text()
+    html = output.read_text(encoding="utf-8")
     assert "<title>Photo comparison</title>" in html and '<span class="brand">Photo comparison</span>' in html
     public_markup = html.split("<body>", 1)[1].split("<script>", 1)[0].casefold()
     assert all(method not in public_markup for method in ("autoedit", "baseline", "camera"))

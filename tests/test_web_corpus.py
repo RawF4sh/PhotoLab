@@ -633,7 +633,7 @@ def test_round_two_is_frozen_and_never_touches_round_one(tmp_path):
     first = corpus.split_round2(tmp_path, out)
     folder = out / "round-2"
     before = {p.name: p.read_bytes() for p in folder.iterdir() if p.is_file() and p.name != ".corpus.lock"}
-    (folder / "crops-moody.txt").write_text("kept by hand\n")
+    (folder / "crops-moody.txt").write_bytes(b"kept by hand\n")   # bytes: Windows would write text with \r\n
     before["crops-moody.txt"] = b"kept by hand\n"
     assert corpus.split_round2(tmp_path, out, seed=5) == first
     after = {p.name: p.read_bytes() for p in folder.iterdir() if p.is_file() and p.name != ".corpus.lock"}

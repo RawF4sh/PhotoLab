@@ -150,7 +150,7 @@ def test_auto_shoots_hands_a_frame_without_sky_its_neighbours_scene(tmp_path):
         consistency._auto_shoots(images, biases, Pipe(), None)
     finally:
         consistency.shoot_time = saved
-    got = {k.split("/")[-1]: v.auto_shoot for k, v in biases.items()}
+    got = {os.path.basename(k): v.auto_shoot for k, v in biases.items()}
     assert got == {"m.jpg": {"scene": "mist", "median": {}}}
     assert [c for c in calls if c[0] == "m.jpg"] == [("m.jpg", None), ("m.jpg", {"scene": "mist"})]
     assert [c for c in calls if c[0] == "f.jpg"] == [("f.jpg", None)]     # fell back: analysed once, handed nothing

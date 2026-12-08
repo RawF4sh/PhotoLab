@@ -3,7 +3,14 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses [SemVer](https://semver.org/).
 
-## [Unreleased] — Text files in UTF-8 on Windows
+## [Unreleased] — What the first CI run found
+
+- The Windows app runs SAM 3 after `autoedit models install`: the build now carries `python3.dll`.
+  On Windows, safetensors, tokenizers and psutil load it, because their wheels are built once for
+  every Python 3. Before, doctor said "DLL load failed while importing _safetensors_rust". macOS and
+  Linux need no such file.
+- `scripts/raw_benchmark.py` runs on Python 3.11: one line nested quotes in an f-string in a way only
+  Python 3.12 reads. Every file in the repository now compiles on 3.11.
 
 - Every text file AutoEdit and its scripts write or read (the sidecar, `run.json`, XMP, CSV and JSON
   reports) is UTF-8 on every system. Windows used its code page (cp1252), which has no "→": the

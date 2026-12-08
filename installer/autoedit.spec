@@ -21,6 +21,12 @@ for name in sorted(sys.stdlib_module_names - build.NO_STDLIB):      # the same f
         hidden += collect_submodules(name, on_error="warn") if found.submodule_search_locations else [name]
 datas += [(str(build.HELD / "constraints.txt"), "autoedit/_build"), (build.pip_wheel(), "autoedit/_build"),
           (str(build.HELD / "THIRD-PARTY-NOTICES.txt"), ".")]
+# Some of SAM 3's packages are built once for every Python 3 (safetensors, tokenizers, psutil), and on
+# Windows they load python3.dll. Nothing in the build needs it, so PyInstaller left it out, and the
+# first Windows build said "DLL load failed while importing _safetensors_rust". The starter puts
+# the folder it goes to (sys._MEIPASS) on the search path for DLLs.
+if sys.platform == "win32":
+    binaries.append((os.path.join(sys.base_prefix, "python3.dll"), "."))
 
 a = Analysis([os.path.join(SPECPATH, "launcher.py")], datas=datas, binaries=binaries, hiddenimports=hidden,
              excludes=[*FORBIDDEN, *build.strangers()])

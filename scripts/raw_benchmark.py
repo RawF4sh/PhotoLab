@@ -162,8 +162,9 @@ def print_summary(summary: dict) -> None:
         e = summary["per_mode"][m]
         iqr = f"[{e['iqr_ev_vs_camera'][0]:+.2f},{e['iqr_ev_vs_camera'][1]:+.2f}]" if e["iqr_ev_vs_camera"] else "-"
         f = lambda v, fmt: (fmt % v) if v is not None else "-"  # noqa: E731
+        clip = e["clip_violation_rate"]
         print(f"{m:22s} {f(e['median_abs_ev_vs_camera'], '%6.2f'):8s} {f(e['median_ev_vs_camera'], '%+6.2f'):7s} "
-              f"{iqr:16s} {f(e['clip_violation_rate'], '%5.1f%%') if e['clip_violation_rate'] is None else f'{100 * e['clip_violation_rate']:5.1f}%':6s} "
+              f"{iqr:16s} {f(None if clip is None else 100 * clip, '%5.1f%%'):6s} "
               f"{e['mean_below_025']:<6d} {f(e['dark_recovery_bottom_vs_camera'], '%+8.3f'):9s} "
               f"{f(e['consistency_spread'], '%6.2f'):7s} {e['outliers_gt_075']:<5d} {e['decode_failures']:<5d} "
               f"{str(e.get('dark_made_darker', '-')):12s}")
