@@ -164,7 +164,7 @@ def _validate_methods(methods) -> tuple[str, ...]:
 def _write_manifest(out: str, rows: list[dict]) -> None:
     fields = ["gallery_id", "photo", "slot", "method", "name", "group", "stratum",
               "capture_id", "scene", "category", "split", "sha256"]
-    with open(os.path.join(out, "manifest.csv"), "w", newline="") as fh:
+    with open(os.path.join(out, "manifest.csv"), "w", newline="", encoding="utf-8") as fh:
         writer = csv.DictWriter(fh, fieldnames=fields)
         writer.writeheader()
         writer.writerows({key: row.get(key, "") for key in fields} for row in rows)
@@ -250,7 +250,7 @@ def _segmenter_metadata(pipe) -> dict:
 
 def _write_run_metadata(out: str, metadata: dict) -> None:
     path = os.path.join(out, "run.json")
-    with open(path + ".part", "w") as fh:
+    with open(path + ".part", "w", encoding="utf-8") as fh:
         json.dump(metadata, fh, indent=2)
         fh.write("\n")
     os.replace(path + ".part", path)
@@ -258,7 +258,7 @@ def _write_run_metadata(out: str, metadata: dict) -> None:
 
 def _load_entries(manifest_path: str, split: str | None = None) -> list[dict]:
     root = Path(manifest_path).resolve().parent
-    document = json.loads(Path(manifest_path).read_text())
+    document = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
     entries = document["entries"]
     ids: set[str] = set()
     result = []
@@ -381,7 +381,7 @@ def render_comparison(manifest_path: str, out: str, methods=("baseline", "autoed
                 variants[method] = downscale_long_edge(load_image(filename), max_px).rgb
                 originals[method] = {"path": filename, "sha256": _file_hash(filename)}
                 if spec.get("sidecar"):
-                    sidecars[method] = json.loads(Path(spec["sidecar"]).read_text())
+                    sidecars[method] = json.loads(Path(spec["sidecar"]).read_text(encoding="utf-8"))
             aspects = [rgb.shape[1] / rgb.shape[0] for rgb in variants.values()]
             if max(aspects) / min(aspects) > 1.01:
                 raise ValueError("comparison variants have incompatible aspect ratios")
@@ -405,7 +405,7 @@ def render_comparison(manifest_path: str, out: str, methods=("baseline", "autoed
                 slots.append(relative)
                 if method in sidecars:
                     relative_sc = f"{pid}/slot{slot}.autoedit.json"
-                    (Path(out) / relative_sc).write_text(json.dumps(sidecars[method], indent=2))
+                    (Path(out) / relative_sc).write_text(json.dumps(sidecars[method], indent=2), encoding="utf-8")
                     local_sidecars.append({"photo": pid, "slot": slot, "method": method,
                                            "path": relative_sc})
             # Publish a capture only after every requested arm is complete.
@@ -611,7 +611,7 @@ def score(results_path: str, manifest_path: str | None = None,
     manifest_path = manifest_path or os.path.join(os.path.dirname(results_path) or ".", "manifest.csv")
     mapping, photo_meta, per_photo_methods = {}, {}, {}
     gallery_ids = set()
-    with open(manifest_path, newline="") as fh:
+    with open(manifest_path, newline="", encoding="utf-8") as fh:
         for row in csv.DictReader(fh):
             pid, slot, method = row["photo"], int(row["slot"]), row["method"]
             if slot < 0 or (pid, slot) in mapping or method in per_photo_methods.setdefault(pid, set()):
@@ -639,7 +639,7 @@ def score(results_path: str, manifest_path: str | None = None,
     if gallery_id is None:
         print("WARNING: legacy manifest has no gallery ID; cross-gallery votes cannot be detected.", file=sys.stderr)
     wins, per_photo = Counter(), {}
-    with open(results_path, newline="") as fh:
+    with open(results_path, newline="", encoding="utf-8") as fh:
         for line, row in enumerate(csv.DictReader(fh), 2):
             if gallery_id and row.get("gallery_id") != gallery_id:
                 raise ValueError(f"results line {line} belongs to a different or missing gallery ID")
@@ -776,7 +776,7 @@ def _write_html(path: str, photos: list[dict], gallery_id: str = "legacy") -> No
     """A dependency-free single-file ranker. Inlines the photo/slot list; exports results.csv."""
     data = json.dumps([{ "id": p["id"], "slots": p["slots"]} for p in photos]).replace("<", "\\u003c")
     html = _HTML_TEMPLATE.replace("/*__DATA__*/", data).replace("/*__GALLERY__*/", json.dumps(gallery_id))
-    with open(path, "w") as fh:
+    with open(path, "w", encoding="utf-8") as fh:
         fh.write(html)
 
 

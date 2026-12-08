@@ -139,7 +139,7 @@ def write_csv(rows: list[dict], path: str) -> None:
         for k in r:
             if k not in keys:
                 keys.append(k)
-    with open(path, "w", newline="") as fh:
+    with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=keys)
         w.writeheader()
         w.writerows({k: json.dumps(v, sort_keys=True) if isinstance(v, (list, dict)) else v

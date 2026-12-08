@@ -1,4 +1,5 @@
 """F62 landscape scenes, shoot consistency, and byte-exact Simple fallbacks."""
+import os
 import tomllib
 
 import numpy as np
@@ -134,7 +135,7 @@ def test_auto_shoots_hands_a_frame_without_sky_its_neighbours_scene(tmp_path):
         rules = {}
 
         def process_one(self, path, do_apply=True, auto_shoot=None, **kw):
-            name = path.split("/")[-1]
+            name = os.path.basename(path)
             calls.append((name, auto_shoot))
             if name == "bad.jpg":
                 raise RuntimeError("damaged")
@@ -143,7 +144,7 @@ def test_auto_shoots_hands_a_frame_without_sky_its_neighbours_scene(tmp_path):
 
     images = [str(tmp_path / n) for n in times]
     saved = consistency.shoot_time
-    consistency.shoot_time = lambda path: times[path.split("/")[-1]]
+    consistency.shoot_time = lambda path: times[os.path.basename(path)]
     try:
         biases = {}
         consistency._auto_shoots(images, biases, Pipe(), None)

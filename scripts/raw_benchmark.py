@@ -190,7 +190,7 @@ def main() -> int:
                           max_px=args.max_px)
     os.makedirs(args.out_dir, exist_ok=True)
     tm.write_csv(rows, os.path.join(args.out_dir, "raw_benchmark.csv"))
-    with open(os.path.join(args.out_dir, "raw_benchmark.json"), "w") as fh:
+    with open(os.path.join(args.out_dir, "raw_benchmark.json"), "w", encoding="utf-8") as fh:
         json.dump({"summary": summary, "rows": rows}, fh, indent=1, default=float)
     print_summary(summary)
     print(f"wrote {args.out_dir}/raw_benchmark.csv + raw_benchmark.json")

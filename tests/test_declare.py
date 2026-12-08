@@ -32,7 +32,7 @@ def _sha(p):
 
 def _hand(path, **fields):
     r = Result(image="a.jpg", scene="x", confidence=1.0, **fields)
-    open(path, "w").write(r.model_dump_json())
+    open(path, "w", encoding="utf-8").write(r.model_dump_json())
 
 
 def test_declaration_names_hashes_and_non_neutral(tmp_path):
@@ -62,6 +62,9 @@ def test_repairs_listed_apart(tmp_path):
 
 
 def test_page_escapes_and_is_clean(tmp_path):
+    if os.name == "nt":
+        import pytest
+        pytest.skip("a Windows file name cannot hold < or >")
     p = str(tmp_path / "<script>x.autoedit.json")
     _hand(p, masks=[MaskOps(target="<b>sky</b>", ops={"exposure": 0.2}, coverage=0.3)])
     jp, hp = declare.write(str(tmp_path), None)

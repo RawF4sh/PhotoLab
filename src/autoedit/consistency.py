@@ -579,7 +579,7 @@ def colour_report(sidecars: list[str], min_confidence: float) -> dict:
     groups: dict[str, list[dict]] = {}
     for path in sidecars:
         try:
-            with open(path) as fh:
+            with open(path, encoding="utf-8") as fh:
                 s = json.load(fh)
             name = s["image"]
             decode = (s.get("audit") or {}).get("decode_info") or {}

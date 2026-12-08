@@ -127,10 +127,10 @@ def save_model(model: AestheticModel, path: str, metadata: dict | None = None) -
     payload = model_to_dict(model)
     payload["metadata"] = metadata or {}
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    with open(path, "w") as fh:
+    with open(path, "w", encoding="utf-8") as fh:
         json.dump(payload, fh, indent=2)
 
 
 def load_model(path: str) -> AestheticModel:
-    with open(path) as fh:
+    with open(path, encoding="utf-8") as fh:
         return model_from_dict(json.load(fh))

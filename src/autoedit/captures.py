@@ -64,7 +64,7 @@ def _provenance(root: Path, manifest: str | None) -> tuple[dict, Path | None]:
     for path in candidates:
         if not path.is_file():
             continue
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
         mapping = {}
         for item in data.get("items", []):
             copies = item.get("raw_copies", []) + item.get("jpeg_copies", [])

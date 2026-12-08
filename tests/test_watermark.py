@@ -82,7 +82,7 @@ def _runs(tmp_path):
 
 
 def _side(out):
-    return json.load(open(out / "a.autoedit.json"))
+    return json.load(open(out / "a.autoedit.json", encoding="utf-8"))
 
 
 def _px(out):

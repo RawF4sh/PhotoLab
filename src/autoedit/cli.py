@@ -499,7 +499,7 @@ def _cmd_rank_variants(args) -> int:
                          "best": "yes" if v["name"] == best else "", "review": "yes" if review else ""})
     base = args.input if os.path.isdir(args.input) else os.path.dirname(args.input)
     out = args.out or os.path.join(base, "variant-ranking.csv")
-    with open(out, "w", newline="") as fh:
+    with open(out, "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=["image", "variant", "score", "quality", "aesthetic", "best", "review"])
         w.writeheader()
         w.writerows(rows)

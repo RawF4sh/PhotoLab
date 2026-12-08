@@ -14,7 +14,7 @@ def index(folder: str) -> tuple[list[dict], int]:
     entries, skipped = [], 0
     for p in sorted(Path(folder).rglob("*.autoedit.json")):
         try:
-            d = json.loads(p.read_text())
+            d = json.loads(p.read_text(encoding="utf-8"))
             rev = d.get("reveal") or {}
             finds = rev.get("findings") or []
             entries.append({
@@ -97,7 +97,7 @@ def write_xmp(image_path: str, words: list[str]) -> str:
 </x:xmpmeta>
 <?xpacket end="w"?>
 """
-    with open(xmp_path, "w") as fh:
+    with open(xmp_path, "w", encoding="utf-8") as fh:
         fh.write(doc)
     return os.path.abspath(xmp_path)
 
@@ -117,7 +117,7 @@ def cmd_find(folder: str, words: list[str], min_coverage: float, as_json: bool) 
 
 def _is_ours(xmp: str) -> bool:
     try:
-        return 'xmp:CreatorTool="AutoEdit"' in Path(xmp).read_text()
+        return 'xmp:CreatorTool="AutoEdit"' in Path(xmp).read_text(encoding="utf-8")
     except OSError:
         return False
 

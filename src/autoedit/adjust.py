@@ -43,7 +43,7 @@ def parse_set(text: str) -> Adjustment:
 
 def _source_from_manifest(out_dir: str, image: str) -> str | None:
     try:
-        with open(os.path.join(out_dir, "run.json")) as fh:
+        with open(os.path.join(out_dir, "run.json"), encoding="utf-8") as fh:
             path = os.path.join(json.load(fh)["input_dir"], image)
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -66,7 +66,7 @@ def rerender(target: str, sets=(), edit: str | None = None, reset: bool = False,
     sidecar = target if target.endswith(_SIDECAR) else os.path.splitext(target)[0] + _SIDECAR
     if not os.path.isfile(sidecar):
         raise FileNotFoundError(f"no sidecar at {sidecar}")
-    with open(sidecar) as fh:
+    with open(sidecar, encoding="utf-8") as fh:
         old = Result.model_validate_json(fh.read())
     stored = old.audit.get("run_config")
     if not stored:

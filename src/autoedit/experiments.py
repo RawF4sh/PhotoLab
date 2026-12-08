@@ -203,7 +203,7 @@ def lock_experiment(run_dir: str | Path, *, ablation_groups: int = 24) -> dict:
     path = root / "locked-experiment.json"
     if path.exists():
         raise FileExistsError("experiment already locked; refusing to rewrite holdout protocol")
-    manifests = {s: json.loads((root / f"{s}-sources.json").read_text()) for s in ("tuning", "holdout")}
+    manifests = {s: json.loads((root / f"{s}-sources.json").read_text(encoding="utf-8")) for s in ("tuning", "holdout")}
     if ablation_groups < 1:
         raise ValueError("ablation_groups must be positive")
     _validate_partition(manifests)
@@ -337,7 +337,7 @@ class FrozenControl:
             raise
         finally:
             os.close(write_fd)
-        self.protocol = os.fdopen(read_fd)
+        self.protocol = os.fdopen(read_fd, encoding="utf-8")
         self.sequence = 0
         self.last_worker_stats = {}
 
@@ -454,7 +454,7 @@ def _resume_rows(record: dict, evaluation_id: str, expected: set) -> dict:
                 path = row.get(field)
                 if not path or sha256_file(path) != row.get(field + "_sha256"):
                     raise ValueError(f"prior experiment {field} changed or unavailable")
-            json.loads(Path(row["sidecar"]).read_text())
+            json.loads(Path(row["sidecar"]).read_text(encoding="utf-8"))
         elif row.get("status") not in {"failed", "not_applicable"}:
             raise ValueError("unknown resumed row status")
         done[key] = row
@@ -484,7 +484,7 @@ def evaluate(run_dir: str | Path, split: str, *, suite: str = "primary", max_px:
              half_size: bool = False, resume: bool = False, names: list[str] | None = None,
              shard: tuple[int, int] | None = None) -> dict:
     root = Path(run_dir).resolve()
-    lock = json.loads((root/"locked-experiment.json").read_text())
+    lock = json.loads((root/"locked-experiment.json").read_text(encoding="utf-8"))
     if stable_hash({k: v for k, v in lock.items() if k != "lock_hash"}) != lock["lock_hash"]:
         raise ValueError("experiment lock contents changed")
     if lock["code_hashes"] != code_hashes() or lock["baseline_hashes"] != baseline_hashes(root):
@@ -496,7 +496,7 @@ def evaluate(run_dir: str | Path, split: str, *, suite: str = "primary", max_px:
     source_file = root/f"{split}-sources.json"
     if sha256_file(source_file) != lock["source_manifests"][split]:
         raise ValueError("source partition changed after locking")
-    entries = json.loads(source_file.read_text())["entries"]
+    entries = json.loads(source_file.read_text(encoding="utf-8"))["entries"]
     specs = matched_candidates(lock["candidates"], suite, names)
     consistency_context = entries
     if suite != "primary":
@@ -527,7 +527,7 @@ def evaluate(run_dir: str | Path, split: str, *, suite: str = "primary", max_px:
     evaluation_id = stable_hash({"whole_evaluation_id": whole_id, "shard": shard,
                                  "captures": [e["capture_id"] for e in entries]})
     expected = {(e["capture_id"], spec["name"]) for e in entries for spec in specs}
-    record = json.loads(report_path.read_text()) if report_path.exists() else {
+    record = json.loads(report_path.read_text(encoding="utf-8")) if report_path.exists() else {
         "schema_version": 2, "lock_hash": lock["lock_hash"], "evaluation_id": evaluation_id,
         "whole_evaluation_id": whole_id, "shard": list(shard) if shard is not None else None,
         "whole_capture_ids": [e["capture_id"] for e in all_entries],
@@ -705,7 +705,7 @@ def evaluate(run_dir: str | Path, split: str, *, suite: str = "primary", max_px:
                         candidate_region_assessment=own_assessment, camera_reference=camera_info,
                         camera_comparison=camera_comparison,
                         camera_scope="whole-frame diagnostic only; not an objective or safety target")
-                    sidecar.write_text(result.model_dump_json(indent=2))
+                    sidecar.write_text(result.model_dump_json(indent=2), encoding="utf-8")
                     row.update(status="measured", output=str(output), sidecar=str(sidecar),
                         output_sha256=output_hash, sidecar_sha256=sha256_file(sidecar), assessment=assessment,
                         fixed_mask_safety=fixed_mask_safety,
@@ -757,7 +757,7 @@ def merge_evaluations(run_dir: str | Path, split: str, *, suite="primary", max_p
                       half_size=False, shard_count: int) -> dict:
     """Combine all finished shards only after checking the complete capture × candidate grid."""
     root = Path(run_dir).resolve()
-    lock = json.loads((root/"locked-experiment.json").read_text())
+    lock = json.loads((root/"locked-experiment.json").read_text(encoding="utf-8"))
     if stable_hash({k: v for k, v in lock.items() if k != "lock_hash"}) != lock["lock_hash"]:
         raise ValueError("experiment lock contents changed")
     if lock["code_hashes"] != code_hashes() or lock["baseline_hashes"] != baseline_hashes(root):
@@ -767,7 +767,7 @@ def merge_evaluations(run_dir: str | Path, split: str, *, suite="primary", max_p
     if shard_count < 1:
         raise ValueError("shard count must be positive")
     tag = f"{split}-{suite}-{max_px}px" + ("-half" if half_size else "")
-    reports = [json.loads((root/f"{tag}-shard-{i}-of-{shard_count}"/"report.json").read_text())
+    reports = [json.loads((root/f"{tag}-shard-{i}-of-{shard_count}"/"report.json").read_text(encoding="utf-8"))
                for i in range(shard_count)]
     first = reports[0]
     registered = {spec["name"]: spec for spec in lock["candidates"]}
@@ -797,7 +797,7 @@ def merge_evaluations(run_dir: str | Path, split: str, *, suite="primary", max_p
     source_file = root/f"{split}-sources.json"
     if sha256_file(source_file) != lock["source_manifests"][split]:
         raise ValueError("source partition changed")
-    all_manifest_entries = json.loads(source_file.read_text())["entries"]
+    all_manifest_entries = json.loads(source_file.read_text(encoding="utf-8"))["entries"]
     entries = [e for e in all_manifest_entries if e["capture_id"] in first["whole_capture_ids"]]
     actual_whole = _evaluation_id(lock, split, suite, first["candidate_specs"], entries, max_px, half_size)
     if actual_whole != first["whole_evaluation_id"]:

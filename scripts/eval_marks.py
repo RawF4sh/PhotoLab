@@ -90,7 +90,7 @@ def main(argv=None) -> int:
         label = f"#{n} {photo}\n{b['word']}  kept {rows[-1]['kept']}"
         panels.append(_panel(proxy.rgb, box, rm.mask if rm else None, label))
 
-    with open(os.path.join(out_dir, "marks.jsonl"), "w") as fh:
+    with open(os.path.join(out_dir, "marks.jsonl"), "w", encoding="utf-8") as fh:
         fh.writelines(json.dumps(r) + "\n" for r in rows)
     per = COLS * ROWS
     for i in range(0, len(panels), per):

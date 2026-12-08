@@ -329,7 +329,7 @@ def _merged_file(name: str, base_path: str, over_path: str, over: dict) -> str:
     stamp = _stamp(over_path) + "|" + (_stamp(base_path) if os.path.exists(base_path) else "none")
     marker = out + ".stamp"
     try:
-        with open(marker) as fh:
+        with open(marker, encoding="utf-8") as fh:
             if fh.read() == stamp and os.path.exists(out):
                 return out
     except OSError:

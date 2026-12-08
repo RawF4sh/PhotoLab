@@ -237,7 +237,7 @@ def _write_selection_csv(rows: list[dict], path: str) -> None:
     import csv
 
     fields = ["rank", "bucket", "score", "source_path", "copied_path", "thumb_path"]
-    with open(path, "w", newline="") as fh:
+    with open(path, "w", newline="", encoding="utf-8") as fh:
         writer = csv.DictWriter(fh, fieldnames=fields)
         writer.writeheader()
         for row in rows:
@@ -278,7 +278,7 @@ def _write_xmp_sidecar(row: dict, copied_path: str) -> str:
 </x:xmpmeta>
 <?xpacket end="w"?>
 """
-    with open(xmp_path, "w") as fh:
+    with open(xmp_path, "w", encoding="utf-8") as fh:
         fh.write(doc)
     return os.path.abspath(xmp_path)
 
@@ -353,7 +353,7 @@ def curate(input_dir: str, out_dir: str, count: int = 200, recursive: bool = Tru
         "items": rows,
     }
     manifest_path = os.path.join(out_dir, "candidates.json")
-    with open(manifest_path, "w") as fh:
+    with open(manifest_path, "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, indent=2)
     _write_selection_csv(rows, os.path.join(out_dir, "selected.csv"))
     _write_contact_sheet(manifest, os.path.join(out_dir, "contact-sheet.html"))
@@ -402,5 +402,5 @@ def _write_contact_sheet(manifest: dict, path: str) -> None:
 </body>
 </html>
 """
-    with open(path, "w") as fh:
+    with open(path, "w", encoding="utf-8") as fh:
         fh.write(doc)

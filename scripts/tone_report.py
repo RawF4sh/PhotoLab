@@ -66,7 +66,7 @@ def _records(src_dir, out_dir, errors=None, metadata=None):
     def invalid(message):
         _record_error(manifest, ValueError("manifest integrity: " + message), errors)
     try:
-        with open(manifest) as fh:
+        with open(manifest, encoding="utf-8") as fh:
             run = json.load(fh)
         if not isinstance(run, dict):
             raise ValueError("run manifest must be an object")
@@ -167,7 +167,7 @@ def _run_summary_records(run, src_dir, out_dir, errors, metadata):
     for path in sidecars:
         record = {"sidecar": path}
         try:
-            with open(path) as fh:
+            with open(path, encoding="utf-8") as fh:
                 d = json.load(fh)
             record["source"] = os.path.join(src_dir, d["image"])
             name = (d.get("audit") or {}).get("output")
@@ -287,7 +287,7 @@ def rows_from_sidecars(src_dir: str, out_dir: str, camera: bool = True, thr: dic
             expected_hash = record.get("source_sha256") or record.get("sha256")
             if expected_hash and before_hash != expected_hash:
                 raise ValueError("source-file modification: source hash differs from run manifest")
-            with open(sidecar) as fh:
+            with open(sidecar, encoding="utf-8") as fh:
                 d = json.load(fh)
             if not expected_hash:
                 expected_hash = (d.get("audit") or {}).get("source_sha256")
@@ -539,7 +539,7 @@ def main() -> int:
         tm.write_csv(csv_rows or [{"report_status": "empty", "report_complete": False}], args.csv)
         print(f"wrote {args.csv}")
     if args.json:
-        with open(args.json, "w") as fh:
+        with open(args.json, "w", encoding="utf-8") as fh:
             json.dump({"summary": summary, "rows": rows, "errors": errors, "manifest": metadata}, fh, indent=1, default=float)
         print(f"wrote {args.json}")
     if not rows:

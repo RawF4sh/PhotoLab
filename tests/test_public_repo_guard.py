@@ -41,6 +41,22 @@ def test_publication_guard_detects_deleted_photo_in_history(tmp_path):
     assert b"private.JPG" not in history.stdout  # logs disclose counts, not private paths
 
 
+def test_publication_guard_takes_githubs_own_address_and_no_other(tmp_path):
+    def commit(email):
+        (tmp_path / "f.txt").write_text(email, encoding="utf-8")
+        for args in (["add", "f.txt"], ["-c", "user.name=Fixture", "-c", f"user.email={email}", "commit", "-qm", "x"]):
+            subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    def history():
+        return subprocess.run([sys.executable, str(SCRIPT), "--history"], cwd=tmp_path, capture_output=True)
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    commit("fixture@users.noreply.github.com")
+    commit("noreply@github.com")        # GitHub commits a pull request's test merge with it
+    assert history().returncode == 0
+    commit("someone@example.org")
+    assert history().returncode == 1
+
+
 def test_publication_guard_finds_a_home_folder_path_in_a_tracked_file(tmp_path):
     home = "/" + "Users/"          # built here, so this file holds no such path itself
     assert guard.home_path_lines(f"first\ncd {home}alex/Projects/AutoEdit\n".encode()) == [2]

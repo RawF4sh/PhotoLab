@@ -27,7 +27,7 @@ SCRIPTS = Path(__file__).resolve().parent
 def sources(listed):
     paths = [
         Path(line.split("\t")[0])
-        for line in Path(listed).read_text().splitlines()
+        for line in Path(listed).read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.startswith("#")
     ]
     if not paths or len(set(p.stem for p in paths)) != len(paths):

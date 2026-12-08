@@ -110,7 +110,7 @@ def measure(manifest, scene):
         if checksum(Path(row["source"])) != row["source_sha256"]:
             raise ValueError("held-out original differs from the frozen source")
         methods = [row["methods"][name] for name in ("baseline", "autoedit")]
-        simple, auto = [Result.model_validate_json(Path(m["sidecar"]).read_text()) for m in methods]
+        simple, auto = [Result.model_validate_json(Path(m["sidecar"]).read_text(encoding="utf-8")) for m in methods]
         info = auto.audit.get("auto", {})
         images = [Path(m["path"]) for m in methods]
         for result, output, method in zip((simple, auto), images, methods):
@@ -187,7 +187,7 @@ def gallery(manifest, scene, panel, out, provisional=False):
         write_json(selected, {"entries": rows})
         result = render_comparison(str(selected), str(out), split="holdout")
         selected.replace(out / "comparisons.json")
-    run = json.loads((out / "run.json").read_text())
+    run = json.loads((out / "run.json").read_text(encoding="utf-8"))
     run["comparison_manifest"]["path"] = str((out / "comparisons.json").resolve())
     write_json(out / "run.json", run)
     checked = {p["capture"]: p for p in report["photos"]}
@@ -211,7 +211,7 @@ def vote_passes(result):
 
 
 def round_record(manifest):
-    record = json.loads((manifest.parent / "scene-round.json").read_text())
+    record = json.loads((manifest.parent / "scene-round.json").read_text(encoding="utf-8"))
     if (record["scene"] not in LANDSCAPES or record["manifest_sha256"] != checksum(manifest)
             or record.get("goal") not in {"measured", "provisional"}):
         raise ValueError("votes must use the manifest from this checked scene round")
@@ -220,7 +220,7 @@ def round_record(manifest):
 
 def score_round(manifest, results):
     record = round_record(manifest)
-    with manifest.open(newline="") as fh:
+    with manifest.open(newline="", encoding="utf-8") as fh:
         for row in csv.DictReader(fh):
             photo, slot = row["photo"], row["slot"]
             if (not re.fullmatch(r"photo[0-9]+", photo) or slot not in {"0", "1"}
@@ -248,7 +248,7 @@ def why(folder):
     those that started outside."""
     scenes, groups = Counter(), {}
     for path in sorted(Path(folder).glob("*.autoedit.json")):
-        auto = json.loads(path.read_text()).get("audit", {}).get("auto") or {}
+        auto = json.loads(path.read_text(encoding="utf-8")).get("audit", {}).get("auto") or {}
         if auto.get("measures"):
             scenes[auto.get("scene")] += 1
             for row in auto["measures"]:
@@ -292,7 +292,7 @@ if __name__ == "__main__":
     if args.action == "measure":
         write_json(args.out, measure(args.manifest, args.scene))
     elif args.action == "gallery":
-        gallery(args.manifest, args.scene, json.loads(args.panel.read_text()), args.out, args.provisional)
+        gallery(args.manifest, args.scene, json.loads(args.panel.read_text(encoding="utf-8")), args.out, args.provisional)
     elif args.action == "why":
         print(why(args.folder))
     else:

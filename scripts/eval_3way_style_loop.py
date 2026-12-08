@@ -65,7 +65,7 @@ def _image_path(folder: Path, stem: str) -> Path:
 
 def _load_rows(root: Path, labels_path: Path | None) -> list[dict[str, str]]:
     if labels_path and labels_path.exists():
-        with labels_path.open(newline="") as handle:
+        with labels_path.open(newline="", encoding="utf-8") as handle:
             return list(csv.DictReader(handle))
     manifest = json.loads((root / "_review" / "eval_manifest.json").read_text(encoding="utf-8"))
     return [{"id": item["id"], "codex_final_target": ""} for item in manifest["items"]]

@@ -35,7 +35,7 @@ def main(argv=None) -> int:
     data = {}
     if args.config:
         p = Path(args.config)
-        data = tomllib.loads(p.read_text()) if p.suffix == ".toml" else json.loads(p.read_text())
+        data = tomllib.loads(p.read_text(encoding="utf-8")) if p.suffix == ".toml" else json.loads(p.read_text(encoding="utf-8"))
     kw = {**data.get("run_config", {}), "backend": args.backend, "device": args.device}
     options = dict(data.get("options", {}))
     if args.raw_mode:

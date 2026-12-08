@@ -71,7 +71,9 @@ def main(argv=None) -> int:
             bad.update(p.decode("utf-8", errors="replace") for p in paths
                        if p and private_path(p.decode("utf-8", errors="replace")))
         emails = set(git("log", "--all", "--format=%ae%n%ce").decode().splitlines())
-        private_emails = sum(not e.endswith("@users.noreply.github.com") for e in emails)
+        # noreply@github.com is GitHub's own: it commits a pull request's test merge and a merge made on the site
+        private_emails = sum(not (e.endswith("@users.noreply.github.com") or e == "noreply@github.com")
+                             for e in emails)
         if private_emails:
             print(f"FAIL: {private_emails} non-GitHub-noreply email address(es) in commit metadata; values hidden.")
             return 1

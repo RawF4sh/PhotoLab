@@ -357,7 +357,7 @@ def run(cfg: RunConfig, input_dir: str, out_dir: str, do_apply: bool = True, res
     if pipeline.reveal is not None:    # read back from the sidecars, so a resumed run counts the earlier photos too
         for src, img_out, sc in made:
             try:
-                with open(sc) as fh:
+                with open(sc, encoding="utf-8") as fh:
                     doc = json.load(fh)
                 name = os.path.basename(src)
                 if cfg.hide and (sorted(((doc.get("audit") or {}).get("run_config") or {}).get("hide") or []) != sorted(cfg.hide)
@@ -376,7 +376,7 @@ def run(cfg: RunConfig, input_dir: str, out_dir: str, do_apply: bool = True, res
         manifest["reveal"] = {**reveal.summary([r for _, _, r in items]), "unchecked": len(unchecked)}
         if cfg.hide:
             manifest["reveal"].update(hide_asked=list(cfg.hide), not_hidden=not_hidden)
-    with open(os.path.join(out_dir, "run.json"), "w") as fh:
+    with open(os.path.join(out_dir, "run.json"), "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, indent=2)
 
     print(f"\nDone: {processed} edited, {skipped} skipped, {len(failures)} failed, "

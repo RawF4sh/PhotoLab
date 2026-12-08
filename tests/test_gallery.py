@@ -54,6 +54,9 @@ def test_gallery_page(tmp_path):
 
 
 def test_gallery_escapes_and_warns(tmp_path):
+    if os.name == "nt":
+        import pytest
+        pytest.skip("a Windows file name cannot hold < or >")
     _, out = _run(tmp_path, ("x<&>.jpg", "b.jpg"))
     side = next(p for p in out.glob("*.autoedit.json") if "x" in p.name[:1])
     d = json.loads(side.read_text())

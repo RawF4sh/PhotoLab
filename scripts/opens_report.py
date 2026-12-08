@@ -193,7 +193,7 @@ def save_report(path, rows):
     w.writeheader()
     w.writerows(rows)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(stream.getvalue())
+    tmp.write_text(stream.getvalue(), encoding="utf-8")
     os.replace(tmp, path)
 
 
@@ -207,7 +207,7 @@ def report(source, out, *, resume=False, limit=None):
     csvpath = out / "coverage.csv"
     old = {}
     if resume and csvpath.exists():
-        with csvpath.open(newline="") as f:
+        with csvpath.open(newline="", encoding="utf-8") as f:
             old = {r["file"]: r for r in csv.DictReader(f)}
     cfg = load_run_config(
         argparse.Namespace(backend="stub", configs_dir=paths.configs_dir())

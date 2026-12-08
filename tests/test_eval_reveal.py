@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import os
 import pathlib
 
 import numpy as np
@@ -98,6 +99,8 @@ def test_score_words_that_add_nothing():
 
 
 def test_label_page(tmp_path):
+    if os.name == "nt":
+        pytest.skip("a Windows file name cannot hold < or >")
     m, cfg = _mod(), _cfg()
     photos = tmp_path / "photos"
     photos.mkdir()

@@ -28,7 +28,7 @@ def write_json(path: str | Path, data) -> None:
     path = Path(path)
     fd, temp = tempfile.mkstemp(prefix=path.name + ".", suffix=".part", dir=path.parent)
     try:
-        with os.fdopen(fd, "w") as fh:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(json.dumps(data, indent=2, allow_nan=False) + "\n")
         os.replace(temp, path)
     finally:
@@ -229,7 +229,7 @@ def run_quality(input_dir: str, output_dir: str, cfg: RunConfig | None = None, *
     assert_separate_output(input_dir, output_dir)
     out = Path(output_dir).resolve()
     if source_manifest:
-        selected = json.loads(Path(source_manifest).read_text())
+        selected = json.loads(Path(source_manifest).read_text(encoding="utf-8"))
     else:
         selected = discover_captures(input_dir)
     entries = [e for e in selected["entries"] if split is None or e.get("split") == split]
@@ -256,7 +256,7 @@ def run_quality(input_dir: str, output_dir: str, cfg: RunConfig | None = None, *
     if out.exists() and any(out.iterdir()):
         if not resume or not (out / "run.json").is_file():
             raise FileExistsError("output is nonempty; use a new directory or verified --resume")
-        previous = json.loads((out / "run.json").read_text())
+        previous = json.loads((out / "run.json").read_text(encoding="utf-8"))
         if previous.get("config_hash") != config_hash:
             raise ValueError("resume configuration or capture selection differs")
     out.mkdir(parents=True, exist_ok=True)
@@ -303,7 +303,7 @@ def run_quality(input_dir: str, output_dir: str, cfg: RunConfig | None = None, *
                 if (sha256_file(output) != old.get("output_sha256") or
                         sha256_file(sidecar) != old.get("sidecar_sha256")):
                     raise ValueError("resume artifacts changed; refusing to overwrite")
-                saved_audit = json.loads(sidecar.read_text()).get("audit", {})
+                saved_audit = json.loads(sidecar.read_text(encoding="utf-8")).get("audit", {})
                 if saved_audit.get("masks_path") and (
                         sha256_file(saved_audit["masks_path"]) != saved_audit.get("masks_sha256")):
                     raise ValueError("resume mask artifact changed; refusing to reuse")
@@ -394,7 +394,7 @@ def run_quality(input_dir: str, output_dir: str, cfg: RunConfig | None = None, *
             if sha256_file(e["source"]) != e["source_sha256"]:
                 raise ValueError("source modified during processing")
             fd, name = tempfile.mkstemp(prefix=cid + ".sidecar-", suffix=".json", dir=out)
-            with os.fdopen(fd, "w") as fh:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write(result.model_dump_json(indent=2))
             try:
                 os.link(name, sidecar)  # no-clobber even if a sidecar appeared during processing

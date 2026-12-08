@@ -98,7 +98,7 @@ def not_a_picture(head, suffix):
 
 
 def config():
-    return tomllib.loads(CONFIG.read_text())
+    return tomllib.loads(CONFIG.read_text(encoding="utf-8"))
 
 
 def digest(path):
@@ -849,8 +849,8 @@ def select(root, output, *, targets=30, panel=16, holdout=24, seed=60):
     path = output / "planned-partitions.json"
     with lock(output):
         if path.exists():
-            return json.loads(path.read_text())
-        source_plan = json.loads((root / "metadata" / "plan-commons.json").read_text())
+            return json.loads(path.read_text(encoding="utf-8"))
+        source_plan = json.loads((root / "metadata" / "plan-commons.json").read_text(encoding="utf-8"))
         selection = ids_by_group(partition(source_plan, seed, targets, panel, holdout))
         write_atomic(path, json.dumps(selection, indent=2).encode())
         return selection
@@ -873,7 +873,7 @@ def split(root, output, seed=60, targets=30, panel=16, holdout=12):
         rows = manifest(root)
         prior = freeze if freeze.exists() else reserved
         groups = (
-            json.loads(prior.read_text())
+            json.loads(prior.read_text(encoding="utf-8"))
             if prior.exists()
             else ids_by_group(partition(rows, seed, targets, panel, holdout))
         )
@@ -1034,14 +1034,14 @@ def split_round2(root, output, seed=ROUND2_SEED):
     freeze = out / "split.json"
     with lock(out):
         found = round2_photos(root)
-        groups = json.loads(freeze.read_text()) if freeze.exists() else {}
+        groups = json.loads(freeze.read_text(encoding="utf-8")) if freeze.exists() else {}
         if not set(groups) <= set(ROUND2_SIZES):
             raise ValueError("unexpected kinds in saved round-two split")
         # kinds.txt, one "ID KIND" per line: a photo's kind where it is not its label, or "none"
         # to leave the photo out. A photo that is in the frozen split keeps its kind.
         frozen = {i: k for k, sides in groups.items() for ids in sides.values() for i in ids}
         moves = out / "kinds.txt"
-        for line in moves.read_text().splitlines() if moves.is_file() else ():
+        for line in moves.read_text(encoding="utf-8").splitlines() if moves.is_file() else ():
             if not line.strip():
                 continue
             parts = line.split()
@@ -1061,7 +1061,7 @@ def split_round2(root, output, seed=ROUND2_SEED):
         # The pairs every iteration of round one was measured on are no longer unseen.
         earlier = output / "pairs-evaluation.txt"
         seen = (
-            {Path(line.split("\t")[0]).stem for line in earlier.read_text().splitlines() if line.strip()}
+            {Path(line.split("\t")[0]).stem for line in earlier.read_text(encoding="utf-8").splitlines() if line.strip()}
             if earlier.is_file()
             else set()
         )
@@ -1147,7 +1147,7 @@ def terms(root, source, net, cfg):
     for s in SOURCES:
         f = root / "metadata" / f"terms-{s}.json"
         if f.exists():
-            doc = json.loads(f.read_text())
+            doc = json.loads(f.read_text(encoding="utf-8"))
             parts.append(
                 f"## {s}\n\nRetrieved {doc['fetched']}. Snapshot: metadata/{f.name}\n"
             )
@@ -1219,10 +1219,10 @@ def main():
         failures = []
         for s in sources:
             net = Transport(s, cfg)
-            rows = json.loads((args.root / "metadata" / f"plan-{s}.json").read_text())
+            rows = json.loads((args.root / "metadata" / f"plan-{s}.json").read_text(encoding="utf-8"))
             if args.selected and s == "commons":
                 reserved = selected_ids(
-                    json.loads((args.out / "planned-partitions.json").read_text())
+                    json.loads((args.out / "planned-partitions.json").read_text(encoding="utf-8"))
                 )
                 rows = [r for r in rows if r["track"] == "O" or r["id"] in reserved]
             terms(args.root, s, net, cfg)

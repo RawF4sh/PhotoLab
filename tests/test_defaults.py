@@ -74,6 +74,8 @@ def test_sam3_ready_never_raises():
 
 def test_sam3_needs_the_model_code_and_the_weights(tmp_path):
     # Each check is tested while all the others pass, so removing any one of them fails a line.
+    import pytest
+    pytest.importorskip("huggingface_hub")      # it reads the cache; without it SAM 3 is never ready
     from autoedit.segment import sam3 as sam3_mod
     seen = {"transformers.models.sam3": None}
     old = importlib.util.find_spec

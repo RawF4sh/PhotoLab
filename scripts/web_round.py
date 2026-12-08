@@ -39,12 +39,12 @@ NATIVE_FLAGS = ("dark_made_darker", "bright_pushed_to_clip", "shadow_pushed_to_c
 
 
 def read_json(path):
-    return json.loads(path.read_text())
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def votes(path):
     answers = {}
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         if not line.strip() or line.startswith("#"):
             continue
         fields = line.split(None, 2)
@@ -61,7 +61,7 @@ def native_flags(key):
     for role in ROLES:
         for stem in key["rows"]:
             path = Path(key["renders"][role]) / f"{stem}.autoedit.json"
-            result = Result.model_validate_json(path.read_text())
+            result = Result.model_validate_json(path.read_text(encoding="utf-8"))
             measured = tm.compare(
                 tm.from_global(result.global_stats),
                 tm.from_global(result.post_edit_stats),
@@ -111,7 +111,7 @@ def frozen_inputs(directory, panel):
     entries = [
         line.split("\t")
         for line in (own if own.is_file() else root / "pairs-evaluation.txt")
-        .read_text()
+        .read_text(encoding="utf-8")
         .splitlines()
         if line.strip()
     ]
@@ -379,10 +379,10 @@ def gallery(sheets, listed, manifest, out, seed):
     # A line is a photo, optionally followed by a tab and a reference path (ignored here).
     sources = [
         Path(line.split("\t")[0])
-        for line in listed.read_text().splitlines()
+        for line in listed.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
-    with manifest.open(newline="") as fh:
+    with manifest.open(newline="", encoding="utf-8") as fh:
         by_id = {r["id"]: r for r in csv.DictReader(fh)}
     key = read_json(sheets / "key.json")
     if not sources or set(key["rows"]) != {p.stem for p in sources}:

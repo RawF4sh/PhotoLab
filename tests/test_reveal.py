@@ -309,6 +309,8 @@ def test_sidecar_and_manifest(tmp_path):
 
 
 def test_page_wording(tmp_path):
+    if os.name == "nt":
+        pytest.skip("a Windows file name cannot hold < or >")
     with _faked():
         src = _photos(tmp_path / "in", names={1: "a<script>x.jpg"})
         out = tmp_path / "out"

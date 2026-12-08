@@ -42,12 +42,12 @@ def finished_files(list_path, manifest_path, style):
     freeze = list_path.parent / "split.json"
     if not freeze.exists():
         freeze = list_path.parent / "planned-partitions.json"
-    frozen = json.loads(freeze.read_text())
+    frozen = json.loads(freeze.read_text(encoding="utf-8"))
     eligible = set(frozen[KINDS[style]]["target"])
     reserved = {photo for roles in frozen.values() for role in ("panel", "holdout") for photo in roles[role]}
     if eligible & reserved:
         raise ValueError("a target belongs to a tuning or held-back set")
-    paths = [Path(p).resolve() for p in list_path.read_text().splitlines() if p.strip()]
+    paths = [Path(p).resolve() for p in list_path.read_text(encoding="utf-8").splitlines() if p.strip()]
     with manifest_path.open(newline="", encoding="utf8") as stream:
         records = {r["id"]: r for r in csv.DictReader(stream)}
     other = [records[key] for key in reserved if key in records]
@@ -87,7 +87,7 @@ CORPUS_ID = re.compile(rf"(?:{'|'.join(web_corpus.SOURCES)})-[0-9a-f]{{8,}}")
 
 def owner_files(list_path):
     """Only the owner's own photographs: never a corpus file, wherever it was copied."""
-    photos = [Path(line.strip()).expanduser().resolve() for line in list_path.read_text().splitlines() if line.strip()]
+    photos = [Path(line.strip()).expanduser().resolve() for line in list_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     for path in photos:
         if path.suffix.lower() == ".toml":
             raise ValueError("expected an owner photograph")
@@ -103,7 +103,7 @@ def _is_corpus(folder):
     """A folder of this tool: its manifest.csv has the licence and checksum columns. Any other
     manifest.csv (a blind gallery has one too) says nothing about where a photo came from."""
     try:
-        with (folder / "manifest.csv").open(newline="") as stream:
+        with (folder / "manifest.csv").open(newline="", encoding="utf-8") as stream:
             return {"licence", "sha256"} <= set(next(csv.reader(stream), []))
     except OSError:
         return False
@@ -142,7 +142,7 @@ def extract(files, pipe, fields):
 
 def update_table(path, keys, data):
     """Replace only the named table; keep surrounding config and comments as written."""
-    text = path.read_text() if path.exists() else ""
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
     tomllib.loads(text)
     nested = data
     for key in reversed(keys):
@@ -191,12 +191,12 @@ def measure_goals(args):
     target, limits = pair_goals.summarize(samples, args.scene)
     target_name = "auto_" + args.scene
     # Keep non-slider safety limits (such as chroma) specified in the existing configuration.
-    prior = tomllib.loads(outputs[1].read_text()) if outputs[1].exists() else {}
+    prior = tomllib.loads(outputs[1].read_text(encoding="utf-8")) if outputs[1].exists() else {}
     merged = {**prior.get("limits", {}).get(args.scene, {}), **limits}
     contents = [update_table(outputs[0], [target_name], target),
                 update_table(outputs[1], ["limits", args.scene], merged)]
     if args.styles_out:
-        prior = tomllib.loads(outputs[2].read_text()) if outputs[2].exists() else {}
+        prior = tomllib.loads(outputs[2].read_text(encoding="utf-8")) if outputs[2].exists() else {}
         names = dict.fromkeys(("landscape", *pair_goals.SCENES), "auto_landscape")
         names.update(prior.get("auto", {}).get("targets", {}))
         names[args.scene] = target_name

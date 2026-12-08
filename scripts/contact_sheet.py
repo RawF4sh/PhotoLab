@@ -223,7 +223,7 @@ def _render(pipe: Pipeline | None, path: str, out_dir: str, image=None) -> tuple
                     os.unlink(side)
                 for tmp, final in ((jpg_tmp, jpg), (mask_tmp, mask_path), (side_tmp, side)):
                     os.replace(tmp, final)
-        with open(side) as fh:
+        with open(side, encoding="utf-8") as fh:
             return jpg, Result.model_validate_json(fh.read())
 
 
@@ -358,7 +358,7 @@ def build_panel(panel_path: str, best_dir: str, cand_dir: str, out_dir: str, bac
     if render_max_px is not None and render_max_px < 64:
         raise ValueError("choose a rendering size of at least 64 pixels")
     scale = f"-{render_max_px}px" if render_max_px else ""
-    with open(panel_path) as fh:
+    with open(panel_path, encoding="utf-8") as fh:
         panel = [line.rstrip("\n").split("\t") for line in fh if line.strip() and not line.startswith("#")]
     if picks:
         panel = [p for p in panel if any(k in os.path.basename(p[0]) for k in picks)]
@@ -366,7 +366,7 @@ def build_panel(panel_path: str, best_dir: str, cand_dir: str, out_dir: str, bac
         raise SystemExit("panel needs at least one photo and unique file stems")
     crops: dict[str, list] = {}
     if crops_path:
-        with open(crops_path) as fh:
+        with open(crops_path, encoding="utf-8") as fh:
             for line in fh:
                 if line.strip() and not line.startswith("#"):
                     stem, cx, cy, label = line.rstrip("\n").split("\t")
@@ -459,11 +459,11 @@ def build_panel(panel_path: str, best_dir: str, cand_dir: str, out_dir: str, bac
              "captioned": _write_sheets(shown, os.path.join(out_dir, "panel_captioned"), _CELL_W)}
     if crop_rows:
         files["crops"] = _write_sheets(crop_rows, os.path.join(out_dir, "crops"), _CROP[0])
-    with open(os.path.join(out_dir, "facts.txt"), "w") as fh:  # safe to read before the verdicts
+    with open(os.path.join(out_dir, "facts.txt"), "w", encoding="utf-8") as fh:  # safe to read before the verdicts
         fh.write("\n".join(facts) + "\n")
-    with open(os.path.join(out_dir, "distances.json"), "w") as fh:
+    with open(os.path.join(out_dir, "distances.json"), "w", encoding="utf-8") as fh:
         json.dump(distances, fh, indent=2, allow_nan=False)
-    with open(os.path.join(out_dir, "key.json"), "w") as fh:  # read only after the verdicts
+    with open(os.path.join(out_dir, "key.json"), "w", encoding="utf-8") as fh:  # read only after the verdicts
         json.dump(key, fh, indent=1)
     for name in files["blind"] + files.get("crops", []):
         print(f"wrote {name}")
@@ -472,10 +472,10 @@ def build_panel(panel_path: str, best_dir: str, cand_dir: str, out_dir: str, bac
 
 def tally(verdicts_path: str, key_path: str | None = None) -> Counter:
     """Translate blind `STEM A|B|= REASON` verdicts into Better/Same/Worse for the candidate."""
-    with open(key_path or os.path.join(os.path.dirname(verdicts_path), "key.json")) as fh:
+    with open(key_path or os.path.join(os.path.dirname(verdicts_path), "key.json"), encoding="utf-8") as fh:
         rows = json.load(fh)["rows"]
     counts: Counter = Counter()
-    with open(verdicts_path) as fh:
+    with open(verdicts_path, encoding="utf-8") as fh:
         for line in fh:
             parts = line.split(None, 2)
             if len(parts) < 2 or line.startswith("#"):

@@ -76,7 +76,7 @@ def install(archive=None):
                         shutil.copyfileobj(source, out)
             if any(not (unpacked / name).is_file() for name in _ENGINE_FILES):
                 raise ValueError("The editor download is missing required files")
-            (unpacked / ".verified").write_text(DIGEST)
+            (unpacked / ".verified").write_text(DIGEST, encoding="utf-8")
             try:
                 unpacked.rename(dest)
             except OSError:

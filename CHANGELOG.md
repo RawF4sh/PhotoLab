@@ -3,6 +3,23 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses [SemVer](https://semver.org/).
 
+## [Unreleased] — Text files in UTF-8 on Windows
+
+- Every text file AutoEdit and its scripts write or read (the sidecar, `run.json`, XMP, CSV and JSON
+  reports) is UTF-8 on every system. Windows used its code page (cp1252), which has no "→": the
+  first Windows installer build failed every photo on its sidecar. `tests/test_text_encoding.py`
+  keeps every open of a text file naming its encoding.
+- Printing never stops the program: where output to a pipe or a file takes a code page without a
+  character (cp1252 has no "→"), the character prints as "?". UTF-8 output, as on macOS, Linux and
+  a Windows console, is unchanged.
+- `scripts/check_public_repo.py --history` accepts `noreply@github.com`, the address GitHub commits
+  a pull request's test merge with; before, the privacy scan failed on every pull request.
+- Without OpenCV (an installer build, or an install without the `accel` extra) a blur keeps its
+  running sums in float64, as OpenCV does. In float32 they strayed up to 8e-5 on a 6000-pixel row,
+  under a fiftieth of an 8-bit step, but enough that a weight meant to be 1 or 0 was neither; the
+  fallback now lands within 6e-8 of OpenCV, and its peak memory on a 24 MP picture falls from about
+  460 MB to 133 MB, for about a tenth more time. With OpenCV nothing changes.
+
 ## [Unreleased] — One render path for the evaluation tools (F77)
 
 - A blind sheet (`scripts/blindtest.py`) and a calibration round (`autoedit calibrate`) now finish

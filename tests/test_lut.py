@@ -611,7 +611,7 @@ def test_cli_and_api_carry_the_setting(tmp_path):
     assert cfg.lut is None and cfg.lut_amount == 100.0
 
     run_file = tmp_path / "run.toml"
-    run_file.write_text(f'[run]\nlut = "{f}"\nlut_amount = 60\n')
+    run_file.write_text(f"[run]\nlut = '{f}'\nlut_amount = 60\n", encoding="utf-8")   # literal: a Windows path's \ stays
     cfg = cli.load_run_config(SimpleNamespace(configs_dir=None, config=str(run_file)))
     assert (cfg.lut, cfg.lut_amount) == (f, 60.0)
 

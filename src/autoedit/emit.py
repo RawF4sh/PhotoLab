@@ -76,7 +76,7 @@ def build_result(
 
 def write_sidecar(result: Result, path: str) -> None:
     tmp = path + ".part"                       # atomic: full JSON or nothing (never truncated)
-    with open(tmp, "w") as fh:
+    with open(tmp, "w", encoding="utf-8") as fh:
         fh.write(result.model_dump_json(indent=2))
     os.replace(tmp, path)
 
