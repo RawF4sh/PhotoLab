@@ -114,7 +114,9 @@ click and with no network.
   (Apple Silicon, Python 3.13): the extra adds 30 distributions and 680 MB on top of
   `autoedit[app]`, torch 427 MB of it. Linux and Windows are not measured. There `gb` is `None`
   and the page says so. No number is guessed. (From memory, not checked: a Linux install that
-  brings NVIDIA's libraries is several times larger.)
+  brings NVIDIA's libraries is several times larger.) Measured since, by F69's job on
+  2026-12-08 in an installer build: 1.0 GB on macOS, 0.9 GB on Windows, 5.6 GB on Linux, where
+  pip's torch brings Nvidia's libraries. `models.py` now says these three.
 - **Weights: about 3.4 GB.** The cache of the development machine holds 3,444,996,474 bytes in
   one revision: `model.safetensors` (3,439,938,512) and seven small JSON and text files. These
   eight are what Transformers loads, and SAM 3 runs from them every day. The download asks for

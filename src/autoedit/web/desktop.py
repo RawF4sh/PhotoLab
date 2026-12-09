@@ -110,7 +110,10 @@ def run(configs_dir: str, profile: str | None = None, debug: bool = False, self_
         settings = getattr(webview, "settings", None)
         if settings is not None:
             settings["ALLOW_DOWNLOADS"] = True   # "Export" of a recipe saves a file the page made; off by default
+        # text_select: left False, pywebview adds a style that stops text selection, the page's policy
+        # (style-src 'self') refuses it, and Qt printed the refusal on the first Linux build.
         window = webview.create_window("AutoEdit", url, width=1280, height=820, min_size=(900, 600),
+                                       text_select=True,
                                        confirm_close=not self_test)   # a running batch would be lost
         # A Linux installer build starts Qt's web view without Chromium's sandbox (installer/launcher.py).
         # Qt has read that setting once a page has loaded: programs opened from the window do not inherit it.

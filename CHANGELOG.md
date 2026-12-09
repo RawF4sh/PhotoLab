@@ -11,7 +11,13 @@ All notable changes to this project are documented here. Format follows
   Linux need no such file.
 - `scripts/raw_benchmark.py` runs on Python 3.11: one line nested quotes in an f-string in a way only
   Python 3.12 reads. Every file in the repository now compiles on 3.11.
-
+- The page and `autoedit models status` say the SAM 3 packages' size before Install on Windows (about
+  0.9 GB) and Linux (about 5.6 GB) as well, measured by the first installer builds. On Linux pip's
+  torch brings Nvidia's CUDA libraries, about 3 GB of the download. The Mac's figure is now 1.0 GB
+  (it was 0.7 GB, measured in a venv that already had numpy, with an older torch).
+- The app's window no longer asks pywebview to stop text selection. The page's security policy
+  refused that style anyway, so text was selectable before too, and the Linux window printed the
+  refusal as an error.
 - Every text file AutoEdit and its scripts write or read (the sidecar, `run.json`, XMP, CSV and JSON
   reports) is UTF-8 on every system. Windows used its code page (cp1252), which has no "→": the
   first Windows installer build failed every photo on its sidecar. `tests/test_text_encoding.py`

@@ -93,6 +93,7 @@ def test_run_opens_page_and_stops_server():
             sys.modules["webview"] = saved
     assert calls[0][1][1].endswith(desktop.PAGE)
     assert calls[0][3] == {"ALLOW_DOWNLOADS": True}     # a recipe's "Export" is a file the page makes (F56)
+    assert calls[0][2]["text_select"] == True          # else pywebview adds a style the page's CSP refuses
     assert calls[1] == ("start", {"debug": True, "private_mode": False})
 
 

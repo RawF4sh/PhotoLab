@@ -145,11 +145,14 @@ Costs, as far as they can be known before a build:
   as a `.dmg`. Windows has no pyobjc (33 MB less). Linux adds Qt: PySide6's two wheels are
   84.6 MB and 59.4 MB compressed. T2 measures the Mac; the job prints the other two. If a build
   is too large, the packages' own `tests` folders are the first thing to leave out (a `filter=`
-  for `collect_submodules`, an `excludes=` for `collect_data_files`).
+  for `collect_submodules`, an `excludes=` for `collect_data_files`). Measured by the job on
+  2026-12-08: the `.dmg` 40.9 MB, the Windows installer 34.5 MB, the AppImage 264.7 MB, which
+  carries Qt (its file system is 36 % of 703 MB unpacked).
 - **Upkeep.** One spec file, one build script, one launcher, one Inno Setup script, one workflow:
   about 450 lines. A new PyInstaller release arrives by a commit.
 - **CI time.** Estimated 6 to 10 minutes per system for the build and its checks; the leg that
   takes the SAM 3 packages adds 3 to 10. The repository is public, so runner time is free.
+  Measured on 2026-12-08: 2.5 to 3.6 minutes per system, the packages leg included.
 
 ### 2. How an installed app takes torch
 
@@ -1576,10 +1579,11 @@ its frozen case is a frozen program without the wheel, which still may not insta
 |---|---|---|
 | O1 | Answers to D1 to D11. "Go" takes every default | They are the owner's |
 | O2 | On the Mac: open the built `.dmg` the way a download arrives, and note word for word what macOS 27 says and whether **Open Anyway** is offered. Once it is open: run Automatic edit on the sample set and say whether a second AutoEdit shows in the Dock while it works (the workers are the program itself, started again). The session never answers a system security prompt | It decides whether an unsigned macOS build is usable at all |
-| O3 | Push the branch and open a pull request: the job runs on the three systems, the packages leg included | The session cannot push or start a run |
+| O3 | Push the branch and open a pull request: the job runs on the three systems, the packages leg included. Done 2026-12-08 (pull request 1) | The session cannot push or start a run |
 | O4 | Send the Windows and the Linux file to the two persons, with the checklist | D3 |
 | O5 | If D1 is "pay": enrol, make the certificate and the notarisation key, add the secrets of section 6 | An account, an identity check and money |
 | O6 | The version and the tag | F64 |
+| O7 | Linux's torch: pip's default (with CUDA, 5.6 GB on disk), PyTorch's CPU-only build from its own index, or a choice on the page (item 15 of "Found on the way") | A second package index is one more source of code in every Linux install, and the CPU-only build leaves an Nvidia GPU unused |
 
 For O2, a download through a browser is the true test: after O3, fetch the macOS artefact from
 the run's page with Safari, unzip it and open the `.dmg`. Before O3, this marks a local copy the
@@ -1717,7 +1721,24 @@ The checklist for O4, the same for both systems:
     cp1252 pipe cannot encode. The launcher makes its streams replace such letters; the same
     lines can still fail under `pipx` on Windows.
 11. **Inno Setup is on the Windows runner** (6.7.1), so the Windows leg downloads nothing.
-12. **F67's sizes for Windows and Linux** get their numbers from this feature's job.
+12. **F67's sizes for Windows and Linux** get their numbers from this feature's job. Done
+    2026-12-08: an installer build's packages folder took 992 MB on macOS, 938 MB on Windows and
+    5.6 GB on Linux; `models._PACKAGES_GB` says 1.0, 0.9 and 5.6 GB.
+13. **Windows needs `python3.dll`.** safetensors, tokenizers and psutil ship one wheel for every
+    Python 3, and on Windows those load `python3.dll`. Nothing in the build needed it, so
+    PyInstaller left it out, and after `models install` the Windows build's `doctor` said "DLL
+    load failed while importing _safetensors_rust". The spec file adds it on Windows. The next
+    build's `doctor` says "sam3 backend: ready".
+14. **pywebview's no-select style.** With `text_select` left False, pywebview adds a style that
+    stops text selection, and the page's policy (`style-src 'self'`) refuses it: the hash in the
+    Linux log is that style's. So text was always selectable, and Qt printed the refusal as an
+    error. `desktop.run` now passes `text_select=True`.
+15. **Linux's packages are 5.6 GB.** On Linux pip's torch brings CUDA 13 and triton: 19 wheels,
+    about 2.5 GB beside torch's own 539 MB, of use only with an Nvidia GPU. PyTorch publishes a
+    CPU-only torch on its own package index, not measured here. Which one Linux gets is O7.
+16. **R9 and R3, from the job's logs.** PyInstaller skipped two subpackages on macOS and Linux,
+    numpy's test packages (they import pytest), and on Windows also `curses` (no `_curses`
+    there). The app uses none of them. pip's lines do reach the pipe on Windows.
 
 ## Sources
 
@@ -1800,4 +1821,24 @@ wait for the first release that carries the files ("Decisions taken without the 
 (T6); O2 (an unsigned `.dmg` on macOS 27); O3 (a push, so the job runs on three systems); D3 and O4;
 D1, D5 and D6 before anything is handed out; then the `installers` job in `release.yml`, the
 README's Download part and APP_GUIDE's "Installed app".
+
+## First build, in CI (2026-12-08)
+
+O3 is done: pull request 1 ran the job on the three systems. Windows failed twice first: its
+batches wrote sidecars in the code page (fixed by writing every text file as UTF-8, see the
+changelog), then SAM 3 lacked `python3.dll` (item 13 of "Found on the way"). The third run, at
+commit 0c7eaf7, passed on all three:
+`check_build.py` found no problem; the built program ran `doctor`, the two stub batches and the
+page; `app --self-test` opened the window; and after `models install`, `doctor` said "sam3 backend:
+ready". The sizes and times are in section 1, the packages' sizes in item 12, and what the logs
+showed in items 14 to 16.
+
+This covers T2's checks on the macOS 15 runner, except `hdiutil attach`, and T3 up to `doctor`.
+O2 can now fetch the run's artefact, so a build on the development Mac is needed only to try a
+change before a push. Still open: T3's one photo with `--backend sam3` in a built program (it needs
+the weights), the walk (T6), O2, O4 to O7, D1, D3, D5 and D6.
+
+**Open, in order:** O2 and the walk, from the run's macOS artefact; T3's photo; O7; D3 and O4; D1,
+D5 and D6 before anything is handed out; then the `installers` job in `release.yml`, the README's
+Download part and APP_GUIDE's "Installed app".
 

@@ -17,9 +17,11 @@ TOKEN_URL = "https://huggingface.co/settings/tokens"
 SAM_PACKAGES = ("transformers>=5.12", "torch>=2.4", "torchvision>=0.19", "accelerate>=1.0")
 # Said on the page before a click, so known with no network (as web/lightcraft.py::BYTES).
 WEIGHTS_GB = 3.4                 # facebook/sam3 in the cache of the development machine
-# ponytail: what the extra adds on disk, measured on Apple Silicon only; a platform without a
-# number says so on the page. Add a platform when it has been measured.
-_PACKAGES_GB = {"darwin": 0.7}
+# ponytail: one number per system, what the extra took in an installer build's packages folder in the
+# installers job of 2026-12-08 (torch 2.15.0); a venv that already has numpy adds a little less (0.7 GB
+# on the development Mac). On Linux pip's torch brings Nvidia's CUDA libraries. A system without a
+# number says so on the page.
+_PACKAGES_GB = {"darwin": 1.0, "win32": 0.9, "linux": 5.6}
 _RESTART = False                 # an install in this process replaced a package it may have loaded
 # An installer build (F69) has no Python environment to install into. It carries two files beside
 # the code: the wheel of pip that its Python came with, and the versions of everything it holds.
