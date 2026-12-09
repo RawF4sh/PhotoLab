@@ -1513,7 +1513,7 @@ profile, cache or weights.
 2. "Try a sample set", Automatic edit, an export: the three files and their sidecars are in the
    scratch output, and the tile names the scene.
 3. Settings › Object selection setup: the card says step 1 of 3. Step 1 shows "PyTorch and
-   Transformers, from the Python package index. About 0.7 GB on this disk." and **Install**. Not
+   Transformers, from the Python package index. About 1.0 GB on this disk." and **Install**. Not
    clicked here: T3 is the real install.
 4. Photo editor: the editor's download runs and a sample opens in it.
 5. Settings › About › Check this computer: `doctor`'s text, with the stub in use.
@@ -1719,7 +1719,8 @@ The checklist for O4, the same for both systems:
    `AUTOEDIT_CONFIGS_DIR`.
 10. **F64's note on Windows output applies here too**: `doctor` prints an arrow and a dash that a
     cp1252 pipe cannot encode. The launcher makes its streams replace such letters; the same
-    lines can still fail under `pipx` on Windows.
+    lines can still fail under `pipx` on Windows. Fixed since (2026-12-08): `autoedit/__init__.py`
+    does the same for every way in, `pipx` included.
 11. **Inno Setup is on the Windows runner** (6.7.1), so the Windows leg downloads nothing.
 12. **F67's sizes for Windows and Linux** get their numbers from this feature's job. Done
     2026-12-08: an installer build's packages folder took 992 MB on macOS, 938 MB on Windows and
