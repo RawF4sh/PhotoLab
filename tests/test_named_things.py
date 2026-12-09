@@ -166,3 +166,13 @@ def _doctor_lines():
         with patch("autoedit.segment.sam3.transformers_has_sam3", return_value=False):
             _, text = _main(["doctor"])
         assert "Transformers>=5.12 w/ SAM 3 missing" in text
+
+
+def test_doctor_does_not_call_the_apps_own_folders_strange(tmp_path):
+    """The app makes projects/ and samples/ in the profile; only a file it never reads is 'ignored'."""
+    for name in ("projects", "samples"):
+        (tmp_path / name).mkdir()
+    (tmp_path / "notes.txt").write_text("x", encoding="utf-8")
+    _, text = _main(["doctor", "--profile", str(tmp_path)])
+    lines = {line.strip() for line in text.splitlines()}
+    assert {"projects", "samples", "notes.txt  (not a config file, ignored)"} <= lines

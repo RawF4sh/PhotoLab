@@ -18,6 +18,8 @@ All notable changes to this project are documented here. Format follows
 - The app's window no longer asks pywebview to stop text selection. The page's security policy
   refused that style anyway, so text was selectable before too, and the Linux window printed the
   refusal as an error.
+- `autoedit doctor` (and Check this computer in the app) no longer calls the profile's `projects`
+  and `samples` folders "not a config file, ignored": the app makes both itself.
 - Every text file AutoEdit and its scripts write or read (the sidecar, `run.json`, XMP, CSV and JSON
   reports) is UTF-8 on every system. Windows used its code page (cp1252), which has no "→": the
   first Windows installer build failed every photo on its sidecar. `tests/test_text_encoding.py`

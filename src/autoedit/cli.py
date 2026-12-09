@@ -704,7 +704,8 @@ def _cmd_doctor(args) -> int:
     # a stray ./configs in the CWD silently overrides packaged tuning — always show which won
     print(f"  configs: {os.path.abspath(args.configs_dir or paths.configs_dir())}")
     if args.profile:
-        known = {f"{n}.toml" for n in paths._CONFIG_FILES} | {"defaults.toml", "style.toml", "history.jsonl", "calibrate.toml", "pick.toml", "merge.toml", "lens_profiles.toml"}
+        # with the app's own folders: the Folder view's projects (web/projects.py), the sample set (web/sample.py)
+        known = {f"{n}.toml" for n in paths._CONFIG_FILES} | {"defaults.toml", "style.toml", "history.jsonl", "calibrate.toml", "pick.toml", "merge.toml", "lens_profiles.toml", "projects", "samples"}
         print(f"  profile: {args.profile}")
         for f in sorted(os.listdir(args.profile)):
             print(f"    {f}" + ("" if f in known else "  (not a config file, ignored)"))

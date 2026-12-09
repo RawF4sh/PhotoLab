@@ -1513,7 +1513,7 @@ profile, cache or weights.
 2. "Try a sample set", Automatic edit, an export: the three files and their sidecars are in the
    scratch output, and the tile names the scene.
 3. Settings › Object selection setup: the card says step 1 of 3. Step 1 shows "PyTorch and
-   Transformers, from the Python package index. About 1.0 GB on this disk." and **Install**. Not
+   Transformers, from the Python package index. About 1 GB on this disk." and **Install**. Not
    clicked here: T3 is the real install.
 4. Photo editor: the editor's download runs and a sample opens in it.
 5. Settings › About › Check this computer: `doctor`'s text, with the stub in use.
@@ -1843,3 +1843,36 @@ the weights), the walk (T6), O2, O4 to O7, D1, D3, D5 and D6.
 D5 and D6 before anything is handed out; then the `installers` job in `release.yml`, the README's
 Download part and APP_GUIDE's "Installed app".
 
+## The walk (T6), on the run's macOS build (2026-12-08)
+
+The session downloaded `installer-macOS` of the run at commit d7fc23e; the `.dmg` matched the
+SHA-256 beside it. `hdiutil attach` showed `AutoEdit.app` and the link to Applications, the one
+check of T2 the job does not make. The app is 74 MB unpacked, signed ad hoc, asks for macOS 14.0,
+and carries the placeholder bundle identifier (D6). The walk ran against `AutoEdit ui --no-open`
+on a free port, with a scratch profile and `XDG_CACHE_HOME`, `HF_HOME` and `XDG_CONFIG_HOME` on
+scratch folders. Every step passed:
+
+1. The page loads from the frozen program, and the console is empty.
+2. Try a sample set, then Automatic edit: three exports, three sidecars and `run.json` in the
+   scratch profile's `samples/landscapes-v1/AutoEdit Exports/`. The result names the scene
+   (Landscape, 3 photos), and **Why** shows each sidecar's notes. The sidecars name no model:
+   the stub.
+3. The setup card shows its three steps and **Install** under step 1, with "About 1 GB on this
+   disk." The page prints 1.0 as 1; `models status` prints "about 1.0 GB".
+4. Photo editor: **Download and open** fetched LightCraft 0.21.1 over HTTPS, so the certificates
+   the build carries work. It unpacked 51 MB into the scratch cache, and the sample opened in it
+   behind LightCraft's own welcome dialog.
+5. Check this computer: `doctor`'s text, and "backend "auto" would use: stub". It called the
+   profile's `projects` and `samples` folders "not a config file, ignored", though the app makes
+   both. Fixed: `doctor` counts them as its own.
+6. `app --self-test` exited 0 after 17 s.
+7. A second `app` on the same profile exited 1 with the busy-port sentence, after a traceback: the
+   launcher prints one for every error, so that `app.log` has it. No message box opened. After
+   the first was stopped, no AutoEdit was left running.
+8. The scratch cache held `autoedit/lightcraft-web-0.21.1` and nothing else, with no `packages`
+   folder. The scratch `HF_HOME` stayed empty, and nothing changed in the home folder's
+   `.cache/autoedit` or `.config/autoedit`.
+
+**Open, in order:** O2, the owner opening the run's `.dmg` as a browser download marks it; T3's
+photo; O7; D3 and O4; D1, D5 and D6 before anything is handed out; then the `installers` job in
+`release.yml`, the README's Download part and APP_GUIDE's "Installed app".
