@@ -3,15 +3,23 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses [SemVer](https://semver.org/).
 
-## [Unreleased] — The installers in the release (F69)
+## [0.3.0] — 2026-12-09
+
+The first release, on the GitHub release page: the wheel, and an unsigned installer for
+Windows, for Linux and for macOS on Apple Silicon. No earlier version was released, so 0.2.0's
+changes, further down, ship here too.
+
+### The installers in the release (F69)
 
 - A tag now builds the three installers (macOS, Windows, Linux) and attaches each, with its
   `.sha256`, to the GitHub release. A leg that fails stops the release. The files are unsigned
   until the signing secrets exist.
+- The README's Install part offers the Windows installer and the Linux AppImage; the macOS
+  `.dmg` is for testers until it is signed.
 - The macOS app's bundle identifier is `io.github.rawf4sh.autoedit`, for good: macOS keys the
   window's storage and the app's folder permissions to it.
 
-## [Unreleased] — What the first CI run found
+### What the first CI run found
 
 - The Windows app runs SAM 3 after `autoedit models install`: the build now carries `python3.dll`.
   On Windows, safetensors, tokenizers and psutil load it, because their wheels are built once for
@@ -43,7 +51,7 @@ All notable changes to this project are documented here. Format follows
   fallback now lands within 6e-8 of OpenCV, and its peak memory on a 24 MP picture falls from about
   460 MB to 133 MB, for about a tenth more time. With OpenCV nothing changes.
 
-## [Unreleased] — One render path for the evaluation tools (F77)
+### One render path for the evaluation tools (F77)
 
 - A blind sheet (`scripts/blindtest.py`) and a calibration round (`autoedit calibrate`) now finish
   an edit as an export does: the grain and the straightening an export gets are in the picture you
@@ -60,7 +68,7 @@ All notable changes to this project are documented here. Format follows
   its source (`audit.source_sha256`); folders written before keep failing that check, as they did.
 - With the defaults (no grain, no straightening) every export and every blind slot is byte-identical.
 
-## [Unreleased] — Typed amounts and positions in an instruction (F76)
+### Typed amounts and positions in an instruction (F76)
 
 - An instruction may give its amount as a number: "brighten the sky by 20 %", "darken the water
   by half a stop", "brighten the grass by 0.5 ev", "brighten the sky +1 stop", "make the sky 20 %
@@ -81,7 +89,7 @@ All notable changes to this project are documented here. Format follows
   top of the mountain" (a part of a thing) stay not understood.
 - A run without `--edit` is unchanged: every export is byte-identical.
 
-## [Unreleased] — App batches that survive a restart (F74)
+### App batches that survive a restart (F74)
 
 - A batch of the app (Automatic edit, or **Edit N photos** in the Folder view) keeps a small record,
   `.autoedit-batch.json`, in its export folder while it runs. If AutoEdit closes or stops during the
@@ -98,7 +106,7 @@ All notable changes to this project are documented here. Format follows
   `POST /api/v1/batches/forget`.
 - No engine change: every export is byte-identical.
 
-## [Unreleased] — Before and after, and why, in Automatic edit's result (F73)
+### Before and after, and why, in Automatic edit's result (F73)
 
 - The result of Automatic edit shows a tile per export, twelve first and then **Show all N
   photos**. **Before** shows the original in the export's place, **Why** lists the notes of the
@@ -109,7 +117,7 @@ All notable changes to this project are documented here. Format follows
   it is marked for review and why, and its scene.
 - No engine change: every export is byte-identical.
 
-## [Unreleased] — Say only what is true about named things (F72)
+### Say only what is true about named things (F72)
 
 - The stub no longer passes its centred oval off as a dress, a suit or a person, nor its foliage
   colours as flowers. With the stub, `--edit "brighten the dress"` wrote "applied to dress" and
@@ -128,13 +136,13 @@ All notable changes to this project are documented here. Format follows
   broken scipy: scipy) instead of blaming Transformers. When the cached revision of SAM 3 has no
   weights file, `models status` says that instead.
 
-## [Unreleased] — Test folders are removed after a run
+### Test folders are removed after a run
 
 - `tests/run_all.py` removes the temporary folders of the tests that passed when the run ends. It
   left one per test that asked for one, and a developer's `.tmp` had grown to over 120,000 of them.
   A failing test keeps its folder and names it.
 
-## [Unreleased] — A Style saved from your own edits (F70), off until you save one
+### A Style saved from your own edits (F70), off until you save one
 
 - `autoedit style save NAME ORIGINALS FINISHED` measures your finished photos against Simple's
   edit of their originals, per scene and per part of the picture (the frame, the sky, the land),
@@ -188,7 +196,7 @@ All notable changes to this project are documented here. Format follows
   next, in a folder with time groups. The two now wrap together, as **Scene** and **Sequence** do.
 - Not shown yet: that such a Style beats Simple by eye. That waits for the owner's blind sheet.
 
-## [Unreleased] — Installers (F69), built and not yet run
+### Installers (F69)
 
 - The pieces for one file per system that needs no Python: a `.dmg` for macOS on Apple Silicon,
   an installer for Windows, an AppImage for Linux. `installer/` holds the launcher, the
@@ -204,7 +212,7 @@ All notable changes to this project are documented here. Format follows
 - `scripts/check_build.py` lists what a build holds and refuses weights, photos, the editor and
   the SAM 3 packages in it.
 
-## [Unreleased] — Scenes across a folder (F68)
+### Scenes across a folder (F68)
 
 - The Folder grid shows the scene each export used, on its tile: "Daylight", "Daylight · a
   guess", "Overcast or mist · from neighbours", "Landscape · unsure", "Sunset · set by you". A
@@ -227,7 +235,7 @@ All notable changes to this project are documented here. Format follows
   folder-wide Auto, though the preview ran under Auto, and **Run AI Edit** then saved Simple for
   the photo. It now shows the style the preview runs under, and Run AI Edit keeps it.
 
-## [Unreleased] — Selection setup inside the app (F67)
+### Selection setup inside the app (F67)
 
 - Settings › Object selection setup shows the three steps to SAM 3 in order, and the readiness
   card names the next one: the packages, Meta's licence, the model.
@@ -248,7 +256,7 @@ All notable changes to this project are documented here. Format follows
   Face. Nothing is sent without the click, and no photo or path is part of it. The Hugging Face
   library keeps a pasted token in memory until AutoEdit closes; `SECURITY.md` has the details.
 
-## [Unreleased] — Auto keeps what is white (F66)
+### Auto keeps what is white (F66)
 
 - Auto's fit takes no white of the original down. A step of any control that would take a pixel
   the white check counts as white (luma over 0.98 in the original) under `[auto] white_hold`
@@ -268,7 +276,7 @@ All notable changes to this project are documented here. Format follows
 - Simple, Auto at 0 % and an unreleased scene are byte-identical. The retry loop and the checks
   are untouched. Every sidecar's `config_digest` changes, because `auto.toml` has a new key.
 
-## [Unreleased] — Auto's time per photo (F65)
+### Auto's time per photo (F65)
 
 - Measured on the 31 development daylight photos and the 12-photo sheet: an Auto folder took 6.6
   and 7.2 times as long as the same folder under Simple. Most of it is the safety loop. A photo
@@ -285,7 +293,7 @@ All notable changes to this project are documented here. Format follows
 - Tests: the measures are checked bit for bit with and without keys, and ticket 21's tests count
   the full-size renders in every case.
 
-## [Unreleased] — A release that installs (F64)
+### A release that installs (F64)
 
 - `tests/test_packaging.py` checks, without a build, that the `package-data` patterns select every
   file under `autoedit/configs` and `autoedit/web/static`, that every pattern selects a file, and
@@ -300,7 +308,7 @@ All notable changes to this project are documented here. Format follows
   `resource` module.
 - README: installing a release with `pipx`, then `autoedit app`.
 
-## [Unreleased] — Auto says why each control stopped (F63)
+### Auto says why each control stopped (F63)
 
 - An Auto photo's sidecar records its fit under `audit.auto.measures`: per goal measure of the
   frame and of each region, its range, where it started, the aim, where it ended, its control's
@@ -312,7 +320,7 @@ All notable changes to this project are documented here. Format follows
   shoot's medians were built by iterating Python sets, so the order followed the hash seed. No
   value or pixel depended on it.
 
-## [Unreleased] — Scene-based Auto (F62)
+### Scene-based Auto (F62)
 
 - The local editor and Automatic workspace offer Simple and Auto. Simple is the default.
   In the editor, the scene can be corrected and the correction undone. The project keeps it
@@ -367,7 +375,7 @@ All notable changes to this project are documented here. Format follows
 - Pair tools measure aligned, screened originals and edits. The release tool checks shoot
   separation, visible difference, faults and the completed owner's vote for each landscape scene.
 
-## [Unreleased] — Style round two: engine changes and loop tools (F61)
+### Style round two: engine changes and loop tools (F61)
 
 - A local style may aim inside its range (`aim`, 0 to 0.5) where it used to stop at the nearest
   edge. No packaged style sets it yet; the next round tries it.
@@ -399,7 +407,7 @@ All notable changes to this project are documented here. Format follows
   folder beside the sheets; without it every mark counts, as before.
 - Standard and every default run are unchanged. The three specialized styles stay candidates.
 
-## [Unreleased] — Local photo editor and style evaluation
+### Local photo editor and style evaluation
 
 - Automatic edit and Photo editor share local development. The editor opens the original,
   with AI Edit, Isolate, Learn, Adjust and optional Ask Gemini in its sidebar.
@@ -439,7 +447,7 @@ All notable changes to this project are documented here. Format follows
   as passed), and takes test file names to run a part of the suite.
 - `scripts/check_public_repo.py` also fails on an absolute home-folder path in a tracked file.
 
-## [Unreleased] — Editable changes and folder recipes (F56)
+### Editable changes and folder recipes (F56)
 
 - Added a Changes list with individual amounts, toggles, undo and saved provenance.
 - Gemini suggestions now contain individually selectable changes. Applying a selection keeps
@@ -451,9 +459,9 @@ All notable changes to this project are documented here. Format follows
   empty recipe order clears a folder plan, and a suggestion that repeats your request is renamed
   from its controls instead of refused. The request text is still never stored.
 
-## [Unreleased] — Guided photo editing and optional Gemini suggestions (F55)
+### Guided photo editing and optional Gemini suggestions (F55)
 
-### Added
+#### Added
 
 - Guided first use with sample photos, local/model readiness and collapsed advanced settings.
 - Found-object sliders, arbitrary named-object requests, and undoable selection correction
@@ -470,15 +478,15 @@ All notable changes to this project are documented here. Format follows
 
 Spec and verification: `docs/plans/F55-guided-photo-workflow.md`.
 
-### Fixed
+#### Fixed
 
 - Reopening a saved folder after restarting the app now offers **Choose folder** instead of
   a technical access error. The native picker restores access, then the saved controls and
   history load normally. Canceling leaves the project untouched.
 
-## [Unreleased] — Saved editing workspace (F54)
+### Saved editing workspace (F54)
 
-### Added
+#### Added
 - Main photo controls for exposure, contrast, highlights, shadows, temperature, tint and color.
   They are saved adjustments to the automatic edit, shared by previews, single exports and batches.
 - Local projects restore folder choices, individual edits, selection, export state and bounded
@@ -490,16 +498,16 @@ Spec and verification: `docs/plans/F55-guided-photo-workflow.md`.
 - Copy-to-similar recipient and adjustment-category selection; unrelated edits and marks on
   recipient photos are preserved. Exposure matching can be switched off independently.
 
-### Changed
+#### Changed
 - Preview decode caching is bounded and invalidated by source/decode changes; stale queued
   previews can be skipped. Exports continue using full-resolution source pixels.
 - Global adjustment limits include the automatic baseline; clamped adjustments are reported.
 
 Spec and verification: `docs/plans/F54-editing-workspace.md`.
 
-## [Unreleased] — F22 and F50–F53
+### F22 and F50–F53
 
-### Added
+#### Added
 - **Hide on request** (F22), off by default: `autoedit run ... --hide plate,face` hides every
   finding of those reveal kinds in the export; `--hide-method cover|mosaic|blur` and the `hide`
   and `hide_method` settings. `cover` (default) is one flat fill in the average colour of the
@@ -528,7 +536,7 @@ Spec and verification: `docs/plans/F54-editing-workspace.md`.
   recommends thresholds by the new rule; it changes no setting until the owner labels new photos.
   Spec: `docs/plans/F53-reveal-check-precision.md`.
 
-### Changed
+#### Changed
 - Previews encode their lossless WebP at the lowest effort (same pixels, about 10x faster), and RAW
   thumbnails decode at half size (F51).
 - The desktop app's folder and file dialogs open on its own window (`autoedit app`), and a second
@@ -537,9 +545,9 @@ Spec and verification: `docs/plans/F54-editing-workspace.md`.
   is unchanged.
 - The "Never" line of the plan now reads: AutoEdit never invents content.
 
-## [Unreleased] — A minimal interface for the browser and the desktop (F49)
+### A minimal interface for the browser and the desktop (F49)
 
-### Added
+#### Added
 - **A new interface** at `/` (`web/static/app/`): Start, Folder, Photo, Tools, Settings and a Share
   sheet, light or dark with the system, the photo on a mid grey. Spec: `docs/plans/UI-minimal.md`.
 - **`autoedit app`** opens the same interface in a native window (pywebview, extra `[app]`) on a free
@@ -549,17 +557,17 @@ Spec and verification: `docs/plans/F54-editing-workspace.md`.
   (`web/tools_jobs.py`).
 - A UI batch writes a minimal `run.json` (`input_dir`) so adjust, sync and declare find their sources.
 
-### Changed
+#### Changed
 - Pages carry `script-src 'self'` and `frame-ancestors 'none'`.
 - README, ARCHITECTURE and APP_GUIDE describe the new interface; APP_GUIDE is shorter and organised by screen.
 
-### Removed
+#### Removed
 - **Breaking:** Studio (`/`, `studio.html`), the classic page (`/classic`) and AutoEdit Lab (`/lab`).
 - **Breaking:** the pre-v1 `/api/...` mount. Only `/api/v1/...` remains; scripts must update their paths.
 
-## [Unreleased] — Highlight recovery follow-ups, a faster loader
+### Highlight recovery follow-ups, a faster loader
 
-### Changed
+#### Changed
 - **`--raw-recover`** (F44) no longer changes exposure headroom: `stats` undoes the recovery shoulder
   on its p99.5 (`imageio.unshoulder`), so the edit brightens as it would without recovery. With the
   `recovered_highlight` rules this keeps 0109, 0028 and 0033 at their full edit; 0066 and 0103 are
@@ -570,9 +578,9 @@ Spec and verification: `docs/plans/F54-editing-workspace.md`.
   about 20 %, the default RAW decode about 6 % (LibRaw's demosaic is most of it), the colour-fringe
   fix about 34 %. Output is byte-identical on every decode option.
 
-## [Unreleased] — Highlight recovery, colour fringes, copy edits, watermark, gallery (F44–F48)
+### Highlight recovery, colour fringes, copy edits, watermark, gallery (F44–F48)
 
-### Added
+#### Added
 - **`--raw-recover`** (F44): RAW highlights that the default decode clips to flat white get their
   brightness back from a second LibRaw decode, shaded under white by one shoulder. Off by default;
   only with `raw_mode = "none"`. A new stat, `recovered_highlight` (the share recovery rebuilt), feeds
@@ -592,9 +600,9 @@ Spec and verification: `docs/plans/F54-editing-workspace.md`.
 - F45 (dehaze by distance) was measured and is already covered by the dark-channel dehaze and the
   region rules; nothing was built.
 
-## [Unreleased] — Edge masks, exit code, search, edit declaration, timelapse (F39–F43)
+### Edge masks, exit code, search, edit declaration, timelapse (F39–F43)
 
-### Added
+#### Added
 - **`--snap-edges`** (F39): region masks that stop a few pixels short of the frame edge are
   extended to it, so a region edit leaves no thin unedited rim. Off by default; `[masks]
   snap_edge_px` in `rules.toml`.
@@ -608,9 +616,9 @@ Spec and verification: `docs/plans/F54-editing-workspace.md`.
 - **`--consistency timelapse`** (F43): evens out frame-to-frame brightness in a timelapse while
   keeping the slow change of light and real steps. Off by default.
 
-## [Unreleased] — Reveal check (F21)
+### Reveal check (F21)
 
-### Added
+#### Added
 - **`autoedit check FOLDER [--out DIR] [--strict]`** and **`autoedit run ... --reveal-check`**: a
   report of what a photo may give away before it is shared — number plates, writing, people,
   faces, screens, documents and more, found by SAM 3 — and which file metadata (GPS position,
@@ -621,57 +629,57 @@ Spec and verification: `docs/plans/F54-editing-workspace.md`.
   reports "not run".
 - Studio: **Check before sharing** in Settings draws the findings over the preview.
 
-## [Unreleased] — Night sky tools (F31)
+### Night sky tools (F31)
 
-### Added
+#### Added
 - **`--night-sky`** and the **`astro`** pack (untested): night frames keep their darkness, lose a
   town's glow in the sky, get stuck pixels repaired, and keep their stars through noise reduction
   and sharpening. Four new op values: `hot_pixels`, `sky_gradient`, `denoise_stars`, `sharpen_stars`.
 
-## [Unreleased] — Exact colour and clean backgrounds (F34)
+### Exact colour and clean backgrounds (F34)
 
-### Added
+#### Added
 - **`--neutral X,Y`** and **`--neutral-from FILE`**: a grey or white spot sets the white balance of one
   photo or the whole set; refused with its numbers when it cannot be met.
 - **`--backdrop`**: a light backdrop evened out and taken to a set white; the product untouched.
 - **`--consistency-wb`** evens white balance across a group; **`--colour-report`** reports how far
   each photo's subject colour is from its group's. All off by default.
 
-## [Unreleased] — Merge frames (F33)
+### Merge frames (F33)
 
-### Added
+#### Added
 - **`autoedit merge FOLDER`**: sets of frames from a tripod (exposure brackets, repeats against
   noise, focus series, star trails) merged into one TIFF each, with a record of the frames used.
   Hand-held sets that are too far off are refused; things that moved are flagged. Settings in
   `configs/merge.toml`.
 
-## [Unreleased] — AutoEdit Lab (F38)
+### AutoEdit Lab (F38)
 
-### Added
+#### Added
 - **`/lab`**, a minimal second page beside Studio: say what to change (sentences and ovals),
   looks and Surprise me, strength, straighten and crop, hold for the original, "How it was done"
   and "Try it yourself", export one photo or edit the checked ones. Studio and the API unchanged.
 
-## [Unreleased] — Straighten and crop (F32)
+### Straighten and crop (F32)
 
-### Added
+#### Added
 - **`--straighten`** levels a clear waterline or horizon by up to 5 degrees (SAM 3's water and
   sky masks), and **`--aspect W:H`** crops to a shape placed on the subject; `aspect` in an
   export preset too. Both off by default; the sidecar's `geometry` gives the angle and the share
   kept. Done to the finished picture at the export, after every check.
 
-## [Unreleased] — Genre packs (F30)
+### Genre packs (F30)
 
-### Added
+#### Added
 - **`--genre NAME`** and `autoedit genres list`: a genre pack names the things to find, a look,
   opt-in rule sets and run settings, as data in `configs/genres.toml`; own packs in the profile.
   Two packs, `landscape` (the same bytes as `--preset landscape`) and `alpine` (adds the
   highlight hold). Both are marked untested: each pulls one photo of the tone gate back that a run
   without a genre does not, so no menu offers them yet. `GET /api/v1/genres` lists them.
 
-## [Unreleased] — Teaching mode (F29) and Pick the keepers (F35)
+### Teaching mode (F29) and Pick the keepers (F35)
 
-### Added
+#### Added
 - **Teaching mode** as engine and API: `"steps"` on `POST /preview` replays the edit one step at a
   time with a lesson on each tool (the last step equals the preview, byte for byte); `"try"` renders
   your own slider version and compares it with the engine's, with facts from the existing checks.
@@ -680,19 +688,19 @@ Spec and verification: `docs/plans/F54-editing-workspace.md`.
   their exposure, writes a ranking and a contact sheet, and copies the picks only with `--copy`.
   Source files are never moved or changed.
 
-## [Unreleased] — Look files (F28)
+### Look files (F28)
 
-### Added
+#### Added
 - **`autoedit looks export NAME`** writes a look as one `.aelook` file (TOML), with its palette
   and habits if asked; **`autoedit looks import FILE`** checks a file from someone else whole
   (known keys, limits, 16 kB, a plain name) before anything is written; **`autoedit looks card`**
   renders a look on your photos as a before-and-after sheet to show or share.
 
-## [Unreleased] — Style from your edits (F27)
+### Style from your edits (F27)
 
 A run without `--history` and without a habit look renders and writes the same as before.
 
-### Added
+#### Added
 - **A local history of your own changes** (`--history`, off by default): one line per export in
   the profile's `history.jsonl`, holding no paths, file names, pixels or typed words.
   `autoedit history status`, `autoedit history clear --yes`.
@@ -701,19 +709,19 @@ A run without `--history` and without a habit look renders and writes the same a
 - **A look can carry habits** (a `habit` table per scene and target), replayed as typed
   instructions within `[limits]`.
 
-## [Unreleased] — Surprise me (F26)
+### Surprise me (F26)
 
-### Added
+#### Added
 - **Six looks you would not have picked**, drawn from the look library by a seed: a Surprise
   button in Studio, `"surprise": true` on `POST /api/variants`, and `--look surprise --seed N`
   (it prints the six and runs the batch with the first). The pick is a named look, so a batch can
   be repeated; the sidecar records the name, never the word "surprise".
 
-## [Unreleased] — LUT files (F25)
+### LUT files (F25)
 
 A run without a LUT, or with an identity LUT, renders the same bytes as before.
 
-### Added
+#### Added
 - **`.cube` LUT files**: `--lut FILE.cube` and `--lut-amount N` (0 to 100). The LUT is laid over
   the finished picture (after the oversaturation gate, before the review check), with tetrahedral
   interpolation, so greys stay grey. The reader is strict: text only, 16 MB at most, known
@@ -723,11 +731,11 @@ A run without a LUT, or with an identity LUT, renders the same bytes as before.
   33-point LUT for other programs; the file lists what it leaves out (region edits, the rules'
   per-photo decisions, clarity, sharpening, grain).
 
-## [Unreleased] — Black and white, and film looks (F24)
+### Black and white, and film looks (F24)
 
 A run with one of the five old looks renders the same bytes as before.
 
-### Added
+#### Added
 - **Black and white with a choice of how colours turn grey**: an op `bw` with six colour weights
   (red, yellow, green, cyan, blue, magenta). A weight lightens or darkens its colour, and never
   darkens the shadows. A full black and white export is exactly grey after every later step.
@@ -736,11 +744,11 @@ A run with one of the five old looks renders the same bytes as before.
   mild by design: the oversaturation gate allows about 5 of 255 on neutral tones.
 - A look can lift its blacks for a faded look (`dehaze_add`).
 
-## [Unreleased] — Grain (F23)
+### Grain (F23)
 
 A run without grain renders the same bytes as before.
 
-### Added
+#### Added
 - **Film grain**, off by default: `--grain N` (0 to 100) and `--grain-size`, a look's `grain`, or
   "add grain" / "more grain" / "grainy" in the instruction boxes. Luma only, strongest in the
   midtones, the same pattern on every rerun of a photo. It is added to the written picture after
@@ -748,11 +756,11 @@ A run without grain renders the same bytes as before.
   gate mistakes it for noise or banding. Grain is for the whole photo: "add grain to the sky" is
   refused with a reason.
 
-## [Unreleased] — Point and tell (F37)
+### Point and tell (F37)
 
 A run without a mark or an instruction renders the same bytes as before.
 
-### Added
+#### Added
 - **Mark a spot and say what to change.** In Studio, the Mark button lets you drag an oval on the
   photo and type a sentence for it: "make this guy more purple", "brighten this a little". A
   sentence that names a thing edits that thing along its outline: SAM 3 finds everything with that
@@ -772,7 +780,7 @@ A run without a mark or an instruction renders the same bytes as before.
   prompt alone: 18) and gave no thing on 12 of 13 boxes that held only part of something bigger. A
   new mark on a photo that has had a preview costs 0.5 s of segmentation.
 
-### Changed
+#### Changed
 - **Skin has a tint limit** (`tint = 6` in `[concept.skin] max`). A typed colour change on skin
   ("make the skin pinker") is held there; before, nothing limited it. No rule sets tint on a
   region, so a run without instructions renders as before.
@@ -780,15 +788,15 @@ A run without a mark or an instruction renders the same bytes as before.
   and the skin under the gradient. Now those parts get the change after their policy and the rest
   gets it in full. "Darken the top" and "add a vignette" render as before.
 
-### Fixed
+#### Fixed
 - **A preview of a photo above 4096 pixels is analysed on the picture the export analyses.** It
   used to analyse a smaller copy, so a mask could differ between preview and export (measured: an
   overlap of 0.92 on a 22 megapixel photo; now 1.00). A single-photo export of a previewed photo
   now also finds its masks in memory. Exports themselves are unchanged.
 
-## [Unreleased] — Faster segmentation (F36)
+### Faster segmentation (F36)
 
-### Changed
+#### Changed
 - **SAM 3 reads each photo once.** The image encoder used to run once per concept. It now runs
   once per photo, and every concept is a light pass on its output. A photo with seven concepts
   takes 4.1 s to segment instead of 16.6 s (16 photos, Apple M1 Max). Every mask is identical to
@@ -797,13 +805,13 @@ A run without a mark or an instruction renders the same bytes as before.
   "brighten the jacket" spends 0.5 s in segmentation.
 - **Less GPU memory held between photos on Apple Silicon:** 12.1 GB instead of 15.5 GB.
 
-### Removed
+#### Removed
 - `kornia` and `colour-science` from the `accel` extra, and the `cli` extra (`typer`, `rich`).
   Nothing imported them, and `pip install '.[accel]'` no longer installs torch.
 
-## [Unreleased] — Free-text instructions (F20)
+### Free-text instructions (F20)
 
-### Added
+#### Added
 - **Colour and size words:** "make the sky pinker", purple, golden, teal, green, bluer; "a bigger
   gradient", "a smaller vignette", "a wider glow".
 - **A small model on your computer reads what the word list misses** (Ollama with
@@ -813,12 +821,12 @@ A run without a mark or an instruction renders the same bytes as before.
   On 40 test sentences it read 24 of the 26 it was given correctly, and never turned a "don't" into
   an edit.
 
-### Changed
+#### Changed
 - The cap on warming or cooling one target by instruction rose from 20 to 50 (colour words need it).
 
-## [Unreleased] — Shaped light and follow-up edits (F18, F19)
+### Shaped light and follow-up edits (F18, F19)
 
-### Added
+#### Added
 - **Shapes by instruction:** `--edit` (and Studio) understand places, not only objects: "darken
   the top with a gradient", "brighten the center", "warm the left side", "add a vignette", "add a
   warm glow where the sun is". The sun is found by SAM 3; with no sun in the frame the glow is
@@ -830,11 +838,11 @@ A run without a mark or an instruction renders the same bytes as before.
   page reloads and is used by the batch. A box "Instructions for every photo" applies to all.
 - **"What it did"** in Studio: a window with everything the current preview did, step by step.
 
-## [Unreleased] — Personal style and interface groundwork (F12 to F17)
+### Personal style and interface groundwork (F12 to F17)
 
 A default run renders the same bytes as before.
 
-### Added
+#### Added
 - **Taste calibration** (`autoedit calibrate PHOTOS --out DIR`, then `--continue DIR`). The
   command picks a diverse handful of your photos and renders blind pairs that differ along one
   dimension of the look (brightness, depth, colour, warmth). You vote on a self-contained page;
@@ -857,7 +865,7 @@ A default run renders the same bytes as before.
   words live in `configs/settings.toml`; a test fails when a setting is added without them.
 - `ARCHITECTURE.md`: a section "Adding a segmenter".
 
-### Changed
+#### Changed
 - **LLM decider (optional, off by default, your own key).** The default model is
   `claude-haiku-5-5`. The request no longer sends `temperature` (current models reject it), uses
   a strict tool schema, and treats a refusal like any other failure: the rules decide. The budget
@@ -866,11 +874,11 @@ A default run renders the same bytes as before.
   clause of `--edit` that the local parser did not understand is translated by the model into
   the same bounded structure the parser produces; only the text of that clause is sent.
 
-## [Unreleased] — Workflow features (F8 to F11)
+### Workflow features (F8 to F11)
 
 A default run renders the same bytes as before: every item below is a new option or command.
 
-### Added
+#### Added
 - **Export presets** (`--export NAME`, `autoedit exports`, `configs/exports.toml`): `full`, `web`,
   `social`, `archive` and `webp`. A preset sets the format, quality, long edge, file name pattern,
   subfolder and metadata mode in one word; a flag given with it wins over it.
@@ -899,7 +907,7 @@ A default run renders the same bytes as before: every item below is a new option
 - Sidecars record `wb_bias` and the new output settings; `autoedit adjust` re-renders a photo
   from a preset subfolder and reproduces burst nudges exactly.
 
-### Security and safety (found in review, fixed before release)
+#### Security and safety (found in review, fixed before release)
 - A file name pattern can only use the plain fields `{stem}`, `{style}` and `{n}`, and the filled
   name must be a plain file name. Before, a style name such as `../../x` together with
   `--name "{style}-{stem}"` wrote exports outside the output folder, also through a web request.
@@ -918,17 +926,17 @@ A default run renders the same bytes as before: every item below is a new option
   file is in the cache; before, it could choose a backend that then failed on every photo.
 - An explicit value in a run file wins over an export preset; `--export ""` switches a preset off.
 
-### Changed
+#### Changed
 - `tests/run_all.py`: the stand-in used when pytest is not installed now also provides
   `pytest.approx` and `.value` on `pytest.raises(...) as e`, and tests never read a developer's
   own profile.
 
-## [Unreleased] — Image quality, three opt-in features (F5, F6, F7)
+### Image quality, three opt-in features (F5, F6, F7)
 
 Each of these changes how a photo looks, so each ships switched off and waits for a blind vote.
 A default run renders the same bytes as before.
 
-### Added
+#### Added
 - **Black and white point** (`--levels`, `[run] levels`). A new op pair `black_point` and
   `white_point`: the op measures where the darkest and brightest tones of the frame sit after the
   lifts and pulls them toward a true black and a clean white. It reshapes only the darkest and the
@@ -949,18 +957,18 @@ A default run renders the same bytes as before.
   the rules file directly.
 - `scripts/tone_report.py --set KEY=VALUE`: run the tone gate with any run setting switched on.
 
-### Changed
+#### Changed
 - With `denoise` active, the oversaturation gate compares the edit with the denoised source.
   Against the raw source it stamped the source's colour noise back onto the result.
 
-### Known limits
+#### Known limits
 - With the highlight hold on, a frame whose source is more than 5 % blown is flagged for review:
   the review gate counts clipping that the source already had.
 - Noise reduction keys on the EXIF ISO. A file without it gets none from the rule.
 
-## [Unreleased] — Throughput (F4)
+### Throughput (F4)
 
-### Added
+#### Added
 - Per-pixel work runs on row strips in threads (`edit/par.py`). A 22 MP render went from 18 to
   24 s down to 8 to 11 s on the development machine, with byte-identical output.
 - `--threads N` (`[performance] threads`, `AUTOEDIT_THREADS`): threads inside one render; 0, the
@@ -971,14 +979,14 @@ A default run renders the same bytes as before.
   22 MP photos: 136 s on one core, 70 s with threads, 44 s with two workers, 33 s with four.
 - `ops.STEPS`: the frozen op order as data.
 
-### Changed
+#### Changed
 - The guarded global pass (skin or snow guard) computes the steps before the first guarded op
   once instead of twice. Same pixels.
 - `run.json` records `workers`.
 
-## [Unreleased] — Per-photo adjustments (F3)
+### Per-photo adjustments (F3)
 
-### Added
+#### Added
 - `autoedit adjust <photo-or-sidecar> --set sky.exposure=-0.3 --edit "warm the grass a little"`:
   renders one photo again with the settings of its run plus its own adjustments. `--reset` drops
   them. A re-render without adjustments gives the bytes of the batch output.
@@ -989,20 +997,20 @@ A default run renders the same bytes as before.
   API key), the shoot-consistency nudge (`exposure_bias`), the exported file name and a digest of
   the config files. Per-photo adjustments are stored with `scope: "photo"`.
 
-### Changed
+#### Changed
 - `emit.write_outputs` replaces three copies of the write-image, note, write-sidecar sequence.
 - Every sidecar has an `adjustments` list, empty when nothing was directed.
 
-### Known limits
+#### Known limits
 - `adjust` finds the source photo through `run.json` in the output folder, or takes `--source`.
   A sidecar never stores a folder path.
 - A run that used the LLM decider needs `--allow-cloud` for a re-render, and the model is asked
   again, so the result can differ from the batch.
 - A full re-run renders every photo from the run settings; `--resume` keeps adjusted photos.
 
-## [Unreleased] — Region instructions (F2)
+### Region instructions (F2)
 
-### Added
+#### Added
 - `--edit "brighten the jacket, darken the sky slightly"` (`[run] edit` in a run file, `edit` in the
   Studio API): plain-language instructions for named regions, parsed locally with no LLM. Any
   concept the segmenter can find may be named, including one that has no rule block.
@@ -1015,11 +1023,11 @@ A default run renders the same bytes as before.
 - The sidecar lists every instruction under `adjustments` with a status (`applied`, `clamped`,
   `not_found`) and one line in `notes`. A clause that was not understood is named, never guessed.
 
-### Changed
+#### Changed
 - `paths.config_path` falls back to the packaged file when the active configs folder does not
   have it, so a local tuning copy made before a feature added a config file keeps working.
 
-### Known limits
+#### Known limits
 - The grammar is small: verb, optional amount, target, joined by "and" or commas. A negation
   ("don't brighten the sky") is rejected.
 - Each instructed region costs one more full-frame pass at apply time.
@@ -1028,9 +1036,9 @@ A default run renders the same bytes as before.
 - Without SAM 3 the stub segmenter finds a handful of concepts; everything else is reported as
   not found.
 
-## [Unreleased] — Export keeps camera data (F1)
+### Export keeps camera data (F1)
 
-### Added
+#### Added
 - Edited files carry the source photo's EXIF (capture time, camera, lens, exposure settings,
   artist, copyright) and an embedded sRGB ICC profile. Before, an export had neither.
 - Run setting `metadata` (`--metadata`, `[output] metadata` in `defaults.toml`, `metadata` in the
@@ -1039,25 +1047,25 @@ A default run renders the same bytes as before.
 - Under `keep` and `shareable`, each sidecar's `notes` records what the export did with the
   metadata.
 
-### Changed
+#### Changed
 - In the copied EXIF, orientation is reset to upright, pixel size and colour space describe the
   exported file, and `Software` names AutoEdit. The maker note and the embedded thumbnail are not
   copied.
 
-### Known limits
+#### Known limits
 - `shareable` keeps the names the photographer entered: the artist, the copyright and an owner name
   set in the camera. `none` writes no camera data at all.
 - A 16-bit TIFF carries the profile and the basic tags only (camera, capture time, artist,
   copyright). XMP and IPTC blocks (ratings, keywords, captions) are not copied.
 
-## [Unreleased] — Screenshot loop: depth without haze, neutral colour
+### Screenshot loop: depth without haze, neutral colour
 
 Eight changes, each judged blind on a frozen 16-photo panel through the real pipeline with the
 SAM 3 backend (three more were tried and rejected). Every rule has a comment in the TOML and a
 golden test. The tone report on the 110-RAW Dolomites corpus stays at 0 dark→darker, 0 pushed
 into clipping.
 
-### Added
+#### Added
 - `shadows_ev` edit op (`edit/ops.py::shadow_lift`): a black-pinned shadow lift in stops, a
   bounded gain that fades to zero at mid-grey. Inert unless a rules file sets it.
 - Look fields `curve_mul` and `exposure_mul` (default 1.0): a look's tonal mood can now scale
@@ -1066,7 +1074,7 @@ into clipping.
   A | B | Reference, random side per row, key in a separate JSON), 100% crop sheets, blind-safe
   `facts.txt`, and `--tally` to score written verdicts.
 
-### Changed
+#### Changed
 - **Black anchor.** The additive `shadows` lift is paired with an equal negative `blacks`, so
   opening the shadows no longer raises the black floor into a grey veil. The older "deepen
   washed blacks" term only acts on frames without a dark tail.
@@ -1085,15 +1093,15 @@ into clipping.
 - **`cinematic_preserved`** is colour-neutral (no cool shadow grade, no saturation push, no extra
   dehaze) and takes its depth from `curve_mul`.
 
-### Known limits
+#### Known limits
 - Within the darkness gate, `cinematic_preserved` differs visibly from `natural` only on photos
   the rules lift. A mood darker than the source needs the gate's opt-out.
 - Washed, headroom-limited frames still lack a true black point; that needs a tone-curve op.
 - RAW output still sits about 1.3 EV under the camera's own render (`raw_mode = "none"`).
 
-## [Unreleased] — Auditable autonomous quality workflow
+### Auditable autonomous quality workflow
 
-### Added
+#### Added
 - Recursive capture selection, immutable source/artifact provenance, isolated errors,
   bounded safety fallback, native export assessment, and strict resume in
   `scripts/quality_workflow.py`.
@@ -1105,14 +1113,14 @@ into clipping.
 - Two-arm blind galleries with candidate-specific decode, opaque identities,
   independent random streams, explicit photo ties, strict vote validation and exact binomial scoring.
 
-### Changed
+#### Changed
 - Preview-derived experimental RAW development falls back to zero lift with an
   explicit reason; RGB channels determine available headroom. JPEG/TIFF decoding
   and production rendering order are preserved.
 - Strict tone reports now fail on added RGB or shadow clipping, invalid exports,
   incomplete sidecars, and source/artifact hash failures.
 
-### Fixed
+#### Fixed
 - Preserve accepted resume provenance across setup failures, interruptions and transient verification errors without weakening artifact hash checks.
 - Reject malformed/nonfinite safety configuration instead of allowing invalid budgets.
 - Snapshot per-image options and preserve fixed-mask safety separately from resegmented checks.
@@ -1122,9 +1130,9 @@ See [the workflow guide](docs/QUALITY_WORKFLOW.md) for commands, migration and r
 The current production default remains in place; numerical gains are not evidence
 of aesthetic superiority.
 
-## Prior unreleased validation — Shared highlight budget
+### Shared highlight budget
 
-### Fixed
+#### Fixed
 - White-point lifts now use highlight headroom remaining after the planned exposure adjustment,
   including intensity. The rules evaluator makes `planned_exposure` available before later rules
   regardless of TOML key order, with an independent value per global/region block. This fixes the
@@ -1132,14 +1140,14 @@ of aesthetic superiority.
 - `tone_report.py --fail-on-regression` now rejects partial reports. Failed renders, missing or
   invalid sidecars and measurement errors stay isolated but are counted and named in the report.
 
-### Added
+#### Added
 - Tone rows retain any-channel RGB clipping changes and review reasons alongside luminance metrics.
 - Blind galleries record public configuration, config/source hashes, backend metadata (revision
   when exposed by the runtime) and
   pipeline sidecars with mask-aware safety results. JPEG quality follows the resolved config
   (95 by default) and supports `--quality`. Whole-frame comparison metrics and blind shuffling remain.
 
-### Validation and remaining issues
+#### Validation and remaining issues
 - 322 tests pass; stub CLI smoke emits a JPEG, sidecar and manifest. Full 110-RAW stub report
   is complete with 0 dark→darker and 0 luminance-clipping regressions; three separate RGB
   review flags remain. Real SAM checks confirm two of those RGB flags (0008 and 0042).
@@ -1151,9 +1159,9 @@ of aesthetic superiority.
   tune did not preserve useful 8-bit highlight amplitude and was not adopted. Reproduction,
   crops and exact results are under `out-validation-2026-09-06/`; no new human rankings exist.
 
-## [Unreleased] — Highlight detail and clipping review
+### Highlight detail and clipping review
 
-### Fixed
+#### Fixed
 - Highlight headroom now measures the 99.5th percentile of per-pixel max(R,G,B), protecting
   individual color channels that the previous luminance estimate could miss. Both positive
   white-point terms use the existing headroom guard; negative highlight recovery stays active.
@@ -1166,16 +1174,16 @@ of aesthetic superiority.
 - Regression coverage includes contrast goldens across scenes, a bright-tail image through the
   full finishing stack, and a deliberately clipping recipe routed into the review queue.
 
-### Validation
+#### Validation
 - 307 tests passed; stub CLI smoke emitted images, sidecars and a run manifest.
 - All 110 Dolomites RAWs rendered with the default natural recipe, RAW mode `none` and stub
   backend at 1024px: 0 dark→darker and 0 pushed-into-clipping (previously 0 and 4).
   The four original failures also pass RGB clipping review; one other photo remains flagged
   by the stricter RGB check.
 
-## [Unreleased] — Studio region controls and preview fidelity
+### Studio region controls and preview fidelity
 
-### Fixed
+#### Fixed
 - Studio sends added/enabled concepts to preview and batch, preserving disabled selections across
   photos. An explicit empty concept list disables region editing instead of restoring defaults.
 - Masks displays actual arbitrated region footprints from the preview's segmentation pass, with
@@ -1186,7 +1194,7 @@ of aesthetic superiority.
 - “None” selects zero photos and disables Run. An explicit empty API selection is rejected before
   a job or output folder is created; omitting `files` still scans the input folder.
 
-## [Unreleased] — Dark-RAW diagnosis: objective tone gate + EV-correct exposure
+### Dark-RAW diagnosis: objective tone gate + EV-correct exposure
 
 A 204-photo two-way blind test on Dolomites CR2s left dark frames dark or darker. Reproduced on the
 in-repo 110-pair corpus (`curated-dolomites-summer-2026/selected_raw` + camera JPGs): the libraw
@@ -1196,7 +1204,7 @@ was the deficit), shadows only responded to clipped pixels, and contrast/blacks 
 the little lift that was applied. The quality gate scored a dark→darker edit 0.94. See
 `PROJECT_ASSESSMENT.md`.
 
-### Added
+#### Added
 - `scripts/tone_report.py` + `autoedit/tonemetrics.py`: objective pass/fail numbers for any folder —
   mean/percentile luma, sky-excluded foreground, top/middle/bottom bands, dark-pixel coverage,
   clipping, distance to the camera render, and two flags: **dark photo made darker** and **bright
@@ -1219,7 +1227,7 @@ the little lift that was applied. The quality gate scored a dark→darker edit 0
   materially darker is flagged for review unless the prompt asks for dark (`preserve_terms`).
   `compose.toml` `min_coverage` (a 3% sliver of sky no longer earns a half-frame grad).
 
-### Added (follow-up pass)
+#### Added (follow-up pass)
 - **Highlight knee** op `highlight_rolloff` (`edit/ops.py`): a soft shoulder in linear light whose
   asymptote is the clip level, applied inside the exposure pass so a lift compresses into white
   instead of clipping. Rule: strength rises as `headroom_ev` falls; the exposure cap gains up to
@@ -1231,12 +1239,12 @@ the little lift that was applied. The quality gate scored a dark→darker edit 0
   standalone `white_balance`/`exposure` ops remain.
 - README: first-run SAM 3 notes (gated weights, `huggingface-cli login`, MPS/CUDA/CPU, rawpy).
 
-### Removed
+#### Removed
 - `emit = "editable" | "both"`: accepted but never implemented (no XMP hand-off exists). Only
   `baked` remains; `--emit editable` now fails at argument parsing instead of silently writing
   nothing.
 
-### Changed
+#### Changed
 - `rules.toml` exposure is **EV-correct**: `0.6·2.2·log2(target/fg_p50)`, capped by `headroom_ev`
   (landscape/other/people; `other` keeps the subject-first priority). Shadows respond to the
   foreground-median deficit and dark coverage, not only to clipped pixels. Contrast and blacks fade
@@ -1246,7 +1254,7 @@ the little lift that was applied. The quality gate scored a dark→darker edit 0
 - Tests: 311 (was 265), including per-op proof that no tone op erases a dark-frame lift and
   knee math / routing / rule goldens.
 
-## [Unreleased] — Pro-tone retune (blind-test-driven)
+### Pro-tone retune (blind-test-driven)
 
 Two blind tests on real photos (see `scripts/blindtest.py`) established the diagnosis: the engine
 architecture was sound (AutoEdit beat a competent global-auto baseline 10/12 on hard blown-sky
@@ -1255,7 +1263,7 @@ photos, p≈0.02), but the *policy* was timid and one auto-decision was actively
 photo's actual light. On easy, evenly-lit photos the engine was correct but visually indistinguishable
 from a decent auto — "they look identical."
 
-### Added
+#### Added
 - `scripts/blindtest.py --rules-a/--rules-b`: config-A-vs-config-B blind mode (shared cached
   segmenter, one SAM pass per photo) — the instrument every rule change below was measured
   through. `score()` now reports an exact binomial p-value and derives method names from the
@@ -1276,7 +1284,7 @@ from a decent auto — "they look identical."
   blue/overcast cast, floored at −5 cool, fading to zero as the scene's measured warmth rises —
   golden-hour light is read as a subject, never neutralized as a cast.
 
-### Changed
+#### Changed
 - **Auto-palette restraint**: the automatic `cool_blue` grade now has a hard warmth veto (skipped
   outright at measured warmth ≥0.008) and every inferred grade is capped end-to-end, even when
   global intensity exceeds 1 (cool_blue ≤40%, others ≤55%) — an unrequested color decision should

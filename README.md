@@ -49,8 +49,31 @@ explained in a `<name>.autoedit.json` sidecar (detected concepts, stats, setting
 
 ## Install
 
-**A release** needs Python 3.11 or later and [pipx](https://pipx.pypa.io). Pick a version on the
-[releases page](https://github.com/RawF4sh/AutoEdit/releases) and put it in place of `X.Y.Z`:
+**Download.** Each [release](https://github.com/RawF4sh/AutoEdit/releases) has one file per system,
+with a `.sha256` beside it to check the download.
+
+- **Windows** 10 or 11, 64-bit: run `AutoEdit-…-setup.exe`. It installs for your user only and
+  asks for no administrator rights. These builds are not signed: Windows says "Windows protected
+  your PC"; choose **More info**, then **Run anyway**. A computer with Smart App Control on
+  refuses unsigned programs and offers no way around it.
+- **Linux** (x86-64, glibc 2.35 or later): make the `.AppImage` executable (`chmod +x`, or
+  Properties › Permissions in the file manager) and open it.
+- **macOS** (Apple Silicon, macOS 14 or later): the `.dmg` is for testers until it is signed with
+  an Apple Developer ID; on a Mac, install with pipx below. macOS does not open an unsigned app on
+  a double-click. A tester opens the `.dmg`, drags AutoEdit to Applications, tries to open it once
+  and closes the message, then chooses **Open Anyway** in System Settings › Privacy & Security,
+  under Security. macOS offers this for about an hour and asks for your password.
+
+The installed app has no terminal commands. Editing a thing you name needs SAM 3: Settings ›
+Object selection setup adds it in three steps, on a click. An installed AutoEdit keeps its
+settings in `~/.config/autoedit` (Windows: `%APPDATA%\autoedit`), and the editor, the SAM 3
+packages and `app.log` in the folder `.cache/autoedit` of your home folder, on every system; the
+SAM 3 model is in the Hugging Face cache. Removing the app leaves these. A new version is a new
+download.
+
+**With pipx**, on any system with Python 3.11 or later and [pipx](https://pipx.pypa.io): pick a
+version on the [releases page](https://github.com/RawF4sh/AutoEdit/releases) and put it in place
+of `X.Y.Z`:
 
 ```bash
 pipx install "autoedit[app] @ https://github.com/RawF4sh/AutoEdit/releases/download/vX.Y.Z/autoedit-X.Y.Z-py3-none-any.whl"

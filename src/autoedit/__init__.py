@@ -9,7 +9,7 @@ The Lua/Rust scaffold of the original Lightroom-plugin product was set aside; th
 
 import sys
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 # Every way in (the `autoedit` command, the installer's launcher, the scripts) imports this first.
 # Output to a pipe or a file on Windows takes the code page (cp1252), which has no "→": such a

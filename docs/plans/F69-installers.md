@@ -111,7 +111,7 @@ decision above stays open unless this table says what the run took in its place.
 | D10 Extras in a build | None | Add an extra to `ROOTS` in `installer/build.py` |
 | D11 A real Install in the built app | **Not done**: no build exists, and it downloads about 0.7 GB | T3 after D2 |
 | `release.yml` | **Not changed.** The installers workflow runs on a pull request that touches its files and by hand, not on the tag. A job that has never run would stop the owner's first release, the wheel included (R1 to R9), and D1, D5 and D6 come before anything is handed out | Add the `installers` job, `needs: installers` and the `files:` lines of section 6 to `release.yml` |
-| README's Download part and APP_GUIDE's "Installed app" | **Held** until a release carries the files: today they would describe downloads that do not exist | Paste the texts under "The docs (T5)" |
+| README's Download part and APP_GUIDE's "Installed app" | **Held** until a release carries the files: today they would describe downloads that do not exist. Written on 2026-12-09 for 0.3.0, with the `.dmg` for testers until it is signed (D1) | Paste the texts under "The docs (T5)" |
 | Signing in the job | The job reads whether a secret is set (`SIGN_MACOS`, `SIGN_WINDOWS`), never the secret, at job level. The certificate and the notary key reach only the step that imports them, and the certificate file is deleted after the import | Map the secrets at job level, as first written |
 | Replacing a packages folder | Moved aside first, then the new one put in place, then the old one deleted. Deleted in place, a folder whose library Windows holds would stop half way and read as installed; moved aside, a refused move loses nothing. Test 2 has the case | Delete in place, as first written |
 | The actions' commits | `checkout` and `setup-python` as in `ci.yml`; `upload-artifact` and `download-artifact` at their `v4` commits, read from GitHub's API on 2026-12-04. The two AppImage checksums were read again there and match section 5 | Other commits |
@@ -1913,5 +1913,11 @@ a workflow of this repository (`./…`) as pinned, since it comes from the same 
 Not run yet: a tag. The next one builds the three installers, the packages leg included, and a
 leg that fails stops the release.
 
-**Open, in order:** F64's version, and PyPI or the release page only, then the tag; O2; D3 and O4;
-the README's Download part and APP_GUIDE's "Installed app" with that release.
+Later the same day the owner chose 0.3.0 on the GitHub release page only (F64). The README's
+Download part and APP_GUIDE's "Installed app" are written from "The docs (T5)", with one change
+that D1's default asks for: Windows and Linux are offered to everyone, and the `.dmg` to testers
+until it is signed; on a Mac the README points to pipx.
+
+**Open, in order:** the merge of pull request 1, then the owner's tag `v0.3.0`; O2, on which the
+README's steps for testers rest; D3 and O4; Apple's programme before the README offers the `.dmg`
+to everyone (D1).

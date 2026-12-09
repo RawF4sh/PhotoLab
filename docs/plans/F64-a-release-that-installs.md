@@ -94,6 +94,9 @@ No new runtime dependency. `build` is installed in CI only.
   to `true`, and a Trusted Publisher for this repository and `release.yml` on pypi.org. Whether
   the name `autoedit` is free on PyPI was not checked: nothing was fetched.
 
+**Answered on 2026-12-09:** 0.3.0, so the tag `v0.3.0`, on the GitHub release page only:
+`PUBLISH_TO_PYPI` stays unset.
+
 ## Decisions taken without the owner
 
 | Decision | Chosen | Reverse it by |
@@ -144,3 +147,9 @@ Built on 2026-12-02 by the session; checked by a Checker (Opus, high).
   - `autoedit doctor` always exits 0, so its step catches a crash only.
   - pipx's direct-URL form in the README was not tried: pipx is not installed here, and nothing
     was fetched.
+
+**2026-12-09.** The Windows tests and the install job passed on pull request 1 (2026-12-08). The
+version is 0.3.0, and `CHANGELOG.md` gathers every unreleased section under it. The release job's
+check, run on a wheel built from a scratch copy of the tree, passes under `v0.3.0` ("all 52 data
+files") and stops under `v0.2.0`. Open: the merge of pull request 1, then the owner's tag; the
+release job runs then, for the first time.

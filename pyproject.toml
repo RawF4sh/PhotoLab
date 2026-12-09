@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "autoedit"
-version = "0.2.0"
+version = "0.3.0"
 description = "Standalone open-vocabulary batch photo auto-editor (SAM 3 segmentation + per-region edits)"
 readme = "README.md"
 license = { text = "MIT" }

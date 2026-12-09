@@ -401,6 +401,11 @@ untested until 20 night photos have been through the tone gate and a blind sheet
 - **Browser:** `pip install -e '.[ui]'`, then `autoedit ui`. It opens `http://127.0.0.1:8765/`.
 - **Desktop window:** `pip install -e '.[app]'`, then `autoedit app`. It opens the same interface in a
   native window. The port is stable for a given profile so the photo editor can reopen its library. On Linux it needs a GTK or Qt web view installed.
+- **Installed app:** a release's Windows installer or Linux AppImage, or for testers the macOS `.dmg`
+  (README, Install). The same window as `autoedit app`, with no terminal and no Python to install.
+  Step 1 of Settings › Object selection setup puts SAM 3's packages in `~/.cache/autoedit/packages`
+  (on every system, Windows too); deleting that folder removes them. The app writes its log to
+  `~/.cache/autoedit/app.log`.
 
 Light or dark follows the system. The photo always sits on the same mid grey. Esc and the back
 arrow (top left) go back one screen.
