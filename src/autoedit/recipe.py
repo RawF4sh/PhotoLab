@@ -105,12 +105,12 @@ def save_model(model: RecipeModel, path: str, metadata: dict | None = None) -> N
     if metadata:
         d["metadata"] = metadata
     os.makedirs(os.path.dirname(os.path.abspath(path)) or ".", exist_ok=True)
-    with open(path, "w") as fh:
+    with open(path, "w", encoding="utf-8") as fh:
         json.dump(d, fh, indent=2)
 
 
 def load_model(path: str) -> RecipeModel:
-    with open(path) as fh:
+    with open(path, encoding="utf-8") as fh:
         return model_from_dict(json.load(fh))
 
 

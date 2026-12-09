@@ -10,10 +10,20 @@ from __future__ import annotations
 import numpy as np
 
 from .contract import GlobalStatsModel, RegionStatsModel
-from .imageio import Image, luma, srgb_to_linear
+from .imageio import _RECOVER_KNEE, Image, libraw_curve, libraw_curve_inv, luma, srgb_to_linear, unshoulder
 
 _SHADOW = 0.02
 _HIGHLIGHT = 0.98
+
+
+def wb_correction(r_m: float, g_m: float, b_m: float, limit: float = 100.0) -> tuple[float, float]:
+    """(temp, tint), in the units of `ops.light`, that make a patch with the LINEAR means r_m, g_m, b_m neutral. Each
+    is held inside +-limit; tint is solved after the (possibly held) temp. Needs r_m + b_m > 0 and g_m > 0."""
+    temp = float(np.clip(500.0 * (b_m - r_m) / (b_m + r_m), -limit, limit))
+    # Solve tint against the red/blue level AFTER the (possibly clipped) temperature correction.
+    # Using the original arithmetic mean can give tint the wrong sign.
+    rb_target = (r_m * (1.0 + 0.002 * temp) + b_m * (1.0 - 0.002 * temp)) / 2.0
+    return temp, float(np.clip(1000.0 * (rb_target - g_m) / g_m, -limit, limit))
 
 
 def _saturation(rgb: np.ndarray) -> np.ndarray:
@@ -118,6 +128,11 @@ def compute(
     # so the 0.5% budget covers any-channel clipping across the frame, not 0.5% per channel.
     # Exposure, contrast and whites consume this same measured headroom in the rule baseline.
     p995 = float(np.percentile(rgb.max(axis=-1), 99.5))
+    if img.decode_info.get("highlight") == "recover":
+        # F44's shoulder darkened the top; undo it here so recovery leaves the headroom as the default decode had it.
+        # Done on this picture's own percentile, so it holds at any proxy size.
+        p995 = float(libraw_curve(unshoulder(float(libraw_curve_inv(p995)), _RECOVER_KNEE,
+                                             float(img.decode_info.get("recover_top", 1.0)))))
     headroom_ev = max(0.0, float(np.log2(
         float(srgb_to_linear(np.float32(_HIGHLIGHT))) / max(float(srgb_to_linear(np.float32(p995))), 1e-5))))
     dark_cov = float((lum < 0.10).mean())
@@ -167,13 +182,7 @@ def compute(
         ref = lin[ref_mask]  # reuse the frame's already-decoded linear light, not a fresh decode
         r_m, g_m, b_m = (float(ref[:, c].mean()) for c in range(3))
         if r_m + b_m > 1e-6 and g_m > 1e-6:
-            wb_temp = float(np.clip(500.0 * (b_m - r_m) / (b_m + r_m), -100.0, 100.0))
-            # Solve tint against the red/blue level AFTER the (possibly clipped) temperature
-            # correction. Using the original arithmetic mean can give tint the wrong sign.
-            r_target = r_m * (1.0 + 0.002 * wb_temp)
-            b_target = b_m * (1.0 - 0.002 * wb_temp)
-            rb_target = (r_target + b_target) / 2.0
-            wb_tint = float(np.clip(1000.0 * (rb_target - g_m) / g_m, -100.0, 100.0))
+            wb_temp, wb_tint = wb_correction(r_m, g_m, b_m)
             wb_conf = float(np.clip(float(ref_mask.mean()) / 0.05, 0.0, 1.0))
             wb_conf *= 1.0 if ref_is_snow else 0.6
 
@@ -192,6 +201,9 @@ def compute(
         iso=float(ex.get("iso", 0.0) or 0.0),
         exposure_ev=float(ex.get("exposure_ev", 0.0) or 0.0),
         lum_p10=p10, lum_p50=p50, lum_p90=p90, lum_p99=p99, headroom_ev=headroom_ev,
+        # Recovered pixels sit just under white, so the clip stats miss them; the highlight rules read this too.
+        recovered_highlight=(float(img.decode_info.get("recover_clipped", 0.0))
+                             if img.decode_info.get("highlight") == "recover" else 0.0),
         dark_cov=dark_cov, band_top_p50=band_top, band_mid_p50=band_mid, band_bottom_p50=band_bottom,
         mean_chroma=mean_chroma, warmth=warmth,
         **channel_stats,

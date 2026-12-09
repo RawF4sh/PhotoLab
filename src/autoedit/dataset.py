@@ -288,7 +288,7 @@ def build_dataset(originals_dir: str, targets_dir: str, out_dir: str, recursive:
                 "targets_dir": os.path.abspath(targets_dir), "out_dir": os.path.abspath(out_dir),
                 "pairs": len(pairs), "kept": kept, "rejected": rejected,
                 "validated": do_validate, "approve_all": approve_all, "items": items}
-    with open(os.path.join(out_dir, "manifest.json"), "w") as fh:
+    with open(os.path.join(out_dir, "manifest.json"), "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, indent=2)
     _write_labels_csv(rows, os.path.join(out_dir, "labels.csv"))
     return manifest
@@ -297,7 +297,7 @@ def build_dataset(originals_dir: str, targets_dir: str, out_dir: str, recursive:
 def _write_labels_csv(rows: list[dict], path: str) -> None:
     import csv
     cols = ["stem", "original", "target", "status", "reasons", "edge_corr", "aspect_diff", "sat_delta", "banding"]
-    with open(path, "w", newline="") as fh:
+    with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=cols)
         w.writeheader()
         for r in rows:

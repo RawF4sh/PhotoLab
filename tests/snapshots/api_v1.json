@@ -1,0 +1,360 @@
+{
+  "DELETE /api/v1/edit-presets/{preset_id}": {
+    "path": [
+      "preset_id"
+    ],
+    "query": [],
+    "body": false
+  },
+  "GET /api/v1/aesthetic/jobs/{job_id}": {
+    "path": [
+      "job_id"
+    ],
+    "query": [],
+    "body": false
+  },
+  "GET /api/v1/ai-edits": {
+    "path": [],
+    "query": [],
+    "body": false
+  },
+  "GET /api/v1/batches": {
+    "path": [],
+    "query": [
+      "dir"
+    ],
+    "body": false
+  },
+  "GET /api/v1/curate/jobs/{job_id}": {
+    "path": [
+      "job_id"
+    ],
+    "query": [],
+    "body": false
+  },
+  "GET /api/v1/edit-presets": {
+    "path": [],
+    "query": [],
+    "body": false
+  },
+  "GET /api/v1/edit-presets/{preset_id}/export": {
+    "path": [
+      "preset_id"
+    ],
+    "query": [],
+    "body": false
+  },
+  "GET /api/v1/editor/manual": {
+    "path": [],
+    "query": [
+      "path"
+    ],
+    "body": false
+  },
+  "GET /api/v1/editor/original": {
+    "path": [],
+    "query": [
+      "as_tiff",
+      "path"
+    ],
+    "body": false
+  },
+  "GET /api/v1/editor/pictures/{key}": {
+    "path": [
+      "key"
+    ],
+    "query": [],
+    "body": false
+  },
+  "GET /api/v1/editor/status": {
+    "path": [],
+    "query": [],
+    "body": false
+  },
+  "GET /api/v1/genres": {
+    "path": [],
+    "query": [],
+    "body": false
+  },
+  "GET /api/v1/groups": {
+    "path": [],
+    "query": [
+      "dir"
+    ],
+    "body": false
+  },
+  "GET /api/v1/jobs/{job_id}": {
+    "path": [
+      "job_id"
+    ],
+    "query": [],
+    "body": false
+  },
+  "GET /api/v1/jobs/{job_id}/events": {
+    "path": [
+      "job_id"
+    ],
+    "query": [],
+    "body": false
+  },
+  "GET /api/v1/list": {
+    "path": [],
+    "query": [
+      "dir"
+    ],
+    "body": false
+  },
+  "GET /api/v1/local-styles": {
+    "path": [],
+    "query": [
+      "candidates"
+    ],
+    "body": false
+  },
+  "GET /api/v1/presets": {
+    "path": [],
+    "query": [],
+    "body": false
+  },
+  "GET /api/v1/project": {
+    "path": [],
+    "query": [
+      "dir"
+    ],
+    "body": false
+  },
+  "GET /api/v1/review/labels": {
+    "path": [],
+    "query": [
+      "out_dir"
+    ],
+    "body": false
+  },
+  "GET /api/v1/settings/schema": {
+    "path": [],
+    "query": [],
+    "body": false
+  },
+  "GET /api/v1/style/suggestions": {
+    "path": [],
+    "query": [
+      "look"
+    ],
+    "body": false
+  },
+  "GET /api/v1/styles": {
+    "path": [],
+    "query": [],
+    "body": false
+  },
+  "GET /api/v1/thumb": {
+    "path": [],
+    "query": [
+      "path",
+      "px"
+    ],
+    "body": false
+  },
+  "GET /api/v1/tools/jobs/{job_id}": {
+    "path": [
+      "job_id"
+    ],
+    "query": [],
+    "body": false
+  },
+  "GET /api/v1/translator/status": {
+    "path": [],
+    "query": [],
+    "body": false
+  },
+  "GET /api/v1/version": {
+    "path": [],
+    "query": [],
+    "body": false
+  },
+  "GET /api/v1/why": {
+    "path": [],
+    "query": [
+      "path"
+    ],
+    "body": false
+  },
+  "POST /api/v1/aesthetic/score": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/aesthetic/train": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/assist": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/batches/forget": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/batches/resume": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/curate": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/curate/jobs": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/datasets/build": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/datasets/validate": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/detail": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/edit-presets": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/edit-presets/import": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/editor/assist": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/editor/drop": {
+    "path": [],
+    "query": [
+      "name"
+    ],
+    "body": false
+  },
+  "POST /api/v1/editor/export": {
+    "path": [],
+    "query": [
+      "manual",
+      "out_dir",
+      "path",
+      "ticket"
+    ],
+    "body": false
+  },
+  "POST /api/v1/editor/import": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/editor/install": {
+    "path": [],
+    "query": [],
+    "body": false
+  },
+  "POST /api/v1/editor/manual": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/editor/native": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/editor/source-preview": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/editor/working": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/jobs": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/jobs/{job_id}/control": {
+    "path": [
+      "job_id"
+    ],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/pick": {
+    "path": [],
+    "query": [
+      "kind"
+    ],
+    "body": false
+  },
+  "POST /api/v1/preview": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/project": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/review/labels": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/run": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/run-one": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/sample": {
+    "path": [],
+    "query": [],
+    "body": false
+  },
+  "POST /api/v1/style/accept": {
+    "path": [],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/tools/{name}": {
+    "path": [
+      "name"
+    ],
+    "query": [],
+    "body": true
+  },
+  "POST /api/v1/variants": {
+    "path": [],
+    "query": [],
+    "body": true
+  }
+}

@@ -3,18 +3,30 @@
 
 from __future__ import annotations
 
+import json
 import os
+import re
+import time
 
-from . import aesthetic_jobs, curate_jobs, jobs, service
+from . import aesthetic_jobs, curate_jobs, jobs, service, tools_jobs
 
 
-def create_app(configs_dir: str = "configs", local_only: bool = True):
+# F49: the minimal interface loads its own module files, never inline code.
+APP_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+           "connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
+
+def create_app(configs_dir: str | None = None, local_only: bool = True, profile: str | None = None):
     from urllib.parse import urlparse
 
-    from fastapi import Body, FastAPI, Request, Response
-    from fastapi.responses import HTMLResponse, JSONResponse
+    from fastapi import APIRouter, Body, FastAPI, Request, Response
+    from fastapi.exceptions import RequestValidationError
+    from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 
+    from .. import paths
+    configs_dir = configs_dir or paths.configs_dir()
     app = FastAPI(title="AutoEdit")
+    api = APIRouter()
     static_dir = os.path.join(os.path.dirname(__file__), "static")
 
     _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -34,21 +46,41 @@ def create_app(configs_dir: str = "configs", local_only: bool = True):
             host = urlparse(f"//{request.headers.get('host', '')}").hostname
             if host is not None and host not in _LOCAL_HOSTS:
                 return JSONResponse(status_code=403,
-                                    content={"error": "non-local Host header blocked (DNS-rebinding defense)"})
+                                    content={"error": "non-local Host header blocked (DNS-rebinding defense)",
+                                         "code": "forbidden"})
         if request.method in ("POST", "PUT", "DELETE", "PATCH"):
             origin = request.headers.get("origin")
             if origin and urlparse(origin).hostname not in _LOCAL_HOSTS:
-                return JSONResponse(status_code=403, content={"error": "cross-origin request blocked"})
+                return JSONResponse(status_code=403, content={"error": "cross-origin request blocked", "code": "forbidden"})
         return await call_next(request)
 
+    def _err(status: int, code: str, message: str) -> JSONResponse:
+        return JSONResponse(status_code=status, content={"error": message, "code": code})
+
     def guard(fn):
-        """Turn engine errors (bad file, etc.) into a friendly 400 instead of a 500 traceback."""
+        """The one place that maps exceptions to the API error shape {"error", "code"}."""
         try:
             return fn()
-        except PermissionError as e:
-            return JSONResponse(status_code=403, content={"error": str(e)})
+        except PermissionError as e:               # before OSError: it is a subclass
+            return _err(403, "forbidden", str(e))
+        except FileNotFoundError as e:
+            return _err(404, "not_found", str(e))
+        except (ValueError, KeyError, OSError) as e:
+            return _err(400, "bad_request", str(e))
         except Exception as e:
-            return JSONResponse(status_code=400, content={"error": str(e)})
+            return _err(500, "internal", str(e))
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation_error(request: Request, exc: RequestValidationError):
+        msg = "; ".join(f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in exc.errors())
+        return _err(422, "bad_request", msg)
+
+    @app.exception_handler(Exception)
+    async def _unhandled(request: Request, exc: Exception):
+        return _err(500, "internal", str(exc))
+
+    def _unknown(what: str):
+        raise FileNotFoundError(what)
 
     def _require(payload: dict, *keys: str) -> None:
         """Fail with a field-naming 400 instead of a bare KeyError like {"error": "'input_dir'"}."""
@@ -60,59 +92,181 @@ def create_app(configs_dir: str = "configs", local_only: bool = True):
         with open(os.path.join(static_dir, name), encoding="utf-8") as fh:
             return fh.read()
 
-    @app.get("/", response_class=HTMLResponse)
-    def index() -> str:
-        return _page("studio.html")          # the premium Studio UI
+    # F49: the interface (docs/plans/UI-minimal.md). Its files live in static/app/ and are served at /app/NAME.
+    @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+    def index():
+        return HTMLResponse(_page(os.path.join("app", "index.html")),
+                            headers={"Content-Security-Policy": APP_CSP, "X-Frame-Options": "DENY",
+                                     "Cross-Origin-Opener-Policy": "same-origin",
+                                     "Cross-Origin-Embedder-Policy": "require-corp"})
 
-    @app.get("/classic", response_class=HTMLResponse)
-    def classic() -> str:
-        return _page("index.html")           # the minimal functional UI
+    @app.get("/app/{name}", include_in_schema=False)
+    def app_file(name: str):
+        if (not re.fullmatch(r"[a-z][a-z0-9_]*\.(js|css)", name)
+                or not os.path.isfile(os.path.join(static_dir, "app", name))):
+            return _err(404, "not_found", name)
+        kind = "text/javascript" if name.endswith(".js") else "text/css"
+        return Response(_page(os.path.join("app", name)), media_type=kind + "; charset=utf-8",
+                        headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"})
 
-    @app.get("/api/styles")
+    @api.get("/local-styles")
+    def local_styles(candidates: bool = False):
+        from .. import paths
+        from ..styles import load_styles, local_catalog
+        return guard(lambda: {"styles": local_catalog(load_styles(
+            paths.config_paths(configs_dir, profile)["styles_path"]), candidates)})
+
+    @api.get("/styles")
     def styles():
-        return service.list_styles(configs_dir)
+        return guard(lambda: service.list_styles(configs_dir, profile))
 
-    @app.get("/api/presets")
+    @api.get("/presets")
     def presets():
-        return service.list_presets(configs_dir)
+        return guard(lambda: service.list_presets(configs_dir, profile))
 
-    @app.get("/api/list")
+    @api.get("/edit-presets")
+    def editing_presets():
+        from . import edit_presets
+        return guard(lambda: {"presets": edit_presets.listing(profile, configs_dir),
+                              "measures": edit_presets.recipe_conditions.measures(configs_dir, profile)})
+
+    @api.post("/edit-presets")
+    def save_editing_preset(payload: dict = Body(...)):
+        from . import edit_presets
+        return guard(lambda: {"preset": edit_presets.save(payload.get("name"), payload.get("settings"),
+                                                          preset_id=payload.get("id"), profile=profile,
+                                                          configs_dir=configs_dir, offsets=payload.get("offsets"))})
+
+    @api.get("/edit-presets/{preset_id}/export")
+    def export_editing_preset(preset_id: str):
+        from . import edit_presets
+        return guard(lambda: edit_presets.portable(preset_id, profile, configs_dir))
+
+    @api.post("/edit-presets/import")
+    def import_editing_preset(payload: dict = Body(...)):
+        from . import edit_presets
+        return guard(lambda: {"preset": edit_presets.import_portable(payload, profile, configs_dir)})
+
+    @api.delete("/edit-presets/{preset_id}")
+    def delete_editing_preset(preset_id: str):
+        from . import edit_presets
+        return guard(lambda: {"deleted": edit_presets.remove(preset_id, profile, configs_dir)})
+
+    @api.get("/genres")
+    def genres():
+        return guard(lambda: service.list_genres(configs_dir, profile))
+
+    @api.get("/settings/schema")
+    def settings_schema():
+        from .. import settings_schema as schema_mod
+        return guard(lambda: schema_mod.schema(configs_dir, profile))
+
+    @api.get("/translator/status")
+    def translator_status():
+        return guard(lambda: service.translator_status(configs_dir, profile))
+
+    @api.get("/version")
+    def version():
+        from .. import __version__
+        return {"api": "v1", "engine": __version__, "mark_limits": service.mark_limits(configs_dir, profile)}
+
+    @api.get("/list")
     def listing(dir: str = ""):
         if not dir:
             return []
         return guard(lambda: (service.ensure_allowed(dir), service.list_images(dir))[1])
 
-    @app.get("/api/groups")
+    @api.get("/groups")
     def groups(dir: str = ""):
         if not dir:
             return []
         # RAW+JPEG pairs collapsed into one logical photo (the Studio UI consumes this)
         return guard(lambda: (service.ensure_allowed(dir), service.group_images(dir))[1])
 
-    @app.get("/api/thumb")
+    @api.get("/project")
+    def get_project(dir: str):
+        from . import projects
+        return guard(lambda: {"project": projects.load(dir, profile)})
+
+    @api.post("/project")
+    def save_project(payload: dict = Body(...)):
+        from . import projects
+        def go():
+            _require(payload, "dir", "project")
+            projects.save(payload["dir"], payload["project"], profile, manual_expected=payload.get("manual_expected"))
+            return {"saved": True}
+        return guard(go)
+
+    @api.post("/sample")
+    def sample_project():
+        from .sample import sample_folder
+        def go():
+            folder = sample_folder(profile)
+            service.approve_root(folder)
+            return {"dir": folder}
+        return guard(go)
+
+    @api.get("/thumb")
     def thumb(path: str, px: int = 360):
-        try:
+        def go():
             service.ensure_allowed(path)
+            if not os.path.exists(path):           # service.check_image reports this as a 400
+                raise FileNotFoundError(f"file not found: {path}")
             return Response(content=service.thumb_bytes(path, px), media_type="image/jpeg",
                             headers={"Cache-Control": "max-age=3600"})
-        except PermissionError as e:
-            return JSONResponse(status_code=403, content={"error": str(e)})
-        except Exception as e:
-            return JSONResponse(status_code=400, content={"error": str(e)})
+        return guard(go)
 
-    @app.post("/api/pick")
+    @api.get("/why")
+    def why(path: str):
+        def go():
+            service.ensure_allowed(path)
+            return service.why(path)
+        return guard(go)
+
+    @api.post("/pick")
     def pick(kind: str = "folder"):
         # POST (not GET): picking pops a native dialog and registers a new approved workspace
         # root — a side effect that must sit behind the mutating-method origin guard above.
-        return {"path": service.pick_path(kind)}
+        return guard(lambda: {"path": service.pick_path(kind)})
 
-    @app.post("/api/preview")
+    @api.post("/preview")
     def preview(payload: dict = Body(...)):
         folder, file = payload.get("dir", ""), payload.get("file", "")
         path = os.path.join(folder, file) if folder and file else (file or folder)
-        return guard(lambda: (service.ensure_allowed(path), service.preview(path, payload, configs_dir))[1])
+        return guard(lambda: (service.ensure_allowed(path), service.preview(path, payload, configs_dir, profile=profile))[1])
 
-    @app.post("/api/run")
+    @api.post("/detail")
+    def native_detail(payload: dict = Body(...)):
+        def go():
+            _require(payload, "file")
+            if not isinstance(payload["file"], str) or not isinstance(payload.get("dir", ""), str):
+                raise ValueError("file and dir must be paths as text")
+            path = os.path.join(payload.get("dir", ""), payload["file"])
+            service.ensure_allowed(path)
+            return service.detail(path, payload, configs_dir, profile=profile)
+        return guard(go)
+
+    @api.get("/ai-edits")
+    def ai_edits():
+        from . import assist
+        from .ai_styles import catalog
+        return guard(lambda: {"styles": catalog(),
+                              "remaining_calls": assist._CLIENT.budget.status()["remaining_calls"],
+                              "has_server_key": bool(os.environ.get("GEMINI_API_KEY"))})
+
+    @api.post("/assist")
+    def assistant_suggestion(payload: dict = Body(...)):
+        from . import assist
+        def go():
+            _require(payload, "file")
+            if not isinstance(payload["file"], str) or not isinstance(payload.get("dir", ""), str):
+                raise ValueError("file and dir must be paths as text")
+            path = os.path.join(payload.get("dir", ""), payload["file"])
+            service.ensure_allowed(path)
+            return assist.suggest(path, payload, configs_dir, profile=profile)
+        return guard(go)
+
+    @api.post("/run")
     def run(payload: dict = Body(...)):
         def go():
             input_dir = payload.get("input_dir")
@@ -122,21 +276,22 @@ def create_app(configs_dir: str = "configs", local_only: bool = True):
             # server's CWD (an unapproved path). Default is input-relative, matching /api/jobs.
             out_dir = payload.get("out_dir") or os.path.join(input_dir, "AutoEdit Exports")
             service.ensure_allowed(input_dir, out_dir)
-            return service.run_batch(input_dir, out_dir, payload, configs_dir)
+            return service.run_batch(input_dir, out_dir, payload, configs_dir, profile)
         return guard(go)
 
-    @app.post("/api/run-one")
+    @api.post("/run-one")
     def run_one(payload: dict = Body(...)):
         def go():
+            from .editor_files import default_export_path
             file = payload.get("file")
             if not file:
                 raise ValueError("file is required")
-            out_dir = payload.get("out_dir") or os.path.join(os.path.dirname(file), "AutoEdit Exports")
+            out_dir = payload.get("out_dir") or default_export_path(file)
             service.ensure_allowed(file, out_dir)
-            return service.run_one(file, out_dir, payload, configs_dir)
+            return service.run_one(file, out_dir, payload, configs_dir, profile)
         return guard(go)
 
-    @app.post("/api/curate")
+    @api.post("/curate")
     def curate(payload: dict = Body(...)):
         def go():
             input_dir = payload.get("input_dir", "")
@@ -146,33 +301,76 @@ def create_app(configs_dir: str = "configs", local_only: bool = True):
         return guard(go)
 
     # ── background batch jobs (live per-photo progress) ──
-    @app.post("/api/jobs")
+    @api.post("/jobs")
     def start_job(payload: dict = Body(...)):
         def go():
             service.ensure_allowed(payload.get("input_dir"), payload.get("out_dir"),
                                    *(payload.get("files") or []))
             return jobs.snapshot(jobs.start(
                 payload.get("input_dir"), payload.get("files"), payload.get("out_dir"),
-                payload, configs_dir))
+                payload, configs_dir, profile, photo_edits=payload.get("photo_edits"),
+                photo_marks=payload.get("photo_marks"), photo_hide=payload.get("photo_hide"),
+                photo_options=payload.get("photo_options")))
         return guard(go)
 
-    @app.get("/api/jobs/{job_id}")
+    @api.get("/jobs/{job_id}")
     def job_status(job_id: str):
-        j = jobs.get(job_id)
-        if j is None:
-            return JSONResponse(status_code=404, content={"error": "unknown job"})
-        return jobs.snapshot(j)
+        return guard(lambda: jobs.snapshot(jobs.get(job_id) or _unknown("unknown job")))
 
-    @app.post("/api/jobs/{job_id}/control")
-    def job_control(job_id: str, payload: dict = Body(...)):
+    @api.get("/jobs/{job_id}/events")
+    def job_events(job_id: str):
+        """Server-Sent Events: a snapshot whenever it changes, then `done` when the job ends."""
         j = jobs.get(job_id)
         if j is None:
-            return JSONResponse(status_code=404, content={"error": "unknown job"})
-        jobs.control(j, payload.get("action", ""))
-        return jobs.snapshot(j)
+            return _err(404, "not_found", "unknown job")
+
+        def stream():
+            last = None
+            while True:
+                snap = jobs.snapshot(j)
+                if snap != last:
+                    last = snap
+                    yield f"event: snapshot\ndata: {json.dumps(snap)}\n\n"
+                if snap["status"] in ("done", "cancelled", "error", "failed"):
+                    yield f"event: done\ndata: {json.dumps(snap)}\n\n"
+                    return
+                time.sleep(0.25)
+        return StreamingResponse(stream(), media_type="text/event-stream")
+
+    @api.post("/jobs/{job_id}/control")
+    def job_control(job_id: str, payload: dict = Body(...)):
+        def go():
+            j = jobs.get(job_id) or _unknown("unknown job")
+            jobs.control(j, payload.get("action", ""))
+            return jobs.snapshot(j)
+        return guard(go)
+
+    # ── batches an earlier run left unfinished (F74) ──
+    @api.get("/batches")
+    def batches(dir: str = ""):
+        if not dir:
+            return {"batches": []}
+        return guard(lambda: (service.ensure_allowed(dir), {"batches": jobs.unfinished(dir)})[1])
+
+    @api.post("/batches/resume")
+    def batch_resume(payload: dict = Body(...)):
+        def go():
+            _require(payload, "out_dir")
+            service.ensure_allowed(payload["out_dir"])
+            return jobs.snapshot(jobs.resume(payload["out_dir"], configs_dir, profile))
+        return guard(go)
+
+    @api.post("/batches/forget")
+    def batch_forget(payload: dict = Body(...)):
+        def go():
+            _require(payload, "out_dir")
+            service.ensure_allowed(payload["out_dir"])
+            jobs.forget(payload["out_dir"])
+            return {"ok": True}
+        return guard(go)
 
     # ── culling jobs (M1): copy a curated subset for review/training ──
-    @app.post("/api/curate/jobs")
+    @api.post("/curate/jobs")
     def start_curate(payload: dict = Body(...)):
         def go():
             input_dir = payload.get("input_dir") or ""
@@ -181,15 +379,27 @@ def create_app(configs_dir: str = "configs", local_only: bool = True):
             return curate_jobs.snapshot(curate_jobs.start(input_dir, out_dir, payload))
         return guard(go)
 
-    @app.get("/api/curate/jobs/{job_id}")
+    @api.get("/curate/jobs/{job_id}")
     def curate_status(job_id: str):
-        j = curate_jobs.get(job_id)
-        if j is None:
-            return JSONResponse(status_code=404, content={"error": "unknown curate job"})
-        return curate_jobs.snapshot(j)
+        return guard(lambda: curate_jobs.snapshot(curate_jobs.get(job_id) or _unknown("unknown curate job")))
+
+    # ── tools (U6): CLI-only features as polled jobs; see tools_jobs.py ──
+    @api.post("/tools/{name}")
+    def start_tool(name: str, payload=Body(...)):
+        def go():
+            try:
+                job = tools_jobs.start(name, payload, configs_dir, profile)
+            except KeyError:
+                raise FileNotFoundError(f"unknown tool: {name}") from None
+            return {"id": job.id, "name": job.name, "status": job.status}
+        return guard(go)
+
+    @api.get("/tools/jobs/{job_id}")
+    def tool_status(job_id: str):
+        return guard(lambda: tools_jobs.snapshot(tools_jobs.get(job_id) or _unknown("unknown tool job")))
 
     # ── review labels (M2): persist human verdicts for training ──
-    @app.post("/api/review/labels")
+    @api.post("/review/labels")
     def review_labels(payload: dict = Body(...)):
         def go():
             labels = payload.get("labels") or []
@@ -201,14 +411,14 @@ def create_app(configs_dir: str = "configs", local_only: bool = True):
             return service.save_review_labels(out_dir, labels)
         return guard(go)
 
-    @app.get("/api/review/labels")
+    @api.get("/review/labels")
     def review_label_state(out_dir: str = ""):
         if not out_dir:
-            return service.load_review_labels("")
+            return guard(lambda: service.load_review_labels(""))
         return guard(lambda: (service.ensure_allowed(out_dir), service.load_review_labels(out_dir))[1])
 
     # ── dataset builder (M3): pair + preservation-validate + build a training workspace ──
-    @app.post("/api/datasets/validate")
+    @api.post("/datasets/validate")
     def datasets_validate(payload: dict = Body(...)):
         def go():
             _require(payload, "originals_dir", "targets_dir")
@@ -217,7 +427,7 @@ def create_app(configs_dir: str = "configs", local_only: bool = True):
             return service.dataset_validate(o, t, bool(payload.get("recursive")))
         return guard(go)
 
-    @app.post("/api/datasets/build")
+    @api.post("/datasets/build")
     def datasets_build(payload: dict = Body(...)):
         def go():
             _require(payload, "originals_dir", "targets_dir")
@@ -228,7 +438,7 @@ def create_app(configs_dir: str = "configs", local_only: bool = True):
         return guard(go)
 
     # ── aesthetic critic (M4): train a finished-photo scorer + score/rank a folder ──
-    @app.post("/api/aesthetic/train")
+    @api.post("/aesthetic/train")
     def aesthetic_train(payload: dict = Body(...)):
         def go():
             _require(payload, "images_dir")
@@ -238,14 +448,11 @@ def create_app(configs_dir: str = "configs", local_only: bool = True):
             return aesthetic_jobs.snapshot(aesthetic_jobs.start(payload))
         return guard(go)
 
-    @app.get("/api/aesthetic/jobs/{job_id}")
+    @api.get("/aesthetic/jobs/{job_id}")
     def aesthetic_status(job_id: str):
-        j = aesthetic_jobs.get(job_id)
-        if j is None:
-            return JSONResponse(status_code=404, content={"error": "unknown train job"})
-        return aesthetic_jobs.snapshot(j)
+        return guard(lambda: aesthetic_jobs.snapshot(aesthetic_jobs.get(job_id) or _unknown("unknown train job")))
 
-    @app.post("/api/aesthetic/score")
+    @api.post("/aesthetic/score")
     def aesthetic_score(payload: dict = Body(...)):
         def go():
             _require(payload, "folder", "model")
@@ -254,20 +461,42 @@ def create_app(configs_dir: str = "configs", local_only: bool = True):
         return guard(go)
 
     # ── variant engine (M7): make + score + rank several recipes for a photo ──
-    @app.post("/api/variants")
+    @api.post("/variants")
     def variants(payload: dict = Body(...)):
         def go():
             _require(payload, "file")
             file = payload["file"]
             service.ensure_allowed(file, payload.get("aesthetic_model"))
-            return service.make_variants(file, payload, configs_dir)
+            return service.make_variants(file, payload, configs_dir, profile=profile)
         return guard(go)
 
+    # ── style from your edits (F27): what the history suggests, and the yes ──
+    @api.get("/style/suggestions")
+    def style_suggestions(look: str = ""):
+        from .. import style
+        return guard(lambda: style.overview(profile, configs_dir, look or None))
+
+    @api.post("/style/accept")
+    def style_accept(payload: dict = Body(...)):
+        def go():
+            from .. import style
+            _require(payload, "name")
+            ids = payload.get("ids")
+            if ids is not None and not (isinstance(ids, list) and all(isinstance(i, str) for i in ids)):
+                raise ValueError("ids must be a list of strings")
+            return style.add_to_look(profile, payload["name"], ids, payload.get("look") or None, configs_dir)
+        return guard(go)
+
+    from . import lightcraft
+    lightcraft.register(app, api, guard)
+    from . import editor_routes
+    editor_routes.register(api, guard, configs_dir, profile)
+    app.include_router(api, prefix="/api/v1")
     return app
 
 
 def serve(host: str = "127.0.0.1", port: int = 8765, configs_dir: str = "configs",
-          open_browser: bool = True, unsafe_network: bool = False) -> None:
+          open_browser: bool = True, unsafe_network: bool = False, profile: str | None = None) -> None:
     import uvicorn
 
     loopback = {"127.0.0.1", "localhost", "::1"}
@@ -284,7 +513,9 @@ def serve(host: str = "127.0.0.1", port: int = 8765, configs_dir: str = "configs
         opn = host if host not in ("0.0.0.0", "::") else "127.0.0.1"
         threading.Timer(1.0, lambda: webbrowser.open(f"http://{opn}:{port}")).start()
     print(f"AutoEdit UI → http://{host}:{port}  (Ctrl+C to stop)")
-    print(f"    configs: {os.path.abspath(configs_dir)}")   # a stray ./configs silently overrides packaged tuning
+    print(f"    configs: {os.path.abspath(configs_dir)}")
+    if profile:
+        print(f"    profile: {profile}")   # a stray ./configs silently overrides packaged tuning
     # Enforce the loopback Host-header check only for local binds; an intentional off-machine
     # bind (--unsafe-network) is reachable under a LAN name/IP we can't enumerate here.
-    uvicorn.run(create_app(configs_dir, local_only=not unsafe_network), host=host, port=port)
+    uvicorn.run(create_app(configs_dir, local_only=not unsafe_network, profile=profile), host=host, port=port)

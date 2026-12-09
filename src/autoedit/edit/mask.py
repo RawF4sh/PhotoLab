@@ -11,9 +11,59 @@ from __future__ import annotations
 import numpy as np
 from PIL import Image as PILImage
 
+from . import par
 from .filters import gaussian_blur, guided_filter
 
 _GUIDE_CAP = 1600  # run the guided filter at ≤ this long edge for speed, then upsample the alpha
+
+
+def snap_to_edges(mask: np.ndarray, band: int) -> np.ndarray:
+    """A new bool mask: where the mask has a True pixel within `band` pixels of a frame edge, the
+    gap between that edge and the first True pixel (per column / row) is filled. Input untouched.
+    The four passes run one after the other on the result, so the corners fill too."""
+    out = mask.copy()
+    if band <= 0:
+        return out
+    h, w = mask.shape
+    for view in (out, out[::-1], out.T, out.T[::-1]):
+        b = min(band, view.shape[0])
+        win = view[:b]
+        r = np.where(win.any(axis=0), win.argmax(axis=0), 0)   # first True row per column
+        view[:b][np.arange(b)[:, None] < r[None, :]] = True    # views write through to `out`
+    return out
+
+
+def blobs(mask: np.ndarray, grid: int) -> list[np.ndarray]:
+    """The 8-connected groups of True pixels, found on a grid of at most grid x grid cells,
+    largest first, each as a full-size mask."""
+    h, w = mask.shape
+    b = max(1, -(-max(h, w) // grid))
+    gh, gw = -(-h // b), -(-w // b)
+    padded = np.zeros((gh * b, gw * b), bool)
+    padded[:h, :w] = mask
+    cells = padded.reshape(gh, b, gw, b).any(axis=(1, 3))
+    labels = np.zeros((gh, gw), np.int32)
+    sizes: list[int] = []
+    for y0, x0 in zip(*np.nonzero(cells)):
+        if labels[y0, x0]:
+            continue
+        sizes.append(0)
+        k = len(sizes)
+        stack = [(int(y0), int(x0))]
+        labels[y0, x0] = k
+        while stack:
+            y, x = stack.pop()
+            sizes[-1] += 1
+            for yy in range(max(y - 1, 0), min(y + 2, gh)):
+                for xx in range(max(x - 1, 0), min(x + 2, gw)):
+                    if cells[yy, xx] and not labels[yy, xx]:
+                        labels[yy, xx] = k
+                        stack.append((yy, xx))
+    if not sizes:
+        return []
+    full = np.kron(labels, np.ones((b, b), np.int32))[:h, :w]   # upsampled once
+    order = sorted(range(1, len(sizes) + 1), key=lambda k: -sizes[k - 1])   # stable: scan order breaks ties
+    return [mask & (full == k) for k in order]
 
 
 def build_alpha(proxy_mask: np.ndarray, full_hw: tuple[int, int], feather_frac: float,
@@ -86,3 +136,49 @@ def linear_alpha(full_hw, frm="top", coverage=0.5) -> np.ndarray:
     else:  # right
         a = (xx - (1.0 - cov)) / cov
     return np.clip(a, 0.0, 1.0).astype(np.float32)
+
+
+def _smoothstep(x: np.ndarray) -> np.ndarray:
+    x = np.clip(x, 0.0, 1.0)
+    return x * x * (3.0 - 2.0 * x)
+
+
+def gradient_alpha(full_hw, angle_deg: float, start: float, end: float) -> np.ndarray:
+    """Linear gradient at any angle. The ramp runs along the direction `angle_deg` (0 = from the
+    top down, 90 = from the right to the left, 180 = from the bottom up, 270 = from the left to
+    the right). Positions are fractions of the frame along that direction, measured from the
+    edge (or corner) the gradient starts at: alpha 1 before `start`, 0 after `end`, a smoothstep
+    between. `start == end` is a hard step.
+
+    Unlike `linear_alpha` the ramp is a smoothstep, not a straight line, and pixels are sampled at
+    their centres; so the two agree at both ends and the midpoint (within a pixel) but not between."""
+    h, w = full_hw
+    rad = np.deg2rad(angle_deg)
+    dx, dy = -np.sin(rad), np.cos(rad)            # unit direction of the ramp, x to the right, y down
+    extent = max(abs(dx) * w + abs(dy) * h, 1e-6)  # length of the frame along that direction
+    origin = min(0.0, dx * w) + min(0.0, dy * h)    # smallest projection: the start corner
+    span = max(end - start, 1e-6)
+
+    def strip(ys):
+        t = ((np.arange(w, dtype=np.float32)[None, :] + 0.5) * dx + (ys[:, :1] + 0.5) * dy - origin) / extent
+        return (1.0 - _smoothstep((t - start) / span)).astype(np.float32)
+
+    return par.rows(strip, np.broadcast_to(np.arange(h, dtype=np.float32)[:, None], (h, w)))
+
+
+def glow_alpha(full_hw, cx: float, cy: float, radius: float, falloff: float = 2.5) -> np.ndarray:
+    """A soft round light: 1 at the centre, a Gaussian-like falloff that reaches 0.5 at `radius`
+    (fraction of the frame's long side) and fades out by `falloff * radius`. Never a hard edge:
+    the Gaussian is eased to zero over its outer part with a smoothstep. `cx`, `cy` are fractions
+    of width and height and may lie outside the frame."""
+    h, w = full_hw
+    r_px = max(radius * max(h, w), 1.0)
+    fall = max(falloff, 1.5)                      # below this the 0.5-at-radius promise cannot hold
+
+    def strip(ys):
+        d = np.hypot((np.arange(w, dtype=np.float32)[None, :] + 0.5 - cx * w),
+                     (ys[:, :1] + 0.5 - cy * h)) / r_px
+        g = np.exp(-np.log(2.0) * d * d)
+        return (g * (1.0 - _smoothstep((d - 0.7 * fall) / (0.3 * fall)))).astype(np.float32)
+
+    return par.rows(strip, np.broadcast_to(np.arange(h, dtype=np.float32)[:, None], (h, w)))

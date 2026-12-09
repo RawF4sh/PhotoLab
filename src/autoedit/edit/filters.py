@@ -25,16 +25,21 @@ def box_blur(a: np.ndarray, radius: int) -> np.ndarray:
     if _cv2 is not None and a.ndim == 2:
         return _cv2.blur(np.ascontiguousarray(a, dtype=np.float32), (k, k),
                          borderType=_cv2.BORDER_REPLICATE)
-    # horizontal
-    ap = np.pad(a, ((0, 0), (r, r)), mode="edge")
-    cs = np.cumsum(ap, axis=1)
-    cs = np.pad(cs, ((0, 0), (1, 0)), mode="constant")
-    out = (cs[:, k:] - cs[:, :-k]) / k
-    # vertical
-    ap = np.pad(out, ((r, r), (0, 0)), mode="edge")
-    cs = np.cumsum(ap, axis=0)
-    cs = np.pad(cs, ((1, 0), (0, 0)), mode="constant")
-    return (cs[k:, :] - cs[:-k, :]) / k
+    out = np.empty(a.shape, np.float32 if a.dtype == np.float32 else np.float64)
+    _box_rows(a, r, out)
+    _box_rows(out.T, r, out.T)        # the columns: rows of the transpose, written in place
+    return out
+
+
+def _box_rows(a: np.ndarray, r: int, out: np.ndarray) -> None:
+    """The moving average of each row into `out`, edge-padded. The running sums are float64, as
+    OpenCV keeps them: in float32 they strayed up to 8e-5 on a 6000-pixel row, so a weight meant
+    to be 1 or 0 was neither. 256 rows at a time keep the float64 copies small."""
+    k = 2 * r + 1
+    for s in range(0, a.shape[0], 256):
+        # one more pad in front: the difference of sums k apart is then the window ending there
+        cs = np.cumsum(np.pad(a[s:s + 256], ((0, 0), (r + 1, r)), mode="edge"), axis=1, dtype=np.float64)
+        out[s:s + 256] = (cs[:, k:] - cs[:, :-k]) / k
 
 
 def box_min(a: np.ndarray, radius: int) -> np.ndarray:

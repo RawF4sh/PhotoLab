@@ -5,39 +5,56 @@ on:
     tags: ["v*"]
 
 jobs:
+  # The three installers (F69). A failed leg stops the release, the wheel included; start the failed
+  # job again from the Actions page. Unsigned until the signing secrets exist (installers.yml).
+  installers:
+    uses: ./.github/workflows/installers.yml
+    secrets: inherit
+
   publish:
+    needs: installers
     runs-on: ubuntu-latest
     permissions:
       contents: write   # create the GitHub Release
       id-token: write   # PyPI Trusted Publishing (no token needed if configured)
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
       - name: Build sdist + wheel
         run: |
           pip install build twine
           python -m build
-      - name: Check metadata + that configs are bundled
+      - name: Check metadata, the tag, and that the wheel carries every data file
         run: |
           twine check dist/*
           python - <<'PY'
-          import glob, zipfile
-          whl = glob.glob("dist/*.whl")[0]
-          names = zipfile.ZipFile(whl).namelist()
-          need = ["autoedit/configs/rules.toml", "autoedit/configs/styles.toml",
-                  "autoedit/web/static/index.html"]
+          import glob, os, pathlib, tomllib, zipfile
+          version = tomllib.loads(pathlib.Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+          tag = os.environ["GITHUB_REF_NAME"]
+          assert tag == f"v{version}", f"the tag {tag} is not v{version}, the project's version"
+          names = set(zipfile.ZipFile(glob.glob("dist/*.whl")[0]).namelist())
+          src = pathlib.Path("src")
+          need = [p.relative_to(src).as_posix() for folder in ("autoedit/configs", "autoedit/web/static")
+                  for p in sorted((src / folder).rglob("*")) if p.is_file() and not p.name.startswith(".")]
           missing = [n for n in need if n not in names]
-          assert not missing, f"wheel is missing packaged data: {missing}"
-          print("wheel bundles configs + web static OK")
+          assert need and not missing, f"wheel is missing packaged data: {missing}"
+          print(f"{tag}: the wheel carries all {len(need)} data files")
           PY
       - name: Publish to PyPI (Trusted Publishing)
-        uses: pypa/gh-action-pypi-publish@release/v1
-        # Configure a Trusted Publisher on PyPI for this repo, OR set:
-        #   with: { password: ${{ secrets.PYPI_API_TOKEN }} }
+        # Only when the owner chose PyPI (F64): set the repository variable PUBLISH_TO_PYPI to true
+        # and add a Trusted Publisher for this repository and release.yml on pypi.org.
+        if: vars.PUBLISH_TO_PYPI == 'true'
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+      # Into installers/, not dist/: the PyPI step uploads all of dist/.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: {pattern: installer-*, path: installers}
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          files: dist/*
+          # the three installers and their .sha256; each folder's contents.txt stays out
+          files: |
+            dist/*
+            installers/*/AutoEdit-*
           generate_release_notes: true

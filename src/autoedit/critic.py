@@ -59,7 +59,7 @@ def train_from_csv(labels_csv: str, images_dir: str, out_model: str, *, path_col
                    limit: int | None = None) -> dict:
     """Train + save an aesthetic model JSON from a labels CSV (AVA/Flickr or simple path,score)."""
     samples, skipped = [], 0
-    with open(labels_csv, newline="") as fh:
+    with open(labels_csv, newline="", encoding="utf-8") as fh:
         for i, row in enumerate(csv.DictReader(fh)):
             if limit is not None and i >= limit:
                 break

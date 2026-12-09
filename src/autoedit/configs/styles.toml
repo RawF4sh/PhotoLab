@@ -32,3 +32,25 @@ brief = "bold cinematic landscape: deep dramatic sky, dehazed mountains, crisp b
 look = "cinematic_preserved"
 concepts = ["sky", "mountain", "snow", "grass", "trees", "water", "rock", "subject"]
 brief = "old-cinematic mood with strict Lightroom preservation: dramatic alpine depth, darker sky, strong mountain separation, natural greens, restrained cyan, no generated content"
+
+# Auto starts with Simple's exact look, brief and region set (including profile overrides).
+[auto]
+label = "Auto"
+pull = 1.0
+aim = 0.5
+[auto.targets]
+landscape = "auto_landscape"
+sunset = "auto_landscape"
+twilight = "auto_landscape"
+daylight = "auto_landscape"
+mist = "auto_landscape"
+
+[natural_portrait]
+label = "Natural portrait"
+look = "soft_portrait"
+concepts = ["skin", "face", "subject", "background"]
+target = "natural_portrait"
+pull = 0.7
+limits = { exposure = 1.0, shadows_ev = 0.75 }
+tested = false
+available = false

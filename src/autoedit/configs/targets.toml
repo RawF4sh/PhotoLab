@@ -1,0 +1,29 @@
+# Provisional middle 80% of the three supplied landscape edits. No screened population yet.
+[auto_landscape.meta]
+photos = 0
+
+[auto_landscape.global]
+p50 = [0.27276, 0.42903]
+p99 = [0.78466, 0.84424]
+interquartile = [0.24049, 0.33167]
+chroma = [0.16207, 0.26123]
+highlight_warmth = [-0.24043, 0.09053]
+shadow_warmth = [-0.13237, 0.00264]
+
+[auto_landscape.sky]
+p50 = [0.48668, 0.63173]
+highlight_warmth = [-0.31042, 0.23079]
+chroma = [0.24572, 0.36475]
+
+[auto_landscape.land]
+p50 = [0.23696, 0.35291]
+chroma = [0.14725, 0.22554]
+
+[natural_portrait.meta]
+photos = 0
+
+[natural_portrait.meta.measure]
+global = ["p50"]
+skin = ["p50", "chroma", "warmth"]
+face = ["p50"]
+background = ["p50"]

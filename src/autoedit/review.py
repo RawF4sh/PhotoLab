@@ -69,7 +69,7 @@ def _labels_from_csv(csv_path: str) -> list[dict]:
         return []
     out: list[dict] = []
     try:
-        with open(csv_path, newline="") as fh:
+        with open(csv_path, newline="", encoding="utf-8") as fh:
             for row in csv.DictReader(fh):
                 image = str(row.get("image", "")).strip()
                 if not image:
@@ -106,12 +106,12 @@ def append_labels(records: list[dict], out_dir: str, ts: float | None = None) ->
                               "source": r.source, "note": r.note, "timestamp": r.timestamp}
                              for r in clean]
         tmp = json_path + ".part"
-        with open(tmp, "w") as fh:
+        with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(merged, fh, indent=2)
         os.replace(tmp, json_path)
 
         new_file = not os.path.isfile(csv_path)
-        with open(csv_path, "a", newline="") as fh:
+        with open(csv_path, "a", newline="", encoding="utf-8") as fh:
             w = csv.DictWriter(fh, fieldnames=_FIELDS)
             if new_file:
                 w.writeheader()
@@ -126,7 +126,7 @@ def _load_labels_locked(json_path: str, csv_path: str) -> list[dict]:
     labeling history silently restarts from zero)."""
     if os.path.isfile(json_path):
         try:
-            with open(json_path) as fh:
+            with open(json_path, encoding="utf-8") as fh:
                 return json.load(fh)
         except (ValueError, OSError):
             return _labels_from_csv(csv_path)

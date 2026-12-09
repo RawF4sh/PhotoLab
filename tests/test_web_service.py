@@ -111,7 +111,7 @@ def test_raw_preview_and_export_share_development(tmp_path):
     opts = {"backend": "stub", "raw_mode": "preview_ev_headroom", "concepts": []}
     written = []
     with patch.object(service, "load_image", decode), patch.object(pipeline, "load_image", decode), \
-            patch.object(service.emit, "write_image", lambda rgb, *args: written.append(rgb.copy())):
+            patch.object(service.emit, "write_image", lambda rgb, *args, **kw: written.append(rgb.copy())):
         preview = service.preview(str(p), opts)
         exported = service.run_one(str(p), str(tmp_path / "out"), opts)
     assert calls == ["preview_ev_headroom", "preview_ev_headroom"]
@@ -180,6 +180,7 @@ def test_run_one_writes_outputs(tmp_path):
     res = service.run_one(str(p), str(out_dir), {"style": "natural", "backend": "stub"})
     assert os.path.exists(res["image_out"]) and os.path.exists(res["sidecar"])
     assert res["result"]["image"] == "one.jpg"
+    assert PILImage.open(res["image_out"]).info.get("icc_profile")   # F1: sRGB profile embedded
 
 
 def test_curate_folder_writes_copy_only_outputs(tmp_path):
@@ -229,9 +230,9 @@ def test_missing_required_field_returns_named_400():
 
     client = TestClient(webapp.create_app(paths.configs_dir(), local_only=True),
                         base_url="http://localhost")
-    r = client.post("/api/datasets/validate", json={})
+    r = client.post("/api/v1/datasets/validate", json={})
     assert r.status_code == 400 and "originals_dir" in r.json()["error"]
-    r2 = client.post("/api/run", json={})
+    r2 = client.post("/api/v1/run", json={})
     assert r2.status_code == 400 and "input_dir" in r2.json()["error"]
 
 
@@ -246,3 +247,64 @@ def test_check_image_rejects_non_image_and_missing(tmp_path):
         service.check_image(str(tmp_path / "missing.jpg"))
     with pytest.raises(ValueError):
         service.run_one(str(xmp), str(tmp_path / "o"), {"backend": "stub"})
+
+
+def test_preview_analyses_what_the_export_analyses(tmp_path):
+    from autoedit.pipeline import Pipeline
+    rng = np.random.default_rng(5)
+    # 2000 x 1334: above the lowered bound of 1600, so the analysis picture (1536, the default) is a
+    # real downscale of the original, and the one made from the working copy would differ from it
+    a = np.zeros((1334, 2000, 3), np.float32)
+    a[:733] = [100, 140, 200]
+    a[733:] = [60, 110, 70]
+    yy, xx = np.mgrid[0:1334, 0:2000]
+    a[(((xx - 1000) / 433) ** 2 + ((yy - 833) / 367) ** 2) <= 1.0] = [200, 150, 120]
+    a = np.clip(a + rng.normal(0, 6, a.shape), 0, 255).astype(np.uint8)
+    p = tmp_path / "big.jpg"
+    PILImage.fromarray(a, "RGB").save(str(p), quality=95)
+    opts = {"style": "editorial", "backend": "stub"}
+
+    seen, orig, old = [], Pipeline.process_one, service.PREVIEW_LONG_EDGE
+
+    def spy(self, *args, **kw):
+        seen.append(kw.get("proxy"))
+        return orig(self, *args, **kw)
+    Pipeline.process_one = spy
+    try:
+        service.PREVIEW_LONG_EDGE = 1600
+        pre = service.preview(str(p), opts)["result"]
+        exp = service.run_one(str(p), str(tmp_path / "out"), opts)["result"]
+        service.PREVIEW_LONG_EDGE = 2000         # at the bound: no proxy given
+        service.preview(str(p), opts)
+    finally:
+        Pipeline.process_one = orig
+        service.PREVIEW_LONG_EDGE = old
+    assert seen[0] is not None and seen[1] is None and seen[2] is None
+    for k in ("scene", "concepts", "global_settings"):
+        assert pre[k] == exp[k], k
+    assert [(m["target"], m["coverage"], m["ops"]) for m in pre["masks"]] == \
+           [(m["target"], m["coverage"], m["ops"]) for m in exp["masks"]]
+
+
+def test_fast_webp_is_still_lossless():
+    # F51 T1: the low-effort WebP decodes to exactly the pixels it was given.
+    rgb = np.random.default_rng(0).random((90, 120, 3)).astype(np.float32)
+    def px(fmt):
+        data = base64.b64decode(service._img_b64(rgb, max_px=512, fmt=fmt).split(",", 1)[1])
+        return np.asarray(PILImage.open(io.BytesIO(data)).convert("RGB"))
+    assert np.array_equal(px("webp"), px("png"))
+
+
+def test_thumbnails_decode_at_half_size(tmp_path):
+    # F51 T3 (owner's yes, 2026-11-22): thumbnails ask the decoder for LibRaw's half-size demosaic.
+    from autoedit.imageio import Image
+    p = tmp_path / "a.jpg"
+    PILImage.new("RGB", (64, 48), (90, 120, 150)).save(p)
+    seen = []
+    real = service.load_image
+    service.load_image = lambda path, decode=None: seen.append(decode) or Image(rgb=np.full((48, 64, 3), 0.5, np.float32))
+    try:
+        assert service.thumb_bytes(str(p), px=32)[:2] == b"\xff\xd8"
+    finally:
+        service.load_image = real
+    assert seen == [{"half_size": True}]

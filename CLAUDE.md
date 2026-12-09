@@ -37,7 +37,7 @@ auto-mask fixed regions).
 ## Conventions
 
 - Core runtime deps stay minimal (numpy, Pillow, pydantic + stdlib) so the stub pipeline runs
-  anywhere; torch / Anthropic / OpenCV / Kornia are **optional extras**, imported lazily.
+  anywhere; torch / Anthropic / OpenCV are **optional extras**, imported lazily.
 - Per-image failures are isolated in `batch.py` — one bad photo never aborts the run.
 - The sidecar `notes` "why" list is first-class (debugging + future "explain this edit").
 - Tests: keep them runnable via `PYTHONPATH=src python tests/run_all.py` (no pytest needed)
@@ -50,3 +50,29 @@ auto-mask fixed regions).
 - Config/docs updated if behavior changed.
 - Any exposure/tone/decode change: `PYTHONPATH=src python scripts/tone_report.py <raw-folder> --render --fail-on-regression` reports 0 dark→darker and 0 pushed-into-clipping (use the in-repo
   `curated-dolomites-summer-2026/selected_raw` corpus when present; it never runs in CI).
+
+## Planning and delegation
+
+- Planned engine features, their order and their status: `docs/FEATURE_PLAN.md`. Feature specs
+  live in `docs/plans/`.
+- Before delegating work to a sub-agent, read `docs/AGENT_ROUTING.md` and set the sub-agent's
+  `model` and `effort` exactly as it specifies for that kind of work: planning on Fable at `max`
+  effort, checks on Opus at `high`, building from a spec on Sonnet at `medium`, mechanical edits
+  and searches on Haiku at `low`. That file is authoritative if this summary and it ever differ.
+- When the owner asks for work without supervision ("do the rest, don't ask me"), follow
+  `docs/UNATTENDED_RUN.md`: no questions, no git writes, default pixels unchanged, owner decisions
+  recorded instead of asked, and one commit block at the end.
+
+## Agent skills
+
+### Issue tracker
+
+Specs as `docs/plans/F<N>-<slug>.md` with a row in `docs/FEATURE_PLAN.md`, tickets as `docs/plans/F<N>-tickets/NN-<slug>.md`; never GitHub Issues, never a commit. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels, written as a `Status:` line in each ticket. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
