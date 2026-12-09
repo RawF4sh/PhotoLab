@@ -50,12 +50,14 @@ def test_the_sam_packages_are_the_projects():
 
 
 def unpinned(text):
-    """The actions a workflow uses by tag or branch, which can be moved to other code; a commit cannot."""
+    """The actions a workflow uses by tag or branch, which can be moved to other code; a commit cannot,
+    and a workflow of this repository (./…) comes from the same commit."""
     return [line.strip() for line in text.splitlines()
-            if "uses:" in line and not re.search(r"uses: [\w.-]+/[\w.-]+@[0-9a-f]{40}(\s|$)", line)]
+            if "uses:" in line and not re.search(r"uses: ([\w.-]+/[\w.-]+@[0-9a-f]{40}|\./\S+)(\s|$)", line)]
 
 
 def test_every_workflow_uses_its_actions_by_commit():
     workflows = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
     assert workflows and {f.name: unpinned(f.read_text(encoding="utf-8")) for f in workflows} == {f.name: [] for f in workflows}
     assert unpinned("      - uses: actions/checkout@v4") and unpinned("        uses: pypa/gh-action-pypi-publish@release/v1")
+    assert not unpinned("    uses: ./.github/workflows/installers.yml")      # release.yml calls it (F69)

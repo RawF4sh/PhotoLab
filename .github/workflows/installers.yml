@@ -1,6 +1,6 @@
 # One installer per system (F69): a .dmg for macOS on Apple Silicon, an installer for Windows, an
 # AppImage for Linux, each with a .sha256. Unsigned until the owner adds the signing secrets.
-# Not yet part of release.yml: docs/plans/F69-installers.md, "Decisions taken without the owner".
+# release.yml calls it on a tag and attaches the three files to the release (the owner's yes, 2026-12-09).
 name: Installers
 
 on:

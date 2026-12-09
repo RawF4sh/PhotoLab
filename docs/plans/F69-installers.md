@@ -34,6 +34,9 @@ No engine change. `configs/*.toml`, the pipeline order and the protected files o
    Settings, after the licence is accepted.
 3. **Install on a click** (2026-12-03, F67): only into an environment of the app's own; the app
    never changes packages that other programs share. A pasted Hugging Face token is kept nowhere.
+4. **The release** (2026-12-09): D1, unsigned first builds; D5, yes to bundling, with the
+   notices file the build writes; D6, the name and publisher "AutoEdit" and the bundle
+   identifier `io.github.rawf4sh.autoedit`; D9, the package index's own PyTorch, 5.6 GB on Linux.
 
 Answer 3 named a frozen program among the places that show a command and install nothing. That
 was F67's stand-in until this spec. Section 2 gives an installed app a folder of its own that
@@ -53,7 +56,7 @@ Each row has a default that the build takes if the owner says nothing more than 
 | D6 | **Identifiers and names** | Name "AutoEdit". Publisher shown by the Windows installer: "AutoEdit". Bundle identifier: the homepage's domain of `pyproject.toml`, reversed, then `.autoedit`; or `io.github.<account>.autoedit` | Both identifiers are permanent once a build is out: macOS keys the window's storage and its folder permissions to the bundle identifier, Windows keys updates to the installer's AppId. The bundle identifier is visible on every user's Mac (in the app's `Info.plist` and in folder names under the user's Library), so a domain that carries a name puts that name there | T1 to T3 use the placeholder `org.example.autoedit`. No build is handed out before the identifier is set: changing it afterwards costs every user the window's stored state |
 | D7 | **The icon** | A placeholder mark drawn by the build script, so no picture is committed (the public-repo guard refuses `.png`) | Nothing. Artwork of the owner's replaces it by one function | Everything |
 | D8 | **Version and tag** | F64's open question (which number; PyPI or the release page only). The installers attach to that same release | Nothing new | Builds on a pull request and on demand. No release |
-| D9 | **Which PyTorch the click takes on Windows and Linux** | What the package index serves by default, as F67 does for pipx | Windows: the default build has no GPU support. Linux: the default build brings NVIDIA's libraries, several GB, also where no NVIDIA card is. A choice per hardware is a later feature | Everything |
+| D9 | **Which PyTorch the click takes on Windows and Linux** | What the package index serves by default, as F67 does for pipx | Windows: the default build has no GPU support. Linux: the default build brings NVIDIA's libraries, several GB, also where no NVIDIA card is (measured on 2026-12-08: 5.6 GB on disk, "Found on the way", item 15). A choice per hardware is a later feature | Everything |
 | D10 | **Optional extras inside a build** | None: a build holds what the README's `pipx install "autoedit[app]"` holds | An installed app cannot add an extra later. So: no HEIC photos (`heif`), no fast blur path (`accel`: OpenCV, 125 MB on the Mac), no LLM decider (`llm`). `heif` also has a licence question, see "Found on the way", item 6 | Everything |
 | D11 | **One real Install inside the built app on the Mac** | Yes, by the session, into a scratch cache: about 0.7 GB from the package index, then one SAM 3 edit with the weights this machine already has | Disk and a few minutes. It is the only local proof of section 2 | Section 2 is then proven by the job alone (`doctor` says ready), with no real edit |
 
@@ -100,8 +103,8 @@ decision above stays open unless this table says what the run took in its place.
 | D2 The build tool | **Not installed**: an install is never done unattended. T2 (the first build on the Mac) did not run; nothing was frozen or measured | The owner's yes, then T2 as written |
 | D3 Testers | Open | — |
 | D4 The window on Linux | Qt inside the AppImage, the spec's default: `ROOTS` and the launcher's three Linux lines | Section 5's other two ways |
-| D5 Bundling and notices | The build writes the notices file. Nothing is handed out, so the yes is still the owner's | — |
-| D6 Identifiers | `BUNDLE_ID` stays the placeholder `org.example.autoedit`. The Windows installer's `AppId` is a GUID made once with `uuid.uuid4()`: it names nothing and no one | Set `BUNDLE_ID` before any build is handed out; a new GUID before the first one is |
+| D5 Bundling and notices | The build writes the notices file. Nothing is handed out, so the yes is still the owner's. Yes since 2026-12-09 | — |
+| D6 Identifiers | `BUNDLE_ID` stays the placeholder `org.example.autoedit`, until the owner chose `io.github.rawf4sh.autoedit` on 2026-12-09. The Windows installer's `AppId` is a GUID made once with `uuid.uuid4()`: it names nothing and no one | Set `BUNDLE_ID` before any build is handed out; a new GUID before the first one is |
 | D7 Icon | The placeholder drawn by `build.icons()` | Replace `icons()` |
 | D8 Version and tag | Open (F64) | — |
 | D9 Which PyTorch | What the index serves by default | A per-hardware index, a feature of its own |
@@ -1583,7 +1586,6 @@ its frozen case is a frozen program without the wheel, which still may not insta
 | O4 | Send the Windows and the Linux file to the two persons, with the checklist | D3 |
 | O5 | If D1 is "pay": enrol, make the certificate and the notarisation key, add the secrets of section 6 | An account, an identity check and money |
 | O6 | The version and the tag | F64 |
-| O7 | Linux's torch: pip's default (with CUDA, 5.6 GB on disk), PyTorch's CPU-only build from its own index, or a choice on the page (item 15 of "Found on the way") | A second package index is one more source of code in every Linux install, and the CPU-only build leaves an Nvidia GPU unused |
 
 For O2, a download through a browser is the true test: after O3, fetch the macOS artefact from
 the run's page with Safari, unzip it and open the `.dmg`. Before O3, this marks a local copy the
@@ -1736,7 +1738,7 @@ The checklist for O4, the same for both systems:
     error. `desktop.run` now passes `text_select=True`.
 15. **Linux's packages are 5.6 GB.** On Linux pip's torch brings CUDA 13 and triton: 19 wheels,
     about 2.5 GB beside torch's own 539 MB, of use only with an Nvidia GPU. PyTorch publishes a
-    CPU-only torch on its own package index, not measured here. Which one Linux gets is O7.
+    CPU-only torch on its own package index, not measured here. Which one Linux gets is D9.
 16. **R9 and R3, from the job's logs.** PyInstaller skipped two subpackages on macOS and Linux,
     numpy's test packages (they import pytest), and on Windows also `curses` (no `_curses`
     there). The app uses none of them. pip's lines do reach the pipe on Windows.
@@ -1837,9 +1839,9 @@ showed in items 14 to 16.
 This covers T2's checks on the macOS 15 runner, except `hdiutil attach`, and T3 up to `doctor`.
 O2 can now fetch the run's artefact, so a build on the development Mac is needed only to try a
 change before a push. Still open: T3's one photo with `--backend sam3` in a built program (it needs
-the weights), the walk (T6), O2, O4 to O7, D1, D3, D5 and D6.
+the weights), the walk (T6), O2, O4 to O6, D1, D3, D5, D6 and D9.
 
-**Open, in order:** O2 and the walk, from the run's macOS artefact; T3's photo; O7; D3 and O4; D1,
+**Open, in order:** O2 and the walk, from the run's macOS artefact; T3's photo; D9; D3 and O4; D1,
 D5 and D6 before anything is handed out; then the `installers` job in `release.yml`, the README's
 Download part and APP_GUIDE's "Installed app".
 
@@ -1874,5 +1876,42 @@ scratch folders. Every step passed:
    `.cache/autoedit` or `.config/autoedit`.
 
 **Open, in order:** O2, the owner opening the run's `.dmg` as a browser download marks it; T3's
-photo; O7; D3 and O4; D1, D5 and D6 before anything is handed out; then the `installers` job in
+photo; D9; D3 and O4; D1, D5 and D6 before anything is handed out; then the `installers` job in
 `release.yml`, the README's Download part and APP_GUIDE's "Installed app".
+
+## T3: SAM 3 in the built Mac app (2026-12-09)
+
+The owner said yes to D11 on 2026-12-09. On the run's macOS build from the walk, with a scratch
+`XDG_CACHE_HOME`, `XDG_CONFIG_HOME` and profile, and `HF_HOME` on this Mac's Hugging Face cache
+with `HF_HUB_OFFLINE=1`, so that the weights were read and nothing there was fetched or written:
+
+- `models install` exited 0 after 50 s. pip's lines appeared, about 190 MB of wheels, and the
+  packages folder took 992 MB.
+- `doctor` named torch on MPS, said "sam3 backend: ready", and "auto" would use SAM 3.
+- `run … --backend sam3` loaded the weights, and the sidecar and `run.json` name `"backend":
+  "sam3"`. On `quality-smoke-neutral.jpg`, a flat test frame, SAM 3 found none of its eight things
+  (9.9 s). On the sample set's `01-morning.jpg` it found sky, mountain, snow, grass and water, and
+  edited each (7.7 s).
+- Nothing changed in the Hugging Face cache, or in the home folder's `.cache/autoedit` and
+  `.config/autoedit`. The scratch cache was deleted.
+
+R1, torch or Transformers failing to import in the frozen program, does not happen on the Mac: no
+module is missing. On Windows and Linux the job shows `doctor` ready, but no real edit.
+
+**Open, in order:** O2, the owner opening the run's `.dmg` as a browser download marks it; D9; D3
+and O4; D1, D5 and D6 before anything is handed out; then the `installers` job in `release.yml`,
+the README's Download part and APP_GUIDE's "Installed app".
+
+## The owner's go (2026-12-09)
+
+The owner took the defaults of D1, D5 and D9, and chose `io.github.rawf4sh.autoedit` for D6
+(answer 4 above). `installer/build.py` carries the identifier. `release.yml` gains the
+`installers` job of section 6, `publish` waits for it, and the release attaches
+`installers/*/AutoEdit-*`: the three files and their `.sha256`. `tests/test_packaging.py` counts
+a workflow of this repository (`./…`) as pinned, since it comes from the same commit.
+
+Not run yet: a tag. The next one builds the three installers, the packages leg included, and a
+leg that fails stops the release.
+
+**Open, in order:** F64's version, and PyPI or the release page only, then the tag; O2; D3 and O4;
+the README's Download part and APP_GUIDE's "Installed app" with that release.

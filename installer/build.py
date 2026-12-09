@@ -23,7 +23,7 @@ HERE = Path(__file__).resolve().parent
 OUT = HERE.parent / "build" / "installer"
 HELD = OUT / "held"                     # files made for the build: constraints, notices, icons
 NAME = "AutoEdit"
-BUNDLE_ID = "org.example.autoedit"      # the owner's decision D6: permanent once a build is out
+BUNDLE_ID = "io.github.rawf4sh.autoedit"   # the owner's decision D6 (2026-12-09): permanent once a build is out
 SYSTEM = {"darwin": "macos-arm64", "win32": "windows-x64"}.get(sys.platform, "linux-x86_64")
 # certifi: the launcher points urllib at its list (a frozen program finds no certificates by itself).
 ROOTS = [("autoedit", ("app",)), ("certifi", ())] + ([("pywebview", ("pyside6",))] if SYSTEM.startswith("linux") else [])

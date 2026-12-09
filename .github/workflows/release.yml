@@ -5,7 +5,14 @@ on:
     tags: ["v*"]
 
 jobs:
+  # The three installers (F69). A failed leg stops the release, the wheel included; start the failed
+  # job again from the Actions page. Unsigned until the signing secrets exist (installers.yml).
+  installers:
+    uses: ./.github/workflows/installers.yml
+    secrets: inherit
+
   publish:
+    needs: installers
     runs-on: ubuntu-latest
     permissions:
       contents: write   # create the GitHub Release
@@ -40,8 +47,14 @@ jobs:
         # and add a Trusted Publisher for this repository and release.yml on pypi.org.
         if: vars.PUBLISH_TO_PYPI == 'true'
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+      # Into installers/, not dist/: the PyPI step uploads all of dist/.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: {pattern: installer-*, path: installers}
       - name: Create GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          files: dist/*
+          # the three installers and their .sha256; each folder's contents.txt stays out
+          files: |
+            dist/*
+            installers/*/AutoEdit-*
           generate_release_notes: true

@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses [SemVer](https://semver.org/).
 
+## [Unreleased] — The installers in the release (F69)
+
+- A tag now builds the three installers (macOS, Windows, Linux) and attaches each, with its
+  `.sha256`, to the GitHub release. A leg that fails stops the release. The files are unsigned
+  until the signing secrets exist.
+- The macOS app's bundle identifier is `io.github.rawf4sh.autoedit`, for good: macOS keys the
+  window's storage and the app's folder permissions to it.
+
 ## [Unreleased] — What the first CI run found
 
 - The Windows app runs SAM 3 after `autoedit models install`: the build now carries `python3.dll`.
