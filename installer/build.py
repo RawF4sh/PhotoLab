@@ -208,7 +208,8 @@ def wrap() -> int:
         subprocess.run([os.environ["APPIMAGETOOL"], "--runtime-file", os.environ["APPIMAGE_RUNTIME"], str(appdir), str(out)],
                        env={**os.environ, "ARCH": "x86_64", "APPIMAGE_EXTRACT_AND_RUN": "1"}, check=True)
     digest = hashlib.sha256(out.read_bytes()).hexdigest()
-    out.with_name(out.name + ".sha256").write_text(f"{digest}  {out.name}\n", encoding="utf-8")
+    # LF on Windows too: with CR LF, sha256sum -c and shasum -c look for a file whose name ends in CR
+    out.with_name(out.name + ".sha256").write_text(f"{digest}  {out.name}\n", encoding="utf-8", newline="\n")
     print(f"{out.name}  {out.stat().st_size / 1e6:.1f} MB  sha256 {digest}")
     return 0
 

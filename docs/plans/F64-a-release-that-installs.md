@@ -1,6 +1,6 @@
 # F64. A release that installs
 
-Status: built (2026-12-02); open until the owner's next push and tag. Size S. Phase 13 of
+Status: done (2026-12-09): 0.3.0 is out on the GitHub release page. Size S. Phase 13 of
 [FEATURE_PLAN.md](../FEATURE_PLAN.md).
 
 ## Goal
@@ -153,3 +153,8 @@ version is 0.3.0, and `CHANGELOG.md` gathers every unreleased section under it. 
 check, run on a wheel built from a scratch copy of the tree, passes under `v0.3.0` ("all 52 data
 files") and stops under `v0.2.0`. Open: the merge of pull request 1, then the owner's tag; the
 release job runs then, for the first time.
+
+**The release (2026-12-09).** The owner merged pull request 1 and pushed the tag `v0.3.0`. The
+release job ran for the first time and passed: its check printed "v0.3.0: the wheel carries all
+52 data files", PyPI was skipped, and the release page carries the wheel, the sdist and F69's
+three installers, each with its `.sha256`.

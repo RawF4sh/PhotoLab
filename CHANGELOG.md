@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- The Windows installer's `.sha256` ends its line in LF, as the other two do, so `sha256sum -c`
+  and `shasum -c` read it on every system. Python wrote it with CR LF on Windows.
+
 ## [0.3.0] — 2026-12-09
 
 The first release, on the GitHub release page: the wheel, and an unsigned installer for
@@ -202,8 +209,7 @@ changes, further down, ship here too.
   an installer for Windows, an AppImage for Linux. `installer/` holds the launcher, the
   PyInstaller spec file, the build script and the Windows installer's script, and
   `.github/workflows/installers.yml` builds and checks the three on a pull request that touches
-  them, or when started by hand. No build has been made yet: the build tool is not installed
-  here and the job has not run. Releases do not carry installers yet, and they are unsigned.
+  them, or when started by hand. They are unsigned.
 - In an installer build, **Install** under Settings › Object selection setup adds SAM 3's packages
   with the pip its Python ships, from the Python package index, into a folder of its own in your
   cache (`.cache/autoedit/packages` in your home folder).
