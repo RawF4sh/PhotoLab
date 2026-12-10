@@ -1,6 +1,6 @@
 # 06. Photo: the AI Edit, Light, Crop and Ask Gemini panels
 
-Status: ready-for-agent
+Status: done
 Blocked by: 05
 Spec: [F78](../F78-darkroom-workspace.md), screen 3; Explainability (the first two points); What does
 not change (cloud consent)
@@ -103,3 +103,5 @@ Sentences that only explain a control take the class `hint` (ticket 02).
 - No git writes: the owner gets a commit block.
 
 ## Comments
+
+Done 2026-12-10. Built by a Builder; both suites and the stub batch pass. In the app a change for a missing object reads "not found · not applied", and Ask for suggestions stays disabled and neutral until the tick and a key. The ticket's source for Light's values was wrong (result.adjustments holds only the user's changes); the panel lists result.global_settings and says when those include the user's own.

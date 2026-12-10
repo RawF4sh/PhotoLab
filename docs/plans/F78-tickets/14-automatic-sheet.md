@@ -1,6 +1,6 @@
 # 14. "Edit a folder automatically…" is a sheet, and the old screens go
 
-Status: ready-for-agent
+Status: done
 Blocked by: 13
 Spec: [F78](../F78-darkroom-workspace.md), Information architecture › Projects and Folder; screen 1;
 appendix › Projects and folders, Merged or renamed
@@ -75,8 +75,10 @@ exports went to.
   (`{ history: false }`, and the row's changed mark is put back as it was). It reads the object from
   the photo's row, so `photo.js` still does not import `folder.js`. A photo with values of its own
   opens with them and the toast "Opened this photo with its saved edits.", as today. This is what a
-  click on a name in the result list does today; it now happens on any way into the photo while the
-  page is open.
+  click on a name in the result list does today; it now happens on any way into the photo.
+  After a review: the finished run's job id is kept per folder (session storage, no key or consent),
+  so these rows, the counts and the export folder come back after a reload or another folder, until a
+  new run on that folder or until AutoEdit is closed.
 - A row also keeps the item's `ai_status` and `ai_reason` when it has them: the status line counts
   them ("AI adjusted · 2 / Used local fallback · 1", today's words) and the photo form of the
   inspector shows the photo's own line with its reason.
@@ -158,3 +160,5 @@ Photo, with the three old names and "Grid" and "Develop" as words to avoid.
 - No git writes: the owner gets a commit block.
 
 ## Comments
+
+Done 2026-12-10. Built by a Builder; both suites and the stub batch pass. In the app the sheet ran the sample set with local_only, rules, no cloud and no sentence reader, the result landed in Folder, the old hashes still open something, and the finished run survived a reload. A Checker found the run's results falling back to an older export after reopening, and the run record lost on reload; both fixed the same day. Builder's choices: a photo with its own edits is marked changed after a sheet run, and the full export path is a tooltip.

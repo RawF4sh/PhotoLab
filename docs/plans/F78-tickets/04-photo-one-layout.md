@@ -1,6 +1,6 @@
 # 04. Photo: one layout, one tool rail, one stage
 
-Status: ready-for-agent
+Status: done
 Blocked by: 03
 Spec: [F78](../F78-darkroom-workspace.md), Information architecture › Photo; screen 3
 Who: Builder (Sonnet, high)
@@ -146,3 +146,7 @@ sheet row becomes "Export this photo".
 - No git writes: the owner gets a commit block.
 
 ## Comments
+
+Done 2026-12-10. Built by a Builder at high effort; both suites and the stub batch pass. In the app, both routes mount one layout at 1440 and 375 px with no overflow or console errors. Builder's choices: the stage views sit above the photo; Light, Crop and Looks ask for Run AI Edit first; Undo from the bar in Fine-tune saves, undoes and reopens; Mark from Explain switches to AI Edit; failed exports raise a toast; "Save" wording became "Export". Known: undoing past a Fine-tune visit can return to the original view, as rule C is written.
+
+Review 2026-12-10 (Checker), fixed the same day: undoing Run AI Edit threw an error; Run AI Edit could write Simple before the style list loaded; arriving on a photo with cloud refine on would have sent a preview without a click (it now waits for Run AI Edit); the photo was about 95 px tall on a short phone (now at least 40dvh, rail pinned to the bottom); focus was lost leaving How or Try.

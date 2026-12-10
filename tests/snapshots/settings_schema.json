@@ -416,7 +416,7 @@
         "bursts",
         "timelapse"
       ],
-      "help": "Brightness evens out the shoot; bursts evens frames of one scene; timelapse evens flicker between frames in order.",
+      "help": "Brightness evens out the shoot by at most 0.15 EV for a photo; bursts evens frames of one scene; timelapse evens flicker in frame order.",
       "advanced": false
     },
     {

@@ -1,6 +1,6 @@
 # 05. Photo: the Export… sheet
 
-Status: ready-for-agent
+Status: done
 Blocked by: 04
 Spec: [F78](../F78-darkroom-workspace.md), Information architecture (the top bar); appendix › Export
 and sharing
@@ -63,3 +63,7 @@ Ctrl/Cmd+S still exports at once, without the sheet.
 - No git writes: the owner gets a commit block.
 
 ## Comments
+
+Done 2026-12-10. Built by a Builder; both suites and the stub batch pass, and the sheet opens from the bar in the app. Builder's choices: Export as shows on both routes (the Fine-tune export reads the preset too), a photo developed only by hand says "The Fine-tune stage", a failed export keeps the sheet open with the error, and an export asked while LightCraft loads runs when it is ready.
+
+Review 2026-12-10 (Checker), fixed the same day with tickets 06 and 07: the sheet closed before a Fine-tune export was written; \"What AutoEdit set\" claimed the user's grey pick, grain and LUT; the sheet's status ignored Export as; Ask Gemini's \"Sent\" line left out the direction, brief and object names; adjustments showed raw op names.

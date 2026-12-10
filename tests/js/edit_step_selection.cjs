@@ -33,10 +33,10 @@ async function launch() {
   await project.loadProject('/photos', { initialize() { state.dir = '/photos'; } });
   // Run the real batch result receiver with a stub for its DOM shell.
   const shell = {
-    './main.js': ['el','api','state','store','nice','thumbUrl','joinPath','baseName','getSchema','go','toast','openSheet','setBar','backButton','gearButton'],
-    './settings.js': ['runOptions','openSettings'], './photo.js': ['loadEntries','textOf','marksOf','hideRequest'],
+    './main.js': ['el','api','state','store','nice','thumbUrl','joinPath','baseName','getSchema','go','toast','openSheet','setBar','actOn','backButton','gearButton'],
+    './settings.js': ['runOptions','openSettings','row','keep'], './photo.js': ['loadEntries','textOf','marksOf','hideRequest'],
     './tools.js':['runTool'], './share.js':['openShare','exportsDir'], './presets.js':['openPhotoPresets'],
-    './workflow.js':['workflowSteps','readinessCard'],
+    './workflow.js':['readinessCard'],
   };
   const folder = load('./folder.js');
   await folder.link(name => {

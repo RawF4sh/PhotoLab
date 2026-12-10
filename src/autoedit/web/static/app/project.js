@@ -206,6 +206,9 @@ export async function loadProject(dir, { initialize } = {}) {
     if (typeof savedFile.sceneHow === 'string') f.sceneHow = savedFile.sceneHow;
     if (typeof savedFile.autoSimple === 'boolean') f.autoSimple = savedFile.autoSimple;
   });
+  // Every photo ticked was the old start of a folder, not a choice (F78): it opens with none ticked.
+  const known = state.files.filter(f => !f.companion && object(project.files[f.path]));
+  if (known.length && known.every(f => project.files[f.path].checked === true)) known.forEach(f => { f.checked = false; });
   emit(null, 'load');
   return project;
 }

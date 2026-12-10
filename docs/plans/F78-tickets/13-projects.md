@@ -1,6 +1,6 @@
 # 13. Projects
 
-Status: ready-for-agent
+Status: done
 Blocked by: 12, 16
 Spec: [F78](../F78-darkroom-workspace.md), Information architecture › Projects; screen 1; appendix ›
 Projects and folders
@@ -116,3 +116,5 @@ sheet on a 403 and says what is wrong otherwise. The text and counts still come 
 - No git writes: the owner gets a commit block.
 
 ## Comments
+
+Done 2026-12-10. Built by a Builder; both suites and the stub batch pass. In the app Projects works at 1440 and 375 px; after a folder is opened its card shows scenes, Continue with and recent photos. Builder's choices: the card summary also refreshes on opening a photo or returning, mosaics use originals so deleted exports do not mark a folder unreadable, and an unreadable card hides Continue with and Show folder.

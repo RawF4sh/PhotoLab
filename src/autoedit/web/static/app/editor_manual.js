@@ -1,10 +1,10 @@
 // One native canvas per open photo. The local and teaching views keep their own
 // preview surface so a lesson can show intermediate pixels without altering the edit.
-export function createManualPanel({el, path, getStage, saveProject, onSaved, onExport}) {
+export function createManualPanel({el, path, getStage, saveProject, onSaved, onExport, onDisplay}) {
   const frame = el('iframe', {id:'photo-manual-adjust', class:'editor-manual-canvas', title:'Manual adjustments', inert:true});
-  let active = false, ready = false, shown = false, signature = '', pending = null, exportPending = false;
+  let active = false, ready = false, shown = false, signature = '', pending = null, waiting = null;
   const host = () => frame.contentWindow?.autoeditManual;
-  const message = el('span', null, 'Opening manual controls…');
+  const message = el('span', null, 'Opening LightCraft…');
   const retry = el('button', {type:'button', class:'line', hidden:true,
     on:{click:() => render().catch(failed)}}, 'Try again');
   const status = el('div', {class:'editor-manual-status', role:'status', hidden:true}, message, retry);
@@ -14,6 +14,7 @@ export function createManualPanel({el, path, getStage, saveProject, onSaved, onE
     frame.classList.toggle('visible', !frame.inert);
     frame.setAttribute('aria-hidden', String(frame.inert));
     status.hidden = !active || visible;
+    onDisplay?.(visible);
   }
   function key() { return JSON.stringify(getStage()); }
   async function render() {
@@ -21,7 +22,7 @@ export function createManualPanel({el, path, getStage, saveProject, onSaved, onE
     if (pending) return pending;
     const requested = key();
     if (requested === signature) { display(true); return; }
-    display(false); retry.hidden = true; message.textContent = 'Opening manual controls…';
+    display(false); retry.hidden = true; message.textContent = 'Opening LightCraft…';
     pending = (async () => {
       if (!await saveProject()) throw Error('Save the project before opening manual adjustments.');
       const {options, useAI} = JSON.parse(requested);
@@ -32,14 +33,26 @@ export function createManualPanel({el, path, getStage, saveProject, onSaved, onE
     })();
     try { await pending; } finally { pending = null; }
   }
-  async function exportPhoto() {
-    if (!ready) { exportPending = true; return; }
+  async function write() {
     await render();
-    if (!active || !signature) return;
+    if (!active || !signature) throw Error('Not exported: Fine-tune was not open.');
     if (host().busy) throw Error('An editor action is already in progress.');
     const result = await host().exportPhoto();
-    if (result) await onExport(result);
+    if (!result) throw Error('Not exported: Fine-tune returned no file. Try again.');
+    await onExport(result);
   }
+  // Settles only when the file is written or cannot be. Before LightCraft is ready the export is put off.
+  function exportPhoto(putOff) {
+    if (ready) return write();
+    if (!waiting) {
+      waiting = {};
+      waiting.promise = new Promise((resolve, reject) => Object.assign(waiting, {resolve, reject}));
+    }
+    putOff?.();
+    return waiting.promise;
+  }
+  function take() { const asked = waiting; waiting = null; return asked; }
+  const drop = why => take()?.reject(Error('Not exported: ' + why));
   function failed(error) {
     message.textContent = error.message || String(error);
     retry.hidden = false;
@@ -49,12 +62,13 @@ export function createManualPanel({el, path, getStage, saveProject, onSaved, onE
     ready = true; signature = '';
     try {
       await render();
-      if (exportPending && active) await exportPhoto();
-    } catch (error) { failed(error); }
-    finally { exportPending = false; }
+      const asked = take();
+      if (asked) write().then(asked.resolve, error => { failed(error); asked.reject(error); });
+    } catch (error) { failed(error); take()?.reject(error); }
   });
   frame.addEventListener('manual-attention', () => {
-    ready = false; signature = ''; exportPending = false; display(true);
+    ready = false; signature = ''; display(true);
+    drop('the Fine-tune editor needs your attention first. See Fine-tune.');
   });
   frame.addEventListener('manual-loading', () => { ready = false; signature = ''; display(false); });
   frame.addEventListener('manual-saved', ({detail}) => {
@@ -70,7 +84,7 @@ export function createManualPanel({el, path, getStage, saveProject, onSaved, onE
       try { await render(); } catch (error) { failed(error); throw error; }
     },
     async leave() {
-      exportPending = false;
+      drop('Fine-tune was closed before it was ready.');
       if (pending) await pending.catch(() => {});
       if (ready && signature) {
         if (host().busy) throw Error('Wait for the editor action to finish.');

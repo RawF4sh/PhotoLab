@@ -1,6 +1,6 @@
 # 07. Photo: Regions
 
-Status: ready-for-agent
+Status: done
 Blocked by: 06
 Spec: [F78](../F78-darkroom-workspace.md), screen 4; What does not change (selection accuracy, missing
 objects)
@@ -92,3 +92,5 @@ Guard every canvas call so the script tests' stand-in DOM, which has no canvas, 
 - No git writes: the owner gets a commit block.
 
 ## Comments
+
+Done 2026-12-10. Built by a Builder; both suites and the stub batch pass. In the app (stub regions) rows show coverage, missing names read "not in this photo", pins sit on the regions and selecting one dims the rest. The ticket's source for "What AutoEdit did here" was wrong (result.adjustments holds only directed changes); it reads result.masks. Pins, dimming and outlines are drawn only on the uncropped picture, since masks use source coordinates.

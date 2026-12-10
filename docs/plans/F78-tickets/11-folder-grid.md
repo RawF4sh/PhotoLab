@@ -1,6 +1,6 @@
 # 11. Folder: the grid, filters, ticks and the status line
 
-Status: ready-for-agent
+Status: done
 Blocked by: 10
 Spec: [F78](../F78-darkroom-workspace.md), Information architecture › Folder; screen 2; Critique
 (Usability, Density)
@@ -110,3 +110,5 @@ The Keys sheet row for Ctrl/Cmd+Enter reads "Edit the ticked photos, or all when
 - No git writes: the owner gets a commit block.
 
 ## Comments
+
+Done 2026-12-10. Built by a Builder; both suites and the stub batch pass. In the app the grid, toolbar and inspector work at 1440 and 375 px with no console errors. Builder's choices: a RAW's companion JPEG is left out of all photos, tick boxes always show on touch screens, export thumbnails carry a version parameter so the one-hour cache cannot show a stale export, and the whole tile opens the photo.

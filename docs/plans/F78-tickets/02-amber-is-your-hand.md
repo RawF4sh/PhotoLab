@@ -1,6 +1,6 @@
 # 02. Amber is your hand: the accent, status shapes, region colours, the surround, hidden help
 
-Status: ready-for-agent
+Status: done
 Blocked by: 01
 Spec: [F78](../F78-darkroom-workspace.md), Direction (rules 1 and 2, the notes under Tokens)
 Who: Builder (Sonnet, medium)
@@ -114,3 +114,5 @@ status.
 - No git writes: the owner gets a commit block.
 
 ## Comments
+
+Done 2026-12-10. Built by a Builder; both suites and the stub batch pass. In the app, amber (blue in light) marks only the changed strength, the dark surround follows the theme and light keeps mid grey. Builder's choices: the mask-only white needs !important, tint() takes the region list so a hovered region keeps its colour, status shapes sit on a small disc, and the practice and reference-strength sliders stay neutral. A Checker reviews it with 01 and 03.

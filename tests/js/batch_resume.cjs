@@ -1,4 +1,4 @@
-// Automatic edit offers to finish an export an earlier run left unfinished: Finish it resumes and polls, Forget it forgets.
+// The automatic sheet offers to finish an export an earlier run left unfinished: Finish it hands the run to Folder, Forget it forgets.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -6,7 +6,8 @@ const vm = require('node:vm');
 
 (async () => {
   const calls = [];
-  let remembered = null;
+  const followed = [], forgotten = [];
+  let sheet, closed = 0;
   function el(tag, attrs, ...kids) {
     const node = { tag, children: kids.flat().filter(Boolean),
       append(...next) { this.children.push(...next); }, replaceChildren(...next) { this.children = next; } };
@@ -24,7 +25,6 @@ const vm = require('node:vm');
   const text = node => typeof node === 'string' ? node : (node.children || []).map(text).join('');
   const batch = { out_dir: '/photos/AutoEdit Exports/Automatic 1', created: 1, total: 5, done: 2 };
   const running = { id: 'job9', status: 'running', processed: 2, done: 2, review: 0, failed: 0, total: 5, out_dir: batch.out_dir, items: [] };
-  const timers = [];
   async function api(url, body) {
     calls.push([url, body]);
     if (url === '/local-styles') return { styles: [{ id: 'standard', label: 'Simple' }] };
@@ -36,25 +36,25 @@ const vm = require('node:vm');
     if (url === '/batches/forget') return { ok: true };
     throw new Error('Unexpected request ' + url);
   }
-  const state = { finder: 'stub', settings: {} };
-  const exports = { el, api, state, go() {}, toast() {}, setBar() {}, backButton: () => 'back', gearButton: () => 'settings',
+  const state = { finder: 'stub', settings: {}, dir: '', files: [] };
+  const exports = { el, api, state, go() {}, toast() {}, setBar() {}, closeSheet: () => { closed++; },
+    openSheet: (title, build) => { sheet = el('div'); build(sheet); },
     baseName: p => p.split('/').pop(), joinPath: (a, b) => a.replace(/\/$/, '') + '/' + b, thumbUrl: p => p };
-  const context = vm.createContext({ setTimeout: (fn, ms) => { timers.push(ms); return timers.length; }, clearTimeout() {},
-    crypto: { getRandomValues: values => values },
-    sessionStorage: { getItem: () => null, setItem: (k, v) => { remembered = v; }, removeItem() { remembered = null; } } });
+  const context = vm.createContext({ crypto: { getRandomValues: values => values } });
   const read = f => fs.readFileSync(path.resolve(__dirname, '../../src/autoedit/web/static/app/' + f), 'utf8');
   const module = new vm.SourceTextModule(read('modes.js'), { context });
   await module.link(name => {
     if (name === './scenes.js') return new vm.SourceTextModule(read('scenes.js'), { context });
-    const given = name === './main.js' ? exports : { runTool() {} };
+    const given = name === './main.js' ? exports : { runTool() {}, openSettings() {}, readinessCard() {}, openFolderDialog() {}, openPhotoDialog() {}, openSample() {}, recents: () => [], running: () => false,
+      loadFolderPath: async dir => { state.dir = dir; return true; }, followJob: s => followed.push(s), forgetResume: out => forgotten.push(out) };
     return new vm.SyntheticModule(Object.keys(given), function () {
       for (const [key, value] of Object.entries(given)) this.setExport(key, value);
     }, { context });
   });
   await module.evaluate();
 
-  const root = el('main');
-  module.namespace.automatic.mount(root);
+  module.namespace.openAutomatic();
+  const root = sheet;
   await new Promise(resolve => setImmediate(resolve));
   const offer = () => find(root, n => n.class === 'automatic-unfinished');
   assert(!offer(), 'nothing is offered before a folder is chosen');
@@ -65,20 +65,17 @@ const vm = require('node:vm');
   assert(offer());
   assert.equal(text(offer().children[0]), 'An export of this folder stopped after 2 of 5 photos.');
 
-  // 2. Forget it posts and hides the offer.
+  // 2. Forget it posts, hides the offer and tells Folder.
   await find(root, 'Forget it').click();
   assert.equal(JSON.stringify(calls.filter(([url]) => url === '/batches/forget')), JSON.stringify([['/batches/forget', { out_dir: batch.out_dir }]]));
   assert(!offer());
+  assert.deepEqual(forgotten, [batch.out_dir]);
 
-  // 3. Choosing it again offers it again; Finish it resumes, remembers the job and starts polling.
-  module.namespace.automatic.openFolder();
-  await new Promise(resolve => setImmediate(resolve));
+  // 3. Choosing it again offers it again; Finish it opens the folder, resumes, closes the sheet and Folder follows.
+  await find(root, 'Choose folder').click();
   assert(offer(), 'the offer returns when the folder is chosen again');
   await find(root, 'Finish it').click();
   assert.equal(JSON.stringify(calls.filter(([url]) => url === '/batches/resume')), JSON.stringify([['/batches/resume', { out_dir: batch.out_dir }]]));
-  assert.equal(remembered, 'job9');
-  assert(timers.includes(1200), 'polling started');
-  assert(!offer());
-  assert(text(root).includes('Editing 2 of 5 photos'));
-  console.log('Automatic edit offers to finish an export, and finishes or forgets it.');
+  assert.deepEqual([state.dir, closed, followed.map(s => s.id)], ['/photos', 1, ['job9']]);
+  console.log('The automatic sheet offers to finish an export, and finishes or forgets it.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

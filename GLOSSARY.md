@@ -39,6 +39,18 @@ _Avoid_: Standard, Natural, Basic, default edit
 
 ## The app
 
+**Projects**:
+The start screen: the folders worked in, and the ways to open or edit one.
+_Avoid_: Start, Home, Guided workspace
+
+**Folder**:
+The level of one folder: its grid, the settings for all its photos and its runs.
+_Avoid_: Grid, Automatic edit
+
+**Photo**:
+The level of one photo, where it is edited and exported.
+_Avoid_: Develop, Photo editor
+
 **Installer build**:
 AutoEdit as one file per system that brings its own Python: a `.dmg`, a Windows installer, an
 AppImage. It holds the app and the stub; SAM 3 comes later, on a click.

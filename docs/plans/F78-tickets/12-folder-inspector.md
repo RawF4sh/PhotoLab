@@ -1,6 +1,6 @@
 # 12. Folder: the inspector, and three more fields from the sidecar
 
-Status: ready-for-agent
+Status: done
 Blocked by: 11
 Spec: [F78](../F78-darkroom-workspace.md), Information architecture › Folder; screen 2; appendix ›
 Projects and folders
@@ -129,3 +129,7 @@ keys and one that holds junk in them.
 - No git writes: the owner gets a commit block.
 
 ## Comments
+
+Done 2026-12-10. Built by a Builder; both suites and the stub batch pass. In the app (stub regions) the folder form and the selected photo's scene, notes, regions and missing names show what the run recorded. /why gains confidence, regions and missing. Builder's choices: presets.js and settings.js also changed, the consistency help was shortened to fit its 140-character limit, and coverage comes from the sidecar's concepts entry.
+
+Review 2026-12-10 (Checker), fixed the same day: Set scene's Undo vanished with the inspector form (and could undo another photo); Tick all included a RAW's companion JPEG; Ctrl/Cmd+Enter ran the folder from the photo form; an old confidence sat beside a hand-set scene; Esc cleared a hidden selection.

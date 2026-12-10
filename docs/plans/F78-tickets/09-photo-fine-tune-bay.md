@@ -1,6 +1,6 @@
 # 09. Photo: the Fine-tune bay
 
-Status: ready-for-agent
+Status: done
 Blocked by: 08
 Spec: [F78](../F78-darkroom-workspace.md), LightCraft (Fine-tune)
 Who: Builder (Sonnet, medium)
@@ -101,3 +101,5 @@ Fine-tune work." with "View with Fine-tune".
 - No git writes: the owner gets a commit block.
 
 ## Comments
+
+Done 2026-12-10. Built by a Builder; both suites and the stub batch pass. In the app LightCraft opened inside the frame at 1440 and 375 px and "Done, back to AutoEdit" returned to AI Edit. Builder's choices: editor_sidebar.js also changed (the inspector has to stay while it opens), the stage views are hidden under the frame, and a failed opening keeps the list below the error and Try again.

@@ -1,6 +1,6 @@
 # 10. Photo: Looks, with the tabs Looks, Styles and Recipes
 
-Status: ready-for-agent
+Status: done
 Blocked by: 09
 Spec: [F78](../F78-darkroom-workspace.md), Information architecture › Looks; screen 5
 Who: Builder (Sonnet, medium)
@@ -101,3 +101,7 @@ Sentences that only explain a control take the class `hint`.
 - No git writes: the owner gets a commit block.
 
 ## Comments
+
+Done 2026-12-10. Built by a Builder; both suites and the stub batch pass. In the app the Looks, Styles and Recipes tabs render with no console errors. Builder's choices: gallery pictures re-render on return to the Looks tab rather than live, the LUT row's Choose fires a preview, folder rows redraw after a sheet closes, Match a reference starts open, and the Recipes line's button reads Go to Folder.
+
+Review 2026-12-10 (Checker), fixed the same day: Previous looks after Surprise me asked for page -1; Surprise me could offer the current look; the gallery went stale after a folder row changed; Style buttons could lose focus; three small labels.

@@ -85,7 +85,7 @@ function routingPanel(recipes, note, take, repaint) {
       move.disabled = i === 0;
       return el('li', null, listing.get(id).name, move, button('Remove', () => { active.splice(i, 1); change(); }, 'link'));
     }));
-    plan.disabled = !active.length && !state.files.some(f => f.checked && getPhoto(f.path).edit_steps?.some(step => step.plan));
+    plan.disabled = !state.files.some(f => f.checked) || !active.length && !state.files.some(f => f.checked && getPhoto(f.path).edit_steps?.some(step => step.plan));
   }
   const plan = button('Plan', () => take(async () => {
     const inputs = state.files.filter(f => f.checked);
@@ -132,75 +132,83 @@ function routingPanel(recipes, note, take, repaint) {
     }), plan, results);
 }
 
-export function openPhotoPresets({ getOptions, getOffsets, file, folder = false, repaint = () => {} }) {
+export const openPhotoPresets = options => openSheet('Recipes', (body, close) => recipesContent(body, options, close));
+
+// The sheet's content, also Photo's Recipes tab.
+export function recipesContent(body, { getOptions, getOffsets, file, folder = false, focusPlan = false, repaint = () => {} }, close = () => {}) {
   const dir = state.dir;
-  return openSheet('Recipes', (body, close) => {
-    const note = el('p', { class: 'fine recipe-status', role: 'status' }, 'Loading recipes…');
-    const content = el('div'); body.append(el('div', null, note, content));
-    let busy = false;
-    const take = async fn => {
-      if (busy || dir !== state.dir) return;
-      busy = true;
-      try { await fn(); } catch (error) { note.textContent = error.message; }
-      finally { busy = false; }
-    };
-    const load = async () => {
-      const { presets, measures } = await api('/edit-presets');
-      if (!body.isConnected || dir !== state.dir) return;
-      note.textContent = '';
-      const list = el('div', { class: 'saved-presets' });
-      const name = el('input', { id: 'preset-name', type: 'text', maxLength: 80, required: true });
-      let conditions = conditionEditor(measures);
-      const condArea = el('div', null, conditions.node);
-      let edited = null;
-      const submit = el('button', { type: 'submit', class: 'primary' }, 'Save current settings');
-      const form = el('form', { class: 'preset-save', on: { submit: e => {
-        e.preventDefault(); take(async () => {
-          const settings = { ...(edited ? edited.settings : getOptions()) };
-          const cond = conditions.get();
-          if (Object.keys(cond).length) settings.condition = cond; else delete settings.condition;
-          await api('/edit-presets', { ...(edited ? {id: edited.id} : {}), name: name.value.trim(), settings,
-            ...(!edited && getOffsets ? {offsets: getOffsets()} : {}) });
-          await load(); note.textContent = 'Recipe saved.';
+  const note = el('p', { class: 'fine recipe-status', role: 'status' }, 'Loading recipes…');
+  const content = el('div'); body.append(el('div', null, note, content));
+  let busy = false;
+  const take = async fn => {
+    if (busy || dir !== state.dir) return;
+    busy = true;
+    try { await fn(); } catch (error) { note.textContent = error.message; }
+    finally { busy = false; }
+  };
+  const load = async () => {
+    const { presets, measures } = await api('/edit-presets');
+    if (!body.isConnected || dir !== state.dir) return;
+    // The sheet is modal, so the ticks cannot change while it is open.
+    const noTicks = folder && !state.files.some(f => f.checked);
+    note.textContent = noTicks ? 'Tick the photos first.' : '';
+    const list = el('div', { class: 'saved-presets' });
+    const name = el('input', { id: 'preset-name', type: 'text', maxLength: 80, required: true });
+    let conditions = conditionEditor(measures);
+    const condArea = el('div', null, conditions.node);
+    let edited = null;
+    const submit = el('button', { type: 'submit', class: 'primary' }, 'Save current settings');
+    const form = el('form', { class: 'preset-save', on: { submit: e => {
+      e.preventDefault(); take(async () => {
+        const settings = { ...(edited ? edited.settings : getOptions()) };
+        const cond = conditions.get();
+        if (Object.keys(cond).length) settings.condition = cond; else delete settings.condition;
+        await api('/edit-presets', { ...(edited ? {id: edited.id} : {}), name: name.value.trim(), settings,
+          ...(!edited && getOffsets ? {offsets: getOffsets()} : {}) });
+        await load(); note.textContent = 'Recipe saved.';
+      });
+    } } }, el('label', { htmlFor: 'preset-name' }, 'Recipe name'), name, condArea, submit);
+    const savePanel = el('details', { class: 'recipe-save-panel', open: !presets.length },
+      el('summary', null, 'Save a recipe'), form);
+    for (const recipe of presets) {
+      const apply = button(folder ? 'Apply to ticked photos' : 'Apply to this photo', () => take(async () => {
+        const files = folder ? state.files.filter(f => f.checked) : [file];
+        await applyRecipes(files.map(file => ({file, recipe}))); repaint(); close(); toast('Applied ' + recipe.name + '.');
+      }));
+      apply.disabled = noTicks;
+      const edit = button('Edit name or conditions', () => {
+        edited = recipe; name.value = recipe.name; conditions = conditionEditor(measures, recipe.settings.condition);
+        condArea.replaceChildren(conditions.node); submit.textContent = 'Save recipe changes'; savePanel.open = true; name.focus();
+      }, 'link');
+      const saveFile = button('Export', () => take(async () => download(await api('/edit-presets/' + recipe.id + '/export'))), 'link');
+      const remove = button('Delete', e => {
+        const control = e.currentTarget;
+        if (!control.dataset.confirm) { control.dataset.confirm = '1'; control.textContent = 'Confirm delete'; return; }
+        take(async () => {
+          const response = await fetch('/api/v1/edit-presets/' + recipe.id, { method: 'DELETE' });
+          if (!response.ok) throw new Error('Could not delete the recipe.');
+          state.recipes = (state.recipes || []).filter(id => id !== recipe.id); scheduleProjectSave(); await load();
         });
-      } } }, el('label', { htmlFor: 'preset-name' }, 'Recipe name'), name, condArea, submit);
-      const savePanel = el('details', { class: 'recipe-save-panel', open: !presets.length },
-        el('summary', null, 'Save a recipe'), form);
-      for (const recipe of presets) {
-        const apply = button(folder ? 'Apply to ticked photos' : 'Apply to this photo', () => take(async () => {
-          const files = folder ? state.files.filter(f => f.checked) : [file];
-          await applyRecipes(files.map(file => ({file, recipe}))); repaint(); close(); toast('Applied ' + recipe.name + '.');
-        }));
-        const edit = button('Edit name or conditions', () => {
-          edited = recipe; name.value = recipe.name; conditions = conditionEditor(measures, recipe.settings.condition);
-          condArea.replaceChildren(conditions.node); submit.textContent = 'Save recipe changes'; savePanel.open = true; name.focus();
-        }, 'link');
-        const saveFile = button('Export', () => take(async () => download(await api('/edit-presets/' + recipe.id + '/export'))), 'link');
-        const remove = button('Delete', e => {
-          const control = e.currentTarget;
-          if (!control.dataset.confirm) { control.dataset.confirm = '1'; control.textContent = 'Confirm delete'; return; }
-          take(async () => {
-            const response = await fetch('/api/v1/edit-presets/' + recipe.id, { method: 'DELETE' });
-            if (!response.ok) throw new Error('Could not delete the recipe.');
-            state.recipes = (state.recipes || []).filter(id => id !== recipe.id); scheduleProjectSave(); await load();
-          });
-        }, 'link');
-        const targets = [recipe.settings.look ? nice(recipe.settings.look) : '', ...Object.keys(recipe.settings.region_settings || {})].filter(Boolean);
-        list.append(el('div', { class: 'recipe-card' }, el('strong', null, recipe.name),
-          targets.length ? el('small', null, targets.join(' · ')) : null,
-          el('div', {class:'btnrow'}, apply, edit, saveFile, remove)));
-      }
-      const upload = el('input', {type:'file', accept:'.json,application/json', 'aria-label':'Import recipe JSON', on:{change:e => {
-        const selected = e.target.files[0];
-        if (selected) take(async () => {
-          if (selected.size > 65536) throw new Error('Choose a recipe file smaller than 64 KB.');
-          await api('/edit-presets/import', JSON.parse(await selected.text())); await load(); note.textContent = 'Recipe imported.';
-        });
-      }}});
-      content.replaceChildren();
-      if (folder && (presets.length || state.files.some(f => getPhoto(f.path).edit_steps?.some(step => step.plan)))) content.append(routingPanel(presets, note, take, repaint));
-      content.append(list, savePanel, el('label', {class:'recipe-import'}, 'Import recipe', upload));
-    };
-    load().catch(error => { note.textContent = error.message; });
-  });
+      }, 'link');
+      const targets = [recipe.settings.look ? nice(recipe.settings.look) : '', ...Object.keys(recipe.settings.region_settings || {})].filter(Boolean);
+      list.append(el('div', { class: 'recipe-card' }, el('strong', null, recipe.name),
+        targets.length ? el('small', null, targets.join(' · ')) : null,
+        el('div', {class:'btnrow'}, apply, edit, saveFile, remove)));
+    }
+    const upload = el('input', {type:'file', accept:'.json,application/json', 'aria-label':'Import recipe JSON', on:{change:e => {
+      const selected = e.target.files[0];
+      if (selected) take(async () => {
+        if (selected.size > 65536) throw new Error('Choose a recipe file smaller than 64 KB.');
+        await api('/edit-presets/import', JSON.parse(await selected.text())); await load(); note.textContent = 'Recipe imported.';
+      });
+    }}});
+    content.replaceChildren();
+    if (folder && (presets.length || state.files.some(f => getPhoto(f.path).edit_steps?.some(step => step.plan)))) {
+      const plan = routingPanel(presets, note, take, repaint);
+      content.append(plan);
+      if (focusPlan) { focusPlan = false; plan.querySelector?.('select')?.focus(); }
+    }
+    content.append(list, savePanel, el('label', {class:'recipe-import'}, 'Import recipe', upload));
+  };
+  load().catch(error => { note.textContent = error.message; });
 }

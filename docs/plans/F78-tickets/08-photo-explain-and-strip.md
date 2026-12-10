@@ -1,6 +1,6 @@
 # 08. Photo: Explain and the edit strip
 
-Status: ready-for-agent
+Status: done
 Blocked by: 07
 Spec: [F78](../F78-darkroom-workspace.md), Explainability (the last two points); screen 3
 Who: Builder (Sonnet, medium)
@@ -111,3 +111,5 @@ run yet, its one line in `options()` stays and reads the `editor` argument of `m
 - No git writes: the owner gets a commit block.
 
 ## Comments
+
+Done 2026-12-10. Built by a Builder; both suites and the stub batch pass. In the app Explain lists the recorded steps with size words and the strip draws a bar per step. Builder's choices: whole-photo step practice is "Try this step yourself", Escape goes from Try to Explain then AI Edit, step outlines use the steps answer's own masks, and the old "How it was done" link is gone with its test.

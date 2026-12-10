@@ -1,7 +1,7 @@
 # F78. Safelight: one darkroom workspace
 
 Status: direction approved by the owner 2026-12-10. Size L. The build is planned as tickets in
-[F78-tickets](F78-tickets/); no app code has changed yet. The prototype lives on a private design canvas outside this
+[F78-tickets](F78-tickets/); 15 of 16 tickets are done. The prototype lives on a private design canvas outside this
 repository; this file is its written record.
 
 ## Goal
@@ -183,8 +183,9 @@ math with its own spec (F58 lists it as a risk).
   typed number obeys the same ceilings (F76). Every whole-photo and region control keeps its range.
 - Cloud consent: Ask Gemini is optional and sends nothing until there is a key (pasted for the
   session, or set on the computer) and the user allows it; the key and the consent last for the
-  session. It sends a stripped thumbnail of at most 512 pixels and numbers about the edit, never
-  full-resolution photos, paths, project data or the photo's metadata. A failure leaves the edit as
+  session. It sends a stripped thumbnail of at most 512 pixels, the typed direction and chosen brief, the
+  names of the objects found and numbers about the edit, never full-resolution photos, paths,
+  project data or the photo's metadata. A failure leaves the edit as
   it is. Its button never wears the accent.
 - Originals are never changed; exports go to a new folder.
 - Every manual editing capability keeps a place (see the feature map).
@@ -244,22 +245,22 @@ place, and a ticket that moves something out of view names where it goes.
 
 | # | Ticket | Tier | Status | After |
 |---|---|---|---|---|
-| 01 | [The Safelight tokens](F78-tickets/01-tokens.md) | Builder, medium | ready-for-agent | |
-| 02 | [Amber is your hand](F78-tickets/02-amber-is-your-hand.md): the accent, status shapes, region colours, the surround, hidden help | Builder, medium | ready-for-agent | 01 |
-| 03 | [One top bar on every level](F78-tickets/03-top-bar.md) | Builder, medium | ready-for-agent | 02 |
-| 04 | [Photo: one layout, one tool rail, one stage](F78-tickets/04-photo-one-layout.md) | Builder, high | ready-for-agent | 03 |
-| 05 | [Photo: the Export… sheet](F78-tickets/05-photo-export-sheet.md) | Builder, medium | ready-for-agent | 04 |
-| 06 | [Photo: the AI Edit, Light, Crop and Ask Gemini panels](F78-tickets/06-photo-ai-edit-light-crop-gemini.md) | Builder, medium | ready-for-agent | 05 |
-| 07 | [Photo: Regions](F78-tickets/07-photo-regions.md) | Builder, medium | ready-for-agent | 06 |
-| 08 | [Photo: Explain and the edit strip](F78-tickets/08-photo-explain-and-strip.md) | Builder, medium | ready-for-agent | 07 |
-| 09 | [Photo: the Fine-tune bay](F78-tickets/09-photo-fine-tune-bay.md) | Builder, medium | ready-for-agent | 08 |
-| 10 | [Photo: Looks, Styles and Recipes](F78-tickets/10-photo-looks-styles-recipes.md) | Builder, medium | ready-for-agent | 09 |
-| 11 | [Folder: the grid, filters, ticks and the status line](F78-tickets/11-folder-grid.md) | Builder, medium | ready-for-agent | 10 |
-| 12 | [Folder: the inspector](F78-tickets/12-folder-inspector.md), and three more fields from the sidecar | Builder, medium | ready-for-agent | 11 |
-| 13 | [Projects](F78-tickets/13-projects.md) | Builder, medium | ready-for-agent | 12 and 16 |
-| 14 | ["Edit a folder automatically…" is a sheet, and the old screens go](F78-tickets/14-automatic-sheet.md) | Builder, high | ready-for-agent | 13 |
+| 01 | [The Safelight tokens](F78-tickets/01-tokens.md) | Builder, medium | done | |
+| 02 | [Amber is your hand](F78-tickets/02-amber-is-your-hand.md): the accent, status shapes, region colours, the surround, hidden help | Builder, medium | done | 01 |
+| 03 | [One top bar on every level](F78-tickets/03-top-bar.md) | Builder, medium | done | 02 |
+| 04 | [Photo: one layout, one tool rail, one stage](F78-tickets/04-photo-one-layout.md) | Builder, high | done | 03 |
+| 05 | [Photo: the Export… sheet](F78-tickets/05-photo-export-sheet.md) | Builder, medium | done | 04 |
+| 06 | [Photo: the AI Edit, Light, Crop and Ask Gemini panels](F78-tickets/06-photo-ai-edit-light-crop-gemini.md) | Builder, medium | done | 05 |
+| 07 | [Photo: Regions](F78-tickets/07-photo-regions.md) | Builder, medium | done | 06 |
+| 08 | [Photo: Explain and the edit strip](F78-tickets/08-photo-explain-and-strip.md) | Builder, medium | done | 07 |
+| 09 | [Photo: the Fine-tune bay](F78-tickets/09-photo-fine-tune-bay.md) | Builder, medium | done | 08 |
+| 10 | [Photo: Looks, Styles and Recipes](F78-tickets/10-photo-looks-styles-recipes.md) | Builder, medium | done | 09 |
+| 11 | [Folder: the grid, filters, ticks and the status line](F78-tickets/11-folder-grid.md) | Builder, medium | done | 10 |
+| 12 | [Folder: the inspector](F78-tickets/12-folder-inspector.md), and three more fields from the sidecar | Builder, medium | done | 11 |
+| 13 | [Projects](F78-tickets/13-projects.md) | Builder, medium | done | 12 and 16 |
+| 14 | ["Edit a folder automatically…" is a sheet, and the old screens go](F78-tickets/14-automatic-sheet.md) | Builder, high | done | 13 |
 | 15 | [Fonts](F78-tickets/15-fonts.md): Instrument Sans and Geist Mono inside the app | Builder, medium | needs-info (decision 21) | 01 |
-| 16 | [Photo follows Settings for what a preview may use](F78-tickets/16-photo-follows-settings.md) | Builder, medium | ready-for-agent | 04, before 13 |
+| 16 | [Photo follows Settings for what a preview may use](F78-tickets/16-photo-follows-settings.md) | Builder, medium | done | 04, before 13 |
 
 A Checker (Opus, high) reviews each diff against its ticket: 04, 12, 14 and 16 one by one, the others
 in small groups.
@@ -402,6 +403,20 @@ Two things the build corrects without a decision. "Show setting descriptions" is
 reaches only the Settings sheet, so the rule that it brings hidden help back did not hold: ticket 02
 stores it and applies it on every screen. Folder has no Style control today (the style is in Settings
 › Look): ticket 12 adds the select and binds it to that same setting.
+
+### Decisions taken without the owner (2026-12-10)
+
+| Decision | Why | To reverse |
+|---|---|---|
+| Pressed and selected states use a neutral border, not amber | Amber means your hand; a pressed toggle is not an edit | the --text-2 pressed rules in app.css |
+| At narrow widths the bar wraps to two rows with glyphs that keep accessible names; the tool rail sticks to the bottom and the photo keeps at least 40 % of the height | The photo was about 95 px tall at 375x667 | the narrow rules in app.css and editor.css |
+| With cloud refine on, arriving on a photo (or switching it on while one is open) waits for Run AI Edit | A send and a charge need a click | the arrival wait in photo.js |
+| Photo needs both cloud settings; AUTOEDIT_ALLOW_CLOUD alone no longer sends from Photo (Folder runs unchanged) | The pill read On this computer while previews were sent | the decider line in options() in photo.js |
+| A change of view without an edit renders nothing new; Explain still follows Settings and makes one call | A view is not an edit; local steps would describe a different edit | the per-framing cache in photo.js |
+| Light lists result.global_settings and Regions reads result.masks, with your own changes marked | result.adjustments holds only directed changes, which the tickets had wrong | the two lists in photo.js and photo_tools.js |
+| A RAW's companion JPEG is left out of all photos and of Tick all | Edit N must edit the photos it counts | actOn() in main.js and tickAll in folder.js |
+| The plan's defaults stand for decisions 9-12 and 14-20 | No answer was needed to build them | each is listed above with its reason |
+| Fonts were not downloaded; ticket 15 stays open | A download needs your yes | nothing to reverse |
 
 ## Photos and data
 

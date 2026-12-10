@@ -1,5 +1,5 @@
 // Scenes across a folder (F68): the names a photographer reads, and what a tile, the Scene filter and
-// Automatic edit's result say about the scene an export used. No imports: three screens load this file.
+// the inspector say about the scene an export used. No imports: Folder and Photo load this file.
 
 // The Scene field's choices, in its order. '' lets AutoEdit detect the scene.
 export const SCENES = [['', 'Detect automatically'], ['sunset', 'Sunset'], ['twilight', 'Twilight'], ['daylight', 'Daylight'],
@@ -8,7 +8,7 @@ const NAMES = { ...Object.fromEntries(SCENES), night: 'Night' };
 export const sceneName = scene => NAMES[scene || ''] || scene;
 
 // How Auto reached a scene it was not sure of, the most doubtful first. The Unsure entry of the
-// filter, the order inside a scene and Automatic edit's list all read this one list.
+// filter and the order inside a scene read this one list.
 export const UNSURE = ['broader', 'default', 'neighbours'];
 const HOW = {   // how the scene was reached: [on the tile, as a sentence]
   broader: ['unsure', 'Auto could not tell the light, so it used the broader scene.'],
@@ -34,7 +34,7 @@ export function noteScene(file, from) {
 export function sceneLine(file, chosen) {
   const want = chosen || '', used = file.sceneUsed || '', mine = file.sceneHow === 'user';
   if (want ? !(mine && used === want) : mine) {
-    return { text: sceneName(want) + ' · not exported yet',
+    return { pending: true, text: sceneName(want) + ' · not exported yet',
       title: (want ? 'Scene set to ' + sceneName(want) + ', not exported yet.' : 'The scene is detected again from the next edit on.')
         + (used ? ' The export used ' + sceneName(used) + (mine ? ', set by you.' : '.') : '') };
   }
@@ -65,3 +65,25 @@ export const sceneMatch = (file, filter) => !filter
 // For Array.prototype.sort, which is stable: the unsure photos first, the rest in the order given.
 const rank = file => { const at = UNSURE.indexOf(file.sceneHow); return at < 0 ? UNSURE.length : at; };
 export const unsureFirst = (a, b) => rank(a) - rank(b);
+
+// The colour a region is drawn in, never the accent (F78): { name: 'var(--region-N)' }.
+const REGION = new Map([['sky', 1], ['building', 2], ['trees', 3], ['foliage', 3], ['roof', 4], ['snow', 5], ['tower', 6], ['water', 7], ['skin', 8]]);
+export function regionColors(names) {
+  const taken = new Set(names.map(n => REGION.get(n))), all = [1, 2, 3, 4, 5, 6, 7, 8];
+  const spare = all.filter(i => !taken.has(i)), pool = spare.length ? spare : all;
+  // ponytail: past eight, two regions share a colour; their names tell them apart.
+  let next = 0;
+  return Object.fromEntries([...new Set(names)].map(n => [n, 'var(--region-' + (REGION.get(n) || pool[next++ % pool.length]) + ')']));
+}
+
+// The name a person reads for an engine op, wherever adjustments are listed.
+const OP_NAMES = { temp: 'Temperature', shadows_ev: 'Shadow lift', burn_ev: 'Burn', curve: 'Tone curve', highlight_rolloff: 'Highlight roll-off',
+  hsl_skin_sat: 'Skin saturation', hsl_green_sat: 'Green saturation', hsl_green_lum: 'Green luminance', hsl_blue_sat: 'Blue saturation',
+  grade_shadows_temp: 'Shadow colour temperature', grade_shadows_tint: 'Shadow colour tint',
+  grade_highlights_temp: 'Highlight colour temperature', grade_highlights_tint: 'Highlight colour tint',
+  denoise: 'Noise reduction', denoise_stars: 'Noise reduction, stars spared', sharpen: 'Sharpening', sharpen_stars: 'Sharpening, stars spared',
+  hot_pixels: 'Stuck pixels', lut: 'LUT' };
+export const opName = op => {
+  const t = OP_NAMES[op] || String(op).replaceAll('_', ' ').replace(/^bw\b/, 'B&W');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};

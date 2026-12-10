@@ -649,14 +649,15 @@ cache). It warns when the digest of the config files differs from the batch's, a
 
 ## 15. The web app (`web/`)
 
-Automatic edit and Photo editor call the same local pipeline. The latter opens an original
-first, then keeps the comparison canvas in place across AI Edit, Adjust, Isolate, Learn and Ask
-Gemini. Fine-tune hands the current uncropped working picture to the pinned LightCraft renderer.
+The app has three levels, Projects, Folder and Photo, over one local pipeline. **Edit a folder
+automatically…** on Projects is a sheet whose job Folder follows. Photo opens an original
+first, then keeps the comparison canvas in place across AI Edit, Regions, Light, Crop, Looks,
+Fine-tune, Explain and Ask Gemini. Fine-tune hands the current uncropped working picture to the pinned LightCraft renderer.
 `web/editor_files.py` prepares an upright 16-bit sRGB TIFF for non-browser formats or an edited
 stage. `web/manual_stage.py` stores versioned native settings by content checksum beside the photo
 project. An export receipt ties the native full-size render to its source, manual edit and preview
 revision. AutoEdit applies final output settings and writes the sidecar. Automatic batch and CLI
-exports, `autoedit adjust` included, direct photos with manual edits to Photo editor. A photo's
+exports, `autoedit adjust` included, direct photos with manual edits to Photo. A photo's
 saved Hide is added on the server to every picture made for the native renderer. A single-photo
 export (`emit.single_output_paths`) replaces only that photo's earlier export: never a file
 without an AutoEdit sidecar, and never another photo's export of the same name.

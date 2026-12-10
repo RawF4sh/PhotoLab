@@ -1,6 +1,6 @@
 # 01. The Safelight tokens
 
-Status: ready-for-agent
+Status: done
 Spec: [F78](../F78-darkroom-workspace.md), Direction › Tokens
 Who: Builder (Sonnet, medium)
 Rests on: decision 1 (approved), decision 7 (the light theme keeps today's colours for now),
@@ -72,3 +72,9 @@ and nothing is renamed. The light theme looks exactly as it does today.
 - No git writes: the owner gets a commit block.
 
 ## Comments
+
+Done 2026-12-10. The tokens and the bar are in `app.css`, with one changelog entry. Both suites pass
+(1575 passed and 5 skipped with the system Python, 1580 passed in the project's environment), and the
+stub batch edits both test photos. In the app: the dark bar and page have the new colours and primary
+buttons are amber with dark text; light looks as before; nothing overflows at 375 px. A Checker
+reviews it together with tickets 02 and 03.

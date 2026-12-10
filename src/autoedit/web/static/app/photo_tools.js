@@ -2,22 +2,29 @@
 import { el, api, state, nice, openSheet, toast } from './main.js';
 import { getPhoto, updatePhoto } from './project.js';
 import { changesPanel, checkStepCapacity, selectedChanges } from './edit_steps.js';
-import { assistantOptions, setAssistantConsent, setAssistantKey } from './settings.js';
+import { opName, regionColors } from './scenes.js';
+import { assistantOptions, openSettings, setAssistantConsent, setAssistantKey } from './settings.js';
 
 const IMAGE = /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/;
 const round = n => Math.round(n * 10000) / 10000;
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const button = (label, click, attrs = {}) => el('button', { type: 'button', ...attrs, on: { click } }, label);
-const valueText = (op, value) => value === 0 ? 'No added change' : (value > 0 ? '+' : '') + Number(value.toFixed(2)) + (['exposure','shadows_ev','burn_ev'].includes(op) ? ' EV' : '');
+const valueText = (op, value) => value === 0 ? 'No added change' : (value > 0 ? '+' : '-') + (Math.abs(value) < 0.005 ? '<0.01' : Number(Math.abs(value).toFixed(2))) + (['exposure','shadows_ev','burn_ev'].includes(op) ? ' EV' : '');
 
-export function createPhotoTools({ path, frame, displayImage, request, alive, onMode, refresh }) {
+const pct = x => { const n = (+x || 0) * 100; return (n < 10 && n !== 0 ? n.toFixed(1).replace(/\.0$/, '') : Math.round(n)) + ' %'; };
+
+export function createPhotoTools({ path, frame, displayImage, request, alive, onMode, refresh, onMasks }) {
   let mode = 'none', selected = '', finding = '', answer = null, definitions = [], objects = [], decoded = new Map();
   let decodeGeneration = 0, sourceReady = false, stroke = null, cropStart = null, cropDraft = null, aspect = 0;
   let nativeController = null, assistController = null, proposal = null, proposalSignature = '', appliedSuggestion = null, disposed = false;
+  let asking = false, serverKey = false, showAll = false, regionsOpen = false;
+  const rows = new Map(), pins = new Map();
+  let stepMasks = [], stepColors = {}, stepGeneration = 0;   // Explain's chosen step
   const overlay = el('div', { class: 'editor-source-overlay', 'aria-hidden': 'true' });
-  const selection = el('div', { class: 'editor-selected-mask' }), brush = el('canvas', { class: 'editor-brush' });
+  const regions = el('canvas', { class: 'editor-regions' }), brush = el('canvas', { class: 'editor-brush' });
+  const pinLayer = el('div', { class: 'editor-pins', hidden: true });   // outside the aria-hidden overlay: pins have names
   const crop = el('div', { class: 'editor-crop-box', hidden: true });
-  overlay.append(selection, brush, crop); frame.append(overlay);
+  overlay.append(regions, brush, crop); frame.append(overlay, pinLayer);
   const ui = {}, changes = changesPanel(path);
   let previewSignature = '';
   const active = () => !disposed && alive();
@@ -40,15 +47,58 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
     if (sourceMode()) ui.sourceNote.textContent = 'Uncropped source view. Changes use the original photo’s coordinates.';
     else ui.sourceNote.textContent = '';
   }
+  const colorsOf = () => regionColors([...(answer?.mask_overlays || []), ...objects.filter(o => o.found !== false)].map(o => o.name));
+  const foundObjects = () => objects.filter(o => o.found !== false);
+  // ponytail: one pass over every shown pixel per region on each repaint; cache the outlines if it ever lags.
+  function outline(context, mask, color, width, height) {
+    const inside = (x, y) => mask.pixels[(Math.floor(clamp(y, 0, height - 1) * mask.height / height) * mask.width
+      + Math.floor(clamp(x, 0, width - 1) * mask.width / width)) * 4 + 3] > 127;
+    context.fillStyle = typeof getComputedStyle === 'function' ? getComputedStyle(frame).getPropertyValue(color.slice(4, -1)).trim() : color;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++)
+      if (inside(x, y) && !(inside(x - 1, y) && inside(x + 1, y) && inside(x, y - 1) && inside(x, y + 1))) context.fillRect(x, y, 1, 1);
+  }
+  // Masks are in source coordinates: nothing is drawn over a cropped or turned picture.
   function paintSelection() {
-    selection.style.maskImage = selection.style.webkitMaskImage = '';
-    selection.hidden = !['select', 'add', 'subtract'].includes(mode) || !sourceReady || !selected;
-    const object = objects.find(o => o.name === selected);
-    if (!selection.hidden && object && IMAGE.test(object.alpha || '')) {
-      selection.style.maskImage = selection.style.webkitMaskImage = 'url("' + object.alpha + '")';
-    } else selection.hidden = true;
-    frame.classList.toggle('mask-only', !!ui.maskOnly?.checked && !selection.hidden);
+    const aligned = !!answer && answer.coordinate_space === 'source' && displayed();
+    const mask = aligned && ['select', 'add', 'subtract'].includes(mode) && foundObjects().some(o => o.name === selected) && decoded.get(selected);
+    const maskOnly = !!ui.maskOnly?.checked && !!mask;
+    frame.classList.toggle('mask-only', maskOnly);
+    pinLayer.hidden = !(aligned && regionsOpen && ['none', 'select'].includes(mode));
+    for (const [name, pin] of pins) pin.setAttribute('aria-pressed', String(name === selected));
+    const context = regions.getContext?.('2d');
+    if (context) {
+      const width = regions.width = Math.max(1, frame.clientWidth || 0), height = regions.height = Math.max(1, frame.clientHeight || 0);
+      const colors = colorsOf();
+      if (mask) {
+        if (!maskOnly) { context.fillStyle = 'rgb(8 8 9 / .58)'; context.fillRect(0, 0, width, height); }
+        context.globalCompositeOperation = maskOnly ? 'source-over' : 'destination-out';
+        context.drawImage(mask.image, 0, 0, width, height);
+        if (maskOnly) { context.globalCompositeOperation = 'source-in'; context.fillStyle = '#fff'; context.fillRect(0, 0, width, height); }
+        context.globalCompositeOperation = 'source-over';
+      }
+      if (aligned && mode !== 'crop' && !maskOnly) for (const o of foundObjects()) {
+        const each = decoded.get(o.name);
+        if (each && (showAll || (mask && o.name === selected))) outline(context, each, colors[o.name], width, height);
+      }
+      // These come with the picture of their step, in its frame, so a crop does not matter.
+      for (const each of stepMasks) outline(context, each, stepColors[each.name], width, height);
+    }
     paintCrop();
+  }
+  function paintPins() {
+    pinLayer.replaceChildren(); pins.clear();
+    const colors = colorsOf();
+    for (const object of foundObjects()) {
+      const at = decoded.get(object.name)?.center; if (!at) continue;
+      const name = nice(object.label || object.name), dot = el('i', { class: 'editor-dot' });
+      dot.style.backgroundColor = colors[object.name];
+      const pin = button('', () => choose(object.name), { class: at[0] > .75 ? 'editor-pin flip' : 'editor-pin', tabIndex: -1,
+        'aria-label': 'Select ' + name + ', ' + pct(object.coverage) + ' of the photo', 'aria-pressed': String(selected === object.name) });
+      pin.replaceChildren(dot, el('span', null, name));
+      pin.addEventListener('pointerdown', event => event.stopPropagation());   // not a hold, pan or split drag
+      pin.style.left = at[0] * 100 + '%'; pin.style.top = at[1] * 100 + '%';
+      pins.set(object.name, pin); pinLayer.append(pin);
+    }
   }
   function choose(name) {
     selected = name; if (!sourceMode() || mode === 'crop') setMode('select');
@@ -59,6 +109,7 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
   function objectPanel() {
     ui.objectNote = el('p', { class: 'fine', role: 'status' }, 'Objects appear after the first preview.');
     ui.objectModeNote = el('p', { class: 'fine', hidden: true });
+    ui.setup = button('Set up object selection', () => openSettings('setup'), { class: 'line', hidden: true });
     ui.objectName = el('input', { id: 'find_object', type: 'text', maxLength: 120, placeholder: 'e.g. jacket or bouquet', autocomplete: 'off' });
     const find = el('form', { class: 'editor-find-object', on: { submit: event => {
       event.preventDefault(); const raw = ui.objectName.value, name = raw.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -82,6 +133,8 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
     ui.add = button('Add to selection', () => setMode('add'), { class: 'line', disabled: true, 'aria-pressed': 'false' });
     ui.subtract = button('Subtract', () => setMode('subtract'), { class: 'line', disabled: true, 'aria-pressed': 'false' });
     ui.maskOnly = el('input', {type:'checkbox', on:{change:paintSelection}});
+    ui.showAll = button('Show all', () => onMasks?.(), { class: 'line', 'aria-pressed': 'false' });
+    ui.regionInfo = el('div', { class: 'editor-region-info' });
     ui.radius = el('input', { type: 'range', min: .002, max: .2, step: .002, value: .035, 'aria-label': 'Brush size' });
     ui.radiusValue = el('output', { class: 'num' }, '3.5%');
     ui.radius.addEventListener('input', () => { ui.radiusValue.textContent = (+ui.radius.value * 100).toFixed(1) + '%'; });
@@ -92,19 +145,23 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
       if (!selected) return; const p = getPhoto(path), regions = { ...(p.region_settings || {}) }, masks = { ...(p.mask_refinements || {}) };
       delete regions[selected]; delete masks[selected]; selected = finding = ''; updatePhoto(path, { region_settings: regions, mask_refinements: masks });
     }, { class: 'link' });
-    ui.objectSection = el('details', { class: 'editor-tool' }, el('summary', null, 'Objects & selections'), ui.objectNote, ui.objectModeNote,
-      find, ui.select, ui.draw, ui.objectList, el('label', {class:'check'}, ui.maskOnly, 'Mask only'), ui.regionTitle, ui.regionSliders,
+    ui.objectSection = el('section', { class: 'editor-tool' }, ui.objectNote, ui.objectModeNote, ui.setup,
+      find, ui.select, ui.draw, ui.objectList,
+      el('div', { class: 'editor-history' }, ui.showAll, el('label', {class:'check'}, ui.maskOnly, 'Mask only')),
+      ui.regionTitle, ui.regionInfo, ui.regionSliders, reset,
       el('div', { class: 'editor-history' }, ui.add, ui.subtract),
       el('div', { class: 'sl' }, el('div', { class: 'row' }, el('span', null, 'Brush size'), ui.radiusValue), ui.radius),
-      el('div', { class: 'editor-history' }, reset, button('Done selecting', () => setMode('none'), { class: 'line' })));
+      button('Done selecting', () => setMode('none'), { class: 'line' }),
+      el('p', { class: 'fine' }, 'Brushes correct the selection on the uncropped frame. A found region is never widened by guesswork.'));
     return ui.objectSection;
   }
+  const markYours = (input, value) => { for (const n of [input, value]) n.classList.toggle('yours', +input.value !== 0); };
   function regionControls() {
     if (!definitions.length || ui.regionSliders.childNodes.length) return;
     for (const def of definitions) {
       const id = 'region_' + def.op, value = el('output', { class: 'num' });
       const input = el('input', { type: 'range', id, min: def.min, max: def.max, step: def.step, disabled: true, value: 0 });
-      input.addEventListener('input', () => { value.textContent = valueText(def.op, +input.value); });
+      input.addEventListener('input', () => { value.textContent = valueText(def.op, +input.value); markYours(input, value); });
       input.addEventListener('change', () => {
         if (!selected) return;
         const regions = { ...(getPhoto(path).region_settings || {}) }, ops = { ...(regions[selected] || {}) };
@@ -117,10 +174,17 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
     }
   }
   function paintObjectList() {
-    ui.objectList.replaceChildren();
-    for (const object of objects) ui.objectList.append(button(nice(object.label || object.name), () => choose(object.name), {
-      class: 'line', 'aria-pressed': String(selected === object.name), disabled: object.found === false,
-      title: object.found === false ? 'Not found in this photo' : 'Select ' + nice(object.label || object.name) }));
+    ui.objectList.replaceChildren(); rows.clear();
+    const colors = colorsOf();
+    for (const object of foundObjects()) {
+      const dot = el('i', { class: 'editor-dot', 'aria-hidden': 'true' });
+      dot.style.backgroundColor = colors[object.name];
+      const row = button('', () => choose(object.name), { class: 'line', 'aria-pressed': String(selected === object.name) });
+      row.replaceChildren(dot, el('span', null, nice(object.label || object.name)), el('span', { class: 'mono' }, pct(object.coverage)));
+      rows.set(object.name, row); ui.objectList.append(row);
+    }
+    for (const object of objects.filter(o => o.found === false))
+      ui.objectList.append(el('p', { class: 'fine' }, nice(object.label || object.name) + ' · not in this photo'));
     const chosen = objects.find(o => o.name === selected);
     ui.draw.hidden = !((selected && chosen?.found === false) || !objects.some(o => o.found !== false));
     if (selected && chosen?.found === false) note(nice(selected) + ' was not found. Try another name or draw an oval selection.');
@@ -129,10 +193,29 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
     else if (!objects.some(o => o.found !== false)) note('No objects were found. Automatic object selection needs the region finder; whole-photo controls and oval marks still work.');
     else note('Choose a detected object below, or select it on the uncropped photo.');
   }
+  // The selected region, from the answer on screen. `masks` is what was rendered there, the user's own changes included.
+  function paintRegionInfo() {
+    ui.regionInfo.replaceChildren();
+    if (!selected || !foundObjects().some(o => o.name === selected)) return;
+    const result = answer?.result || {}, lum = list => (list || []).find(r => r.name === selected)?.lum;
+    const before = lum(result.region_stats), after = lum(result.post_region_stats);
+    if (Number.isFinite(before) && Number.isFinite(after))
+      ui.regionInfo.append(el('p', { class: 'mono' }, 'Brightness ' + before.toFixed(2) + ' → ' + after.toFixed(2)));
+    const done = (result.masks || []).filter(m => m.target === selected).flatMap(m => Object.entries(m.ops || {})).filter(([, x]) => typeof x === 'number' && x !== 0);
+    if (done.length) {
+      ui.regionInfo.append(el('h3', null, 'What AutoEdit did here'), el('ul', { class: 'editor-set num' },
+        ...done.map(([op, x]) => el('li', null, (definitions.find(d => d.op === op)?.name || opName(op)) + ' ' + valueText(op, x)))));
+      if ((result.adjustments || []).some(a => a.target === selected && a.scope !== 'look'))
+        ui.regionInfo.append(el('p', { class: 'fine' }, 'Includes your changes here.'));
+    }
+    const said = (answer?.walkthrough || []).filter(w => w.target === selected).flatMap(w => w.sources || []);
+    if (said.length) ui.regionInfo.append(el('h3', null, 'Your change'), ...said.map(text => el('p', null, el('q', null, text))));
+  }
   function sync() {
     if (!ui.objectList) return;
     changes.sync(previewSignature === photoSignature() ? answer : null);
-    if (ui.consent) ui.consent.checked = !!assistantOptions().allow_cloud;
+    ui.consent.checked = !!assistantOptions().allow_cloud; if (globalThis.document?.activeElement !== ui.key) ui.key.value = assistantOptions().api_key || '';   // not under the typing
+    paintAsk();
     const p = getPhoto(path), found = objects.some(o => o.name === selected && o.found !== false);
     ui.select.setAttribute('aria-pressed', String(mode === 'select'));
     for (const [name, control] of [['add', ui.add], ['subtract', ui.subtract]]) { control.disabled = !found; control.setAttribute('aria-pressed', String(mode === name)); }
@@ -140,30 +223,52 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
     for (const [op, controls] of Object.entries(ui.regionControls)) {
       controls.input.disabled = !found; controls.input.value = (p.region_settings || {})[selected]?.[op] || 0;
       controls.value.textContent = valueText(op, +controls.input.value); controls.input.setAttribute('aria-valuetext', controls.value.textContent);
+      markYours(controls.input, controls.value);
     }
-    for (const b of ui.objectList.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.textContent === nice(objects.find(o => o.name === selected)?.label || selected)));
+    for (const [name, row] of rows) row.setAttribute('aria-pressed', String(name === selected));
+    paintRegionInfo();
     const geo = currentGeometry(); ui.angle.value = geo.angle || 0; ui.angleValue.textContent = Number(geo.angle || 0).toFixed(1) + '°';
     const box = geo.crop || [0, 0, 1, 1];
     ui.cropNumbers.forEach((input, i) => { input.value = Math.round(box[i] * 1000) / 10; });
     if (proposal && photoSignature() !== proposalSignature) { proposal = null; ui.proposal.replaceChildren(); ui.assistStatus.textContent = 'The photo changed. Ask again for a suggestion based on this edit.'; }
     if (appliedSuggestion && photoSignature() === appliedSuggestion.before) ui.assistStatus.textContent = 'Suggestion undone. Your previous edit is restored.';
-    else if (appliedSuggestion && photoSignature() === appliedSuggestion.after) ui.assistStatus.textContent = 'Applied to the Changes list.';
+    else if (appliedSuggestion && photoSignature() === appliedSuggestion.after) ui.assistStatus.textContent = 'Applied to Your changes.';
     paintSelection();
+  }
+  async function decodeMask(alpha) {
+    const image = new Image();
+    try {
+      image.src = alpha; await image.decode();
+      const canvas = document.createElement('canvas'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d', { willReadFrequently: true }); context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let sum = 0, x = 0, y = 0;
+      for (let i = 3; i < pixels.length; i += 4) {
+        const a = pixels[i]; if (!a) continue;
+        const at = (i - 3) / 4; sum += a; x += a * (at % canvas.width + .5); y += a * (Math.floor(at / canvas.width) + .5);
+      }
+      return { width: canvas.width, height: canvas.height, pixels, image, center: sum ? [x / sum / canvas.width, y / sum / canvas.height] : null };
+    } catch (_) { return null; /* The keyboard list remains available when a mask image cannot be decoded. */ }
+  }
+  async function outlineRegions(names, overlays = []) {
+    const generation = ++stepGeneration, masks = [];
+    stepColors = regionColors(overlays.map(o => o.name));
+    if (stepMasks.length) { stepMasks = []; paintSelection(); }
+    for (const o of overlays.filter(o => names.includes(o.name) && IMAGE.test(o.alpha || ''))) {
+      const mask = await decodeMask(o.alpha);
+      if (mask) masks.push({ ...mask, name: o.name });
+    }
+    if (masks.length && active() && generation === stepGeneration) { stepMasks = masks; paintSelection(); }
   }
   async function decodeObjects(list, generation) {
     const masks = new Map();
     for (const object of list) {
       if (!active() || generation !== decodeGeneration) return;
       if (!IMAGE.test(object.alpha || '') || object.found === false) continue;
-      const image = new Image();
-      try {
-        image.src = object.alpha; await image.decode();
-        const canvas = document.createElement('canvas'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
-        const context = canvas.getContext('2d', { willReadFrequently: true }); context.drawImage(image, 0, 0);
-        masks.set(object.name, { width: canvas.width, height: canvas.height, pixels: context.getImageData(0, 0, canvas.width, canvas.height).data });
-      } catch (_) { /* The keyboard list remains available when a mask image cannot be decoded. */ }
+      const mask = await decodeMask(object.alpha);
+      if (mask) masks.set(object.name, mask);
     }
-    if (active() && generation === decodeGeneration) decoded = masks;
+    if (active() && generation === decodeGeneration) { decoded = masks; paintPins(); paintSelection(); }
   }
   function acceptPreview(j) {
     if (!active()) return;
@@ -176,7 +281,7 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
       finding = '';
     }
     const stub = (j.result?.audit?.run_config?.backend || state.finder) === 'stub';
-    ui.objectModeNote.hidden = !stub; ui.objectModeNote.textContent = stub ? 'These are approximate demo regions. Precise object outlines need the local model.' : '';
+    ui.objectModeNote.hidden = ui.setup.hidden = !stub; ui.objectModeNote.textContent = stub ? 'These are approximate demo regions. Precise object outlines need the local model.' : '';
     regionControls(); paintObjectList(); sync();
     decodeObjects(objects, ++decodeGeneration);
     if (sourceMode() && !sourceReady) note('Opening the uncropped photo…');
@@ -246,17 +351,20 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
     ui.angle.addEventListener('change', () => updatePhoto(path, { photo_geometry: { ...currentGeometry(), angle: +ui.angle.value } }));
     ui.cropNumbers = ['Left', 'Top', 'Right', 'Bottom'].map((name, i) => el('input', { type: 'number', min: 0, max: 100, step: .1, value: i < 2 ? 0 : 100, 'aria-label': name + ' crop edge in percent',
       on: { change: () => { const values = ui.cropNumbers.map(n => +n.value / 100); if (values.every(Number.isFinite) && values.every(n => n >= 0 && n <= 1)) commitCrop(values); else sync(); } } }));
-    return el('details', { class: 'editor-tool' }, el('summary', null, 'Crop & straighten'), ui.cropNote,
-      button('Draw crop on photo', () => setMode('crop'), { class: 'line' }),
+    return el('section', { class: 'editor-tool' }, el('h3', null, 'Crop & straighten'),
       el('label', { htmlFor: 'crop_aspect' }, 'Aspect'), ui.aspect,
+      button('Draw crop on photo', () => setMode('crop'), { class: 'line' }), ui.cropNote,
+      el('h3', null, 'Edges, in percent of the frame'),
       el('div', { class: 'editor-crop-edges' }, ...ui.cropNumbers.map((input, i) => el('label', null, ['Left %', 'Top %', 'Right %', 'Bottom %'][i], input))),
       el('div', { class: 'sl' }, el('div', { class: 'row' }, el('label', { htmlFor: 'crop_angle' }, 'Angle'), ui.angleValue), ui.angle),
       el('div', { class: 'editor-history' }, button('Preview framing', () => setMode('none'), { class: 'line' }),
-        button('Reset framing', () => { updatePhoto(path, { photo_geometry: undefined }); ui.aspect.value = '0'; aspect = 0; setMode('none'); }, { class: 'link' })));
+        button('Reset framing', () => { updatePhoto(path, { photo_geometry: undefined }); ui.aspect.value = '0'; aspect = 0; setMode('none'); }, { class: 'link' })),
+      el('p', { class: 'fine' }, 'Rotation trims the edges that have no picture. It does not fill them in.'),
+      el('p', { class: 'fine' }, 'Fine-tune has its own crop, for that stage only.'));
   }
   function stop(event) { event.preventDefault(); event.stopImmediatePropagation(); }
   function down(event) {
-    if (event.button !== 0 || ['none', 'mark', 'neutral'].includes(mode)) return;
+    if (event.button !== 0 || ['none', 'mark', 'neutral'].includes(mode) || event.target.closest?.('.editor-pin')) return;
     stop(event); if (!sameView()) { note('Wait for the current view before placing a selection.'); return; }
     const p = point(event); if (!p) return;
     if (mode === 'select') { const name = hit(p); if (name) choose(name); else note(decoded.size ? 'No detected object at this point. Choose from the list or try another area.' : 'The masks are still loading. You can select an object from the list.'); }
@@ -338,7 +446,7 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
       proposal = null; appliedSuggestion = null;
       updatePhoto(path, { edit_steps: steps, local_only: true });
       appliedSuggestion = { before, after: photoSignature() };
-      ui.assistStatus.textContent = 'Applied to the Changes list.'; ui.proposal.replaceChildren();
+      ui.assistStatus.textContent = 'Applied to Your changes.'; ui.proposal.replaceChildren();
     }, { class: 'primary', disabled: !selected.size });
     const rows = response.proposal.changes.map((change, index) => {
       const checkbox = el('input', { type: 'checkbox', checked: true, on: { change: event => {
@@ -347,7 +455,7 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
       } } });
       const target = change.target === 'photo' ? 'Whole photo' : nice(change.target);
       const offsets = Object.entries(change.ops).map(([op, value]) =>
-        (definitions.find(def => def.op === op)?.name || nice(op)) + ' ' + valueText(op, value));
+        (definitions.find(def => def.op === op)?.name || opName(op)) + ' ' + valueText(op, value));
       return el('li', null, el('label', { class: 'check' }, checkbox, change.label),
         el('small', null, target + ' · ' + offsets.join(', ')), change.why ? el('p', { class: 'fine' }, change.why) : null);
     });
@@ -357,10 +465,17 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
     ui.proposal.append(el('p', null, response.proposal.explanation), el('ul', { class: 'editor-proposal-list' }, ...rows),
       el('div', { class: 'editor-history' }, apply, dismiss));
   }
+  // Ask needs the tick and a key: one typed this session, or the server's own.
+  function paintAsk() {
+    const missing = [ui.consent.checked ? '' : 'tick the box above', assistantOptions().api_key || serverKey ? '' : 'add a Gemini API key'].filter(Boolean);
+    ui.ask.disabled = asking || !!missing.length;
+    ui.missing.hidden = !missing.length; ui.missing.textContent = missing.length ? 'To ask, ' + missing.join(' and ') + '.' : '';
+  }
   function assistPanel() {
     const style = el('select', {id:'gemini-brief'}, el('option', {value:'standard'}, 'Simple'));
     const key = el('input', {id:'gemini-session-key', type:'password', autocomplete:'off',
-      value:assistantOptions().api_key || '', on:{input:e => setAssistantKey(e.target.value)}});
+      value:assistantOptions().api_key || '', on:{input:e => { setAssistantKey(e.target.value); paintAsk(); }}});
+    ui.key = key;
     let catalogLoaded = false;
     const catalog = () => {
       if (catalogLoaded) return;
@@ -369,17 +484,19 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
         if (!active()) return;
         style.replaceChildren(...styles.map(s => el('option', {value:s.id}, s.label)));
         key.placeholder = has_server_key ? 'Server key available' : 'Gemini API key';
+        serverKey = !!has_server_key; paintAsk();
       }).catch(() => {catalogLoaded = false;});
     };
     style.addEventListener('focus', catalog);
     ui.assistPrompt = el('textarea', { id: 'assist_prompt', rows: 3, maxLength: 1200, placeholder: 'e.g. Keep the snow natural and warm the foreground', 'aria-label': 'Describe the edit you want' });
-    ui.consent = el('input', { type: 'checkbox', checked: !!assistantOptions().allow_cloud, on: { change: e => setAssistantConsent(e.target.checked) } });
+    ui.consent = el('input', { type: 'checkbox', checked: !!assistantOptions().allow_cloud, on: { change: e => { setAssistantConsent(e.target.checked); paintAsk(); } } });
+    ui.missing = el('p', { class: 'fine' }, 'To ask, tick the box above and add a Gemini API key.');
     ui.assistStatus = el('p', { class: 'fine', role: 'status' }); ui.proposal = el('div', { class: 'editor-proposal' });
-    ui.ask = button('Suggest changes', async () => {
+    ui.ask = button('Ask for suggestions', async () => {
       const prompt = ui.assistPrompt.value.trim();
       if (!ui.consent.checked) { ui.assistStatus.textContent = 'Allow the small preview to be sent before asking Gemini. Local controls remain available.'; return; }
       if (assistController) assistController.abort(); const controller = assistController = new AbortController();
-      const settings = assistantOptions(), start = photoSignature(); ui.ask.disabled = true; ui.assistStatus.textContent = 'Asking Gemini for proposed adjustments…'; proposal = null; appliedSuggestion = null; ui.proposal.replaceChildren();
+      const settings = assistantOptions(), start = photoSignature(); asking = true; paintAsk(); ui.assistStatus.textContent = 'Asking Gemini for proposed adjustments…'; proposal = null; appliedSuggestion = null; ui.proposal.replaceChildren();
       try {
         const j = await api('/assist', { ...request(), assist_prompt: prompt, assist_style:style.value || 'standard', allow_cloud: true,
           ...(settings.api_key ? { gemini_api_key: settings.api_key } : {}) }, { signal: controller.signal });
@@ -389,28 +506,36 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
         proposalSignature = start; ui.assistStatus.textContent = 'Select the changes you want to apply.';
         showProposal(j);
       } catch (e) { if (e.name !== 'AbortError' && active() && controller === assistController) ui.assistStatus.textContent = e.message; }
-      finally { if (active() && controller === assistController) ui.ask.disabled = false; }
-    }, { class: 'line' });
-    return el('details', { class: 'editor-tool', on:{toggle:catalog} }, el('summary', null, 'Ask Gemini'),
+      finally { if (active() && controller === assistController) { asking = false; paintAsk(); } }
+    }, { class: 'line', disabled: true });
+    catalog();
+    return el('section', { class: 'editor-tool' }, el('h3', null, '☁ Ask Gemini'),
+      el('p', { class: 'fine' }, 'Sent: a stripped preview of at most 512 pixels, your typed direction and the chosen brief, the names of the objects found, and numbers about the edit.'),
+      el('p', { class: 'fine' }, 'Never sent: full-resolution photos, paths, project data, the photo’s metadata.'),
+      el('p', { class: 'fine' }, 'A failure leaves your edit as it is.'),
       el('label',{htmlFor:'gemini-brief'},'Photographic brief'), style,
       el('label',{htmlFor:'assist_prompt'},'Your direction (optional)'), ui.assistPrompt,
-      el('details',null,el('summary',null,'Session key'),el('label',{htmlFor:'gemini-session-key'},'Gemini API key'),key), el('label', { class: 'check' }, ui.consent, ' Send a small preview and editing measurements to Gemini'), ui.ask, ui.assistStatus, ui.proposal);
+      el('label',{htmlFor:'gemini-session-key'},'Gemini API key'), key,
+      el('label', { class: 'check' }, ui.consent, ' Send a small preview and editing measurements to Gemini when I ask, for this session'), ui.ask, ui.missing, ui.assistStatus, ui.proposal);
   }
 
   const panels = [changes.panel, objectPanel(), framingPanel(), assistPanel()];
   ui.sourceNote = el('p', { class: 'fine editor-source-note', role: 'status' });
   for (const [name, fn] of [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', cancel], ['keydown', keys]]) frame.addEventListener(name, fn, true);
+  const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(() => paintSelection()) : null;
+  resized?.observe(frame);
   return {
-    panels, sourceNote: ui.sourceNote, acceptPreview, sync, setMode, sourceMode,
+    panels, sourceNote: ui.sourceNote, acceptPreview, sync, setMode, sourceMode, outlineRegions,
+    showMasks(on, open) { showAll = !!on; regionsOpen = !!open; ui.showAll.setAttribute('aria-pressed', String(showAll)); paintSelection(); },
     openObjects() {
-      ui.objectSection.open = true; setMode('select');
+      setMode('select');
       ui.objectName.focus({ preventScroll: true }); ui.objectSection.scrollIntoView({ block: 'nearest' });
     },
     imageReady() { sourceReady = !!answer && answer.coordinate_space === 'source' && displayed(); paintSelection(); if (sourceReady) paintObjectList(); },
     get mode() { return mode; }, get ready() { return !sourceMode() || sourceReady; },
     detailButton: () => button('Native detail', () => openDetail(), { class: 'line', title: 'Inspect matched original and edited pixels at native resolution' }),
     dispose() {
-      disposed = true; decodeGeneration++; nativeController?.abort(); assistController?.abort();
+      disposed = true; decodeGeneration++; resized?.disconnect(); nativeController?.abort(); assistController?.abort();
       for (const [name, fn] of [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', cancel], ['keydown', keys]]) frame.removeEventListener(name, fn, true);
     },
   };

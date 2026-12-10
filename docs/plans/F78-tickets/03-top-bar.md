@@ -1,6 +1,6 @@
 # 03. One top bar on every level
 
-Status: ready-for-agent
+Status: done
 Blocked by: 02
 Spec: [F78](../F78-darkroom-workspace.md), Information architecture (the last paragraph)
 Who: Builder (Sonnet, medium)
@@ -81,3 +81,5 @@ button, title row and gear. No screen's content changes.
 - No git writes: the owner gets a commit block.
 
 ## Comments
+
+Done 2026-12-10. Built by a Builder; both suites and the stub batch pass. The in-app walk found the Folder/Photo switch squeezed into the next button at 375 px; fixed with flex: none, and nothing overlaps or overflows now. Builder's choices: narrow screens show glyphs with accessible names, Automatic's title reads "Automatic edit", and narrow back from Folder goes to AutoEdit. A Checker reviews it with 01 and 02.

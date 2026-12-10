@@ -4,8 +4,8 @@ AutoEdit is a **local-first, open-vocabulary batch photo editor** with a full ph
 built around it: cull a shoot, edit it, review/label the results, build a training set, and learn
 your own look — all on your machine. AutoEdit's own editing is **non-generative**: it only moves
 bounded, explainable photographic sliders (exposure, tone, white balance, dehaze, region
-grades…). It never invents or replaces content. In Photo editor you can refine those decisions
-and draw masks. The spot tools in Adjust are yours to use by hand, and the exported sidecar
+grades…). It never invents or replaces content. In Photo you can refine those decisions
+and draw masks. The spot tools in Fine-tune are yours to use by hand, and the exported sidecar
 records every retouched spot.
 
 - **UI:** one local interface — `autoedit ui` in the browser at `http://127.0.0.1:8765/`, or `autoedit app` in a desktop window.
@@ -22,8 +22,8 @@ records every retouched spot.
 
 | Principle | What it means |
 |---|---|
-| **Local-first** | Run AI Edit and export work on-device. Ask Gemini sends a small preview and editing measurements after you allow it. |
-| **Non-generative automatic edits** | The local engine adjusts bounded photographic controls, then measures the result and rejects unsafe changes. Heal and Clone are available as manual tools in Adjust. |
+| **Local-first** | With the default settings, Run AI Edit and export work on-device. With cloud refine on in Settings, they send a small thumbnail and image measurements to your AI provider. Ask Gemini sends a small preview and editing measurements after you allow it. |
+| **Non-generative automatic edits** | The local engine adjusts bounded photographic controls, then measures the result and rejects unsafe changes. Heal and Clone are available as manual tools in Fine-tune. |
 | **Explainable** | Every photo gets a sidecar JSON with a human-readable "why" list: which rules fired, which gates acted, which intent/palette/reference applied. |
 | **Copy-only** | Culling and dataset building never move, rename, or delete your originals — they copy. |
 | **Rules are data** | Tuning lives in TOML (`configs/`), not Python. Add a stat in code, map it in config. |
@@ -193,7 +193,7 @@ Give AutoEdit a hero edit and it grades toward that look — **non-generative**,
   **dimension-independent**, so an arbitrary alpine reference (sunset, foggy, stormy, green valley,
   blue-sky) works even at a different crop/size. Bounded and gated like everything else.
 
-UI: **Develop → Reference** — load a reference photo + a match-strength slider. CLI: `--reference IMG`.
+UI: **Photo → Looks → Styles → Match a reference** — load a reference photo + a match-strength slider. CLI: `--reference IMG`.
 
 ---
 
@@ -293,14 +293,14 @@ scene, measured from finished photos.
   [--recursive] [--backend stub|sam3|auto]`. A finished photo is matched to its original by file
   name (`IMG_1.jpg`, `IMG_1_edit.jpg`). In the app: Tools › Your style › **Save a Style from your
   finished photos**. Leave **Finished photos** empty to use the photos of the folder that you
-  changed in Photo editor and exported since.
+  changed in Photo and exported since.
 - **What is measured:** each finished photo and Simple's edit of its original, on the same
   pixels: the frame, the sky and the land. Photos are grouped by the scene Auto reads from the
   original, or by `--scene`. A pair that was cropped, is not the same picture, cannot be read or
   is no landscape scene is left out and counted.
 - **What is written:** `targets.toml` and `styles.toml` in the profile. One goal per scene with
   at least 12 photos (`[save] min_photos`). Numbers, the label and the tables' names only.
-- **Use:** `--style NAME`, or **Local style**. Strength runs from 0 to 150 % and starts at
+- **Use:** `--style NAME`, or **Style**. Strength runs from 0 to 150 % and starts at
   100 %, as Auto's does. A scene without a goal of its own is edited as Auto edits it, and the
   sidecar and the scene note say so.
 - **Delete:** `autoedit style delete NAME`, or **Delete** beside the Style in Tools. A photo that
@@ -400,7 +400,7 @@ untested until 20 night photos have been through the tone gate and a blind sheet
 
 - **Browser:** `pip install -e '.[ui]'`, then `autoedit ui`. It opens `http://127.0.0.1:8765/`.
 - **Desktop window:** `pip install -e '.[app]'`, then `autoedit app`. It opens the same interface in a
-  native window. The port is stable for a given profile so the photo editor can reopen its library. On Linux it needs a GTK or Qt web view installed.
+  native window. The port is stable for a given profile so Fine-tune can reopen its library. On Linux it needs a GTK or Qt web view installed.
 - **Installed app:** a release's Windows installer or Linux AppImage, or for testers the macOS `.dmg`
   (README, Install). The same window as `autoedit app`, with no terminal and no Python to install.
   Step 1 of Settings › Object selection setup puts SAM 3's packages in `~/.cache/autoedit/packages`
@@ -408,120 +408,122 @@ untested until 20 night photos have been through the tone gate and a blind sheet
   `~/.cache/autoedit/app.log`.
 
 Light or dark follows the system. The photo always sits on the same mid grey. Esc and the back
-arrow (top left) go back one screen.
+arrow (top left) go back one level. The app starts on **Projects**: open a folder or a photo there,
+or edit a folder in one pass.
 
 ### Screens
 
-#### Start
+Three levels: **Projects**, **Folder** and **Photo**. Every screen has the same top bar: where you are (**Projects**, the folder, this screen; in a narrow
+window one back button), **Folder | Photo** (Photo returns to the one open last), the screen's own
+controls, then **On this Mac** / **On this computer** (**Cloud refine on** while that setting is on;
+it opens Settings), **Share**, **Tools** and the gear. Share, Tools and Folder | Photo show once a
+folder is open.
 
-Choose **Automatic edit** for finished files in one pass, or **Photo editor** to review and
-change an individual image. Both use the same local development engine.
+#### Projects
 
-#### Automatic edit
+The start screen. On the left: **Open folder…**, **Open photo…** and **Edit a folder
+automatically…**, then **This computer**: whether the optional object selection model is ready
+(**Selection setup** opens its steps), whether the Fine-tune editor is downloaded, and whether cloud
+refine is on.
 
-Choose a photo or folder, review the originals, then select **Run AI Edit & export**.
-The
-result screen shows each export: **Before** shows the original in its place, **Why** lists what the
-edit did, from the photo's `.autoedit.json` file, and the photo's name opens it in Photo editor. It lists the photos per scene and, under **Check the
-scene of N photos**, the ones Auto was not sure of. Each opens in Photo editor on **AI Edit**, where
-**Scene** corrects it. The gear controls the region finder, RAW development
-and output settings. Use **Match a reference photo** when you have a finished image you want to
-aim for. For a before/after screenshot use only the finished rendition. A photo with a saved
-LightCraft stage must finish in Photo editor so its manual work appears in the export.
-Under **Simple** or a saved Style, Automatic edit exports each photo on its own, so a photo comes
-out the same here, in Photo editor and from `autoedit run` on that one file. Under **Auto** it
-first evens the folder out, as **Edit N photos** does: each photo moves a little toward the photos
-like it (Settings › Batch › **Consistency**), so it can differ a little from the same photo edited
-alone.
-If AutoEdit closes during an export, choose the same folder again: the app says how far it got and
-offers **Finish it**, which edits the rest into the same folder.
+The main column has one card per folder you have opened (the last eight), newest first: pictures,
+photo counts, scenes, **Open project**, **Continue with** the last photo and **Show folder**. Below
+are the recent photos and **Try a sample set** (generated landscapes made locally without a
+download). A photo dropped on the window opens; a browser that cannot provide a local file
+path opens its own copy of it. A folder is opened with **Open folder…**.
 
-#### Photo editor
+Reopening a folder restores its editing project, including selection, individual changes and
+undo/redo history. After restarting AutoEdit, a card may say it cannot read the folder: **Choose
+folder again** and select the same folder to restore its saved edits. Canceling leaves the saved
+project untouched.
 
-Open a photo or a folder. A new photo opens on its original with **Adjust** selected. The tool
-choices stay on the left, or along the bottom on a narrow screen. **Photos** opens the folder
-filmstrip when you want to switch pictures.
+#### Edit a folder automatically…
 
-- **AI Edit** runs Simple on this computer. Choose **Run AI Edit** to see the result.
-  Drag **Before / After** across the photo or use the arrow keys on the divider. An individual
-  change can be adjusted, turned off or undone.
-- **Isolate** lets you select a detected object and adjust it. The overlay shows the affected
-  area. Refine a selection with the brush or place an area on the photo.
-- **Learn** opens the steps for this photo. Select a step to compare its effect or try it yourself. **Ask Gemini** sends a small preview
-  only after explicit permission and lets you review the proposed changes.
-- **Adjust** displays the LightCraft controls beside your photo, including the tone curve,
-  mixer, color wheels, crop, masks and spot tools. Return to Adjust after running AI Edit
-  to see the local edit with your manual adjustments applied. The first visit offers a verified
-  download of the pinned web editor (about 75 MB). Later use works offline.
-- In Adjust, **Inspect at 100%** opens the original at full resolution with the current
-  edits. Use it to check an eyelash, a mask boundary or shadow noise before export.
-- **Open photo** accepts a Canon CR2 directly. AutoEdit develops RAW files at preview size
-  for interaction and develops them again at full resolution for export. Your RAW stays on disk.
-  If a browser copy is cleared, pick the same original and the saved manual stage is restored.
-- In **Adjust**, **Before / After** compares the original with your finished edit. In **AI Edit**
-  it compares the original with the local edit, and **Learn** can compare individual steps.
-- **Export** saves the full-size result with its manual adjustments and decision sidecar in
-  AutoEdit Exports. The sidecar records changed controls, masks and retouched spots.
-  `autoedit run`, `autoedit adjust` and Automatic edit still direct photos with saved manual
-  adjustments to Photo editor for export.
+A sheet on **Projects**. It starts on the open folder, or on what you pick with **Choose folder**,
+**Choose photo** or **Try a sample set**, and lists the originals before anything runs. Choose a
+**Style**, optionally **Match a reference photo**, then **Run AI Edit & export**. The run stays on
+this computer whatever Settings say; the region finder, RAW development and output settings are the
+folder's. Exports go to a new `AutoEdit Exports/Automatic <date and time>` folder inside it, and
+originals are never changed. For a before/after screenshot use only the finished rendition.
 
-**AI Edit → Local style** offers **Simple**, **Auto** and each Style you saved from your finished
-photos (8b2a). It shows the photo's own style, or the folder's when the photo has none and the
-folder's is one of those. Choose **Auto**, then **Run AI Edit**.
-The sidebar shows the detected scene and whether Auto used Simple. Change **Scene** to correct it,
-choose **Detect automatically** to retry detection, or choose **Undo** to restore the previous edit.
-**Scene** is there under every style, and a scene you set goes with the preview and the export
-alike. Only Auto uses the finer scenes. The other styles tell people, landscape and other photos
-apart.
-Auto strength runs from 0% (Simple) through 100% (the scene goal) to 150%. Unreleased scenes use
-Simple at every strength. The Automatic workspace uses the same local styles for a whole folder.
+The sheet closes and **Folder** follows the run: progress, **Pause** and **Cancel** in the status
+line, then the counts, that export folder and **Show exports**. **Original | Edited** compares, a
+selected photo shows why it looks like this, **Scene › Unsure** collects the photos to check and
+**Review next** the flagged ones. A photo you then open for the first time starts from the style
+(and under **Auto** the shoot fit) the run used; one with edits of its own
+keeps them. A run under **Simple** records no style, so its photos open with the folder's.
+A photo with a saved Fine-tune stage must be exported from Photo so its manual work appears.
+The exports, marks and scenes are saved with the folder. The AI counts and lines, **Show exports**
+pointing at the run's folder and photos opening as the run edited them also come back after a reload
+or another folder, until a new run on this folder replaces them or you close AutoEdit.
+Under **Simple** or a saved Style each photo is exported on its own, so it comes out the same here,
+on Photo and from `autoedit run` on that one file. Under **Auto** the folder is first evened out, as
+**Edit N photos** does: each photo moves a little toward the photos like it (Settings › Batch ›
+**Consistency**), so it can differ a little from the same photo edited alone.
+If AutoEdit closes during an export, choose the same folder again: the sheet or the status line says
+how far it got and offers **Finish it**, which edits the rest into the same folder.
 
-For a private evaluation of provisional goals, use
-`autoedit run ./photos ./style-preview --style auto --auto-unreleased`. Add `--scene sunset`
-to test a known scene. The ordinary editor uses released goals only.
+#### Folder
 
-#### Folder workspace
+The grid of photos (RAW+JPEG pairs count as one), each shown whole with its name under it. A tile
+has a mark only for an exception or a run in progress: waiting, editing, needs review, failed. A
+photo with Fine-tune work reads **Finish in Photo**. The status line along the bottom holds progress
+and the result of a run. Above the grid:
 
-**Open photo**, **Open folder**, **Try a sample set**, and recent folders. The samples are generated
-landscapes made locally without a download. Your photos stay on this computer. Reopening a folder
-restores its editing project, including selection, individual changes and undo/redo history.
-After restarting AutoEdit, a recent folder may ask you to **Choose folder** again. Select the
-same folder to restore its saved edits. Canceling leaves the saved project untouched.
-Browser drag-and-drop uses a file picker when the browser cannot provide a local file path.
-The guided workspace shows the four editing steps and whether the optional object selection model is ready.
+- **Tick all in view** ticks every photo the filters show, on every page (not a
+  JPEG opened beside its RAW, which you tick by hand); **N ticked** and **Clear**
+  appear while any is ticked. A tick box shows when you point at or tab to a tile. A new folder has
+  none ticked, and a saved folder with every photo ticked opens with none.
+- **All**, **Needs review**, **Failed** filter the grid. **Review next** opens the first flagged or
+  failed photo and steps through them; **Review queue ×** shows all photos again.
+- **Original | Edited** shows each photo or its export, once something is exported.
 
-#### Folder (home)
-The grid of photos (RAW+JPEG pairs count as one) with a status dot on each tile: waiting, editing,
-done, look at this, failed. The side panel holds what applies to the whole folder:
+The panel on the right holds the folder's settings, the ticked photos or one selected photo; the
+row at its top switches between them. A click on a tile selects it, a second click (or a double
+click) opens it, and Esc clears the selection while the panel shows that photo. On a narrow window the panel is under the grid.
 
-- **Look**, **Surprise me** (six looks on the current photo), **Kind of photo**, **Strength**.
-- **What to change in every photo**: a sentence, for example "darken the sky".
+**Folder settings**:
+
+- **Style**, **Kind of photo**, **Look**, **Strength**, **Surprise me** (six looks on one photo).
+- **Changes for every photo**: a sentence, for example "darken the sky".
+- **Choose a recipe…** and **Plan a mixed folder**.
+- **Consistency** and **Same white balance**, as in Settings › Batch.
 - **Export as**: a preset (format, size, name, subfolder).
-- **Edit N photos**: edits the checked photos. Progress, Pause and Cancel sit under the grid. A
+
+**N ticked** has **Set scene**, the recipes, **Edit N photos** and **Clear**.
+
+**A selected photo** shows its status, **Open as a photo**, its scene and confidence with **Set
+scene**, why it looks like this (the review reason and the run's notes), the regions found with
+coverage and brightness before and after, what was looked for and not found, and the choices set
+for this photo alone.
+
+- **Edit N photos**: edits the ticked photos, or all of them when none is ticked. Progress, Pause
+  and Cancel sit in the status line, which afterwards gives the counts, the time the run took and
+  **Show exports**. A
   stopped run resumes. Photos that failed or need a look are listed, and one bad photo never stops the rest.
-  Under every style it first evens the checked photos out: each moves a little toward the photos
+  Under every style it first evens those photos out: each moves a little toward the photos
   like it (Settings › Batch › **Consistency**), so an export can differ a little from the same
   photo edited alone. If AutoEdit closes during a batch, open the same folder again: the app says how
   far it got and offers **Finish it**, which edits the rest into the same folder.
-- **Find**: type words ("snow lake") to filter by what is in the photos.
-- **Share** and **Tools** in the top bar; the gear opens Settings.
+- **Find by what is in the photos** (above the grid): type words ("snow lake") and press Enter to filter by what is in the photos.
 - The grid shows 100 photos per page. Shift-click checkboxes for a range; selections survive page
   changes. Capture-time groups appear when timestamps are available; these are time groups,
-  not a claim that every frame has the same composition. **Review** steps through flagged/failed photos.
+  not a claim that every frame has the same composition.
 - Per-photo looks, intensity, reference choices and adjustments also apply to **Edit N photos**.
-- Each tile names the scene its export used and how Auto came to it: nothing more when the photo
+- A selected photo names the scene its export used and how Auto came to it: nothing more when the photo
   showed its own light, **a guess** (daylight, because nothing said otherwise), **from
   neighbours** (the scene of the photos taken around it), **unsure** (Auto could not tell the
   light and used the broader scene) or **set by you**. A scene that is set and not exported yet
   reads **not exported yet**. Hover a tile for the whole sentence and for whether Simple or Auto
   made the edit.
-- **Scene**, beside **Show**, filters by the scene the exports used. **Unsure** collects the
+- **Scene**, above the grid, filters by the scene the exports used. **Unsure** collects the
   photos to check, and inside a scene those come first. A photo stays in its view after its
   scene is changed, until it is edited again.
 - **Set scene** sets the scene of the ticked photos in the current view, on every page of it, or
-  returns them to detection. The next edit uses it. **Undo** in the status line takes the change
+  of the one selected photo, or returns them to detection. The next edit uses it. **Undo** in the status line takes the change
   back for the photos that were not changed since. Set scene is off while a batch runs.
-- Open **Recipes** to apply a saved recipe to the ticked photos. Each tile shows its active
+- Open **Choose a recipe…** to apply a saved recipe to the ticked photos (**Apply to ticked photos** and
+  **Plan** are off while none is ticked). Each tile shows its active
   recipe names. For a mixed folder, add recipes to the order, then select **Plan**. Review the
   counts and missing objects before choosing **Apply plan**. The first match wins. Changing
   the order and planning again replaces the earlier assignment, and an empty order clears it.
@@ -533,65 +535,155 @@ done, look at this, failed. The side panel holds what applies to the whole folde
   fallback last. Failed files and missing objects are listed in the plan. A missing target gets a
   review mark on the photo.
 
-#### Guided photo
+#### Photo
 
-Click a tile to see the original. Arrow keys and the filmstrip move between originals. Choose
-**Preview AutoEdit** to generate the first edit, or **Resume guided edit** to reopen one with saved work.
-A photo marked for review or as failed, and every photo in the review queue, opens straight on its
-edit. The status line gives the reason, and a missing object is named in the Changes list.
+One workspace for one photo, whether you open it from a Folder tile or from Projects.
+The tool rail is on the left (along the bottom on a narrow screen), the photo in the middle with
+its views above it and **Say what to change** below it, the chosen tool's controls on the right,
+and the folder's filmstrip at the bottom. The top bar has previous and next, **Undo**, **Redo**
+and **Export…**.
 
-- A quick local preview arrives first, followed by a sharp preview (up to 2560 pixels). **Hold the photo
-  or press B** to see the original. Choose **Before / after** and drag directly across the image,
-  or use the divider's arrow keys. Home and End show the full after and before images.
-  **100% preview** shows one preview pixel per screen pixel; drag to pan. Exports use full resolution.
-- **Whole photo adjustments** has saved exposure, contrast, highlights, shadows, temperature, tint and
-  color controls. Zero means AutoEdit's automatic baseline; values add an adjustment to it.
-  Limits and safety checks still apply. **Undo**, **Redo** and **Reset photo** cover all photo changes.
-- **Targeted edits** opens **Objects & selections**, where you can select a found region and adjust it with the same seven controls. **Find
-  an object** requests a named concept such as "jacket". A missing object stays missing; no mask
-  is invented. **Add** and **Subtract** brushes correct the selection on the uncropped source
-  frame, with each stroke undoable. Stub selections are approximate demonstrations.
-- **Crop & straighten** offers aspect ratios, a movable crop and manual angle. Rotation trims
-  unsupported edges instead of filling them. Preview, save and batch use the same framing.
-- **Native detail** renders matching original/edited native-resolution crops. One image pixel
-  is one displayed pixel. It includes framing and finishing; export resizing and lossy encoding
-  are excluded. The ordinary **100% preview** remains limited to preview resolution.
-- **Ask Gemini** returns up to six named adjustments. Tick the ones you want and choose
-  **Apply selected**. They appear under **Changes**. If the photo changes before you apply
-  a suggestion, request a fresh suggestion. The accepted changes render locally after reopening.
-- In **Changes**, switch an entry off, adjust its **Amount**, or remove it. Manual sliders keep
+A photo with an edit of its own, one marked for review or as failed, and every photo in the review
+queue opens on its edit; the status line gives the reason. Another photo opens on its original with
+**Run AI Edit**. A photo with Fine-tune work opens on **Fine-tune**. With cloud refine on, no photo renders on
+arrival: **Run AI Edit** does, so browsing sends nothing, and Regions, Light, Crop, Looks, Explain and
+Ask Gemini wait for it.
+
+- A quick preview arrives first, followed by a sharp one (up to 2560 pixels). Above the photo choose
+  **Edited**, **Before / after** (drag across the image or use the divider's arrow keys; Home and
+  End show the full after and before images) or **Original**. **Hold the photo or press B** to see
+  the original for a moment. **Masks** shows the regions that were found. **100%** shows one preview
+  pixel per screen pixel; drag to pan. **Full resolution…** renders matching original and edited
+  crops at native resolution, with framing and finishing; export resizing and lossy encoding are
+  excluded.
+- Previews and export follow Settings, however the photo was opened. Cloud refine is on when **Edit
+  method** is LLM and **Allow cloud refine** is ticked; with either missing, Photo uses this
+  computer's rules. Turned on while a photo is open, it waits for **Run AI Edit**. What then sends:
+  - **Run AI Edit** and each later change: one cloud render.
+  - Opening **Explain**, or clicking a step in the edit strip: one more call, kept until the edit
+    changes.
+  - On a cropped or rotated photo, the first uncropped view (Mark, the grey picker, picking in
+    Regions, Crop): one more call. Going back and forth after that sends nothing. A photo with no
+    crop or rotation sends nothing for a change of view.
+  - A typed sentence that the built-in word list cannot read goes, as text, to the cloud sentence
+    reader, unless **Let cloud refine read instructions** is unticked or **Understand free text on
+    this computer** is set to local.
+  - **Export…**: a fresh cloud decision, so the file may differ from the preview. **Copy to
+    similar…** is refused for a photo exported this way.
+
+  **Looks** pictures, **Try it yourself**, **Full resolution…** and Fine-tune use this computer's
+  rules. A photo with an applied Gemini suggestion stays local.
+- **AI Edit** has **Style**, **Auto strength** or **Look strength**, **Scene** and **Run AI Edit**,
+  then **Look** (**All looks…** opens Looks), **Your changes**, **Copy to similar…**,
+  **Save as recipe…**, the share check, the saved note and **Open the saved copy**.
+- **Your changes** lists your sentences and marks. Under a sentence: what was found, the control and
+  value it became and anything held back, or "not found · not applied". A sentence or mark can be
+  removed. For a recipe or suggested entry, switch it off, adjust its **Amount**, or remove it. Manual sliders keep
   their own values. For example, +0.4 EV at 50% adds +0.2 EV to the exposure slider. The panel
   reports a limited total or a missing object. Undo restores the previous settings.
-- In **Recipes**, **Save current settings** captures the look, strength and effective whole-photo
-  and named-object adjustments, including enabled Changes at their current amounts. Each
-  destination finds its own objects. Export and import transfer the recipe name and settings as
-  JSON. Look and strength are photo settings; the new Changes entry controls the recipe's
-  adjustment amounts. Reapplying the same recipe replaces its entry.
-- **Compare looks** previews looks on the current photo. **Match a reference** brings the reference
-  choice and matching strength into this panel. References outside the opened folder may need
-  choosing again after restarting the app.
-- **Say what to change** in the box under the photo ("warm the grass a little"). An amount can be a
-  number: "brighten the sky by 20 %", "darken the water by half a stop", "warm the grass by 15 %". A
-  percent changes the light for brightness (20 % brighter is +0.26 stop) and the tool's own scale
-  for the others; a stop changes brightness only. A number obeys the same ceilings as a word: at
-  most 0.75 stop on one thing, so "+1 stop" gives +0.75 and says it was held back. A side picks one
-  of several things: "warm the left tree", "the boat on the right", "the upper lake"; this needs
-  SAM 3. Each sentence appears under **Your changes** and can be removed.
+- **Copy to similar…**: after exporting, choose recipient photos and the tone, color, white-balance or
+  detail adjustments to copy. Exposure matching is optional. Other categories and the recipients'
+  marks are kept. The source must be exported again after further changes before it can be copied.
+- **Regions**: **Find an object** requests a named concept such as "jacket"; **Choose in photo**
+  picks one on the picture. The list has each found region with its colour and coverage, and a name
+  that was looked for and not found reads "not in this photo": nothing is drawn for it. The selected
+  region stays lit and outlined while the rest of the frame dims, and each found region has a pin on
+  the photo. **Show all** (the same as **Masks**) outlines every region; **Mask only** shows the
+  selection alone. For the selected region you see its brightness before and after, what AutoEdit
+  did there, your own sentences about it and the same seven controls as the whole photo. **Add to
+  selection** and **Subtract** correct it on the uncropped source frame, with each stroke undoable.
+  A found region is never widened by guesswork. Stub selections are approximate demonstrations;
+  **Set up object selection** opens the setup in Settings.
+- **Light** has saved exposure, contrast, highlights, shadows, temperature, tint and color controls.
+  Zero means AutoEdit's automatic baseline; values add an adjustment to it. Limits and safety checks
+  still apply. **Pick something grey**: click a neutral spot to set the white balance exactly.
+  **Reset photo** returns to the folder's settings. **What AutoEdit set** lists the whole-photo
+  values of the edit on screen, your own whole-photo changes included.
+- **Crop** offers aspect ratios, a movable crop and manual angle. Rotation trims unsupported edges
+  instead of filling them. Preview, export and batch use the same framing. Fine-tune has its own
+  crop, for that stage only.
+- **Looks** keeps three things in three tabs (the arrow keys move between them):
+  - **Looks**, a finishing treatment over the edit: six pictures of looks on your photo at a time
+    (**Previous looks**, **More looks**), where a click applies one and **Undo** takes it back.
+    **Surprise me** fills the grid with six picked by a seed it shows. **Use for all N photos in …**
+    makes this look the folder's. Under **For every photo in this folder** are Settings' **Intent**,
+    palette, grain and LUT rows. **Look files** is the list from **Tools › Looks**.
+  - **Styles**, how AutoEdit decides each edit: Simple, Auto and your saved Styles, the strength,
+    **Match a reference** (the reference and matching strength; references outside the opened folder
+    may need choosing again after a restart) and **Your style**. A Style is saved in
+    **Tools › Your style**.
+  - **Recipes**, your saved settings: **Save current settings** captures the look, strength and
+    effective whole-photo and named-object adjustments, including enabled entries at their current
+    amounts. Each destination finds its own objects. Export and import transfer the recipe name and
+    settings as JSON. Look and strength are photo settings; the new entry under **Your changes**
+    controls the recipe's adjustment amounts. Reapplying the same recipe replaces its entry.
+    **Recipe order** and **Plan** for a mixed folder are in Folder.
+- **Fine-tune** opens LightCraft, a separate open-source editor, in a bay with a dashed edge: tone
+  curve, mixer, color wheels, masks, spot tools and its own crop (the crop in Fine-tune; the Crop
+  tool is separate). It keeps its own panels and colours, its brushes and spot tools need a mouse or
+  trackpad, and AutoEdit's safety checks do not cover this stage. While it opens, the panel lists this
+  photo's stages (Original, AutoEdit, Fine-tune) and the bay lists these limits; once open it takes
+  the work area. **Done, back to AutoEdit**, or any other tool, saves and leaves. Entered while an edit is showing, it starts from that
+  edit; entered on a fresh photo, you develop the original by hand. Fine-tune and its export start
+  from the edit this computer's rules make: the screen says so when a preview used cloud refine or a
+  sentence only a model understood. The first visit offers a verified download of the pinned web
+  editor (about 75 MB). Later use works offline. **Inspect at 100%** opens the original at full
+  resolution with the current edits, to check an eyelash, a mask boundary or shadow noise.
+- **Explain** lists **AutoEdit · N steps**, the steps this run recorded, each with its size (none,
+  slight, small, medium, large or not measured). The chosen step says what it does, its tools and
+  values, how far it moved the picture (levels of 255), where it acted (the photo outlines those
+  regions) and what was **Held back**. **Compare with the step before** splits the photo between the
+  two. **Yours · N** lists your sentences and marks, recipe and suggested entries, slider values and
+  Fine-tune work. With **Save photo ratings for training** on in Settings, **Good** and **Not good**
+  are here, with tags such as "Too dark" or "Halos".
+- **Try it yourself** in Explain: started from a step, it has that step's controls with **Apply
+  practice edit** (saves it; Undo reverts) and **Discard practice**. Started on its own, it has free
+  sliders with **Compare with AutoEdit**; those are never saved.
+- **The edit strip** under the **Say what to change** box has one bar per recorded step, taller for
+  a bigger change (choose one to open it in Explain), **Yours · N** (opens AI Edit), **Fine-tune**
+  when the photo has such work, whether the export is current, and for a photo dropped into a
+  browser **Link original**.
+- **Ask Gemini** returns up to six named adjustments, and sends a small preview only after explicit
+  permission: **Ask for suggestions** is off until the box is ticked and there is a key. Tick the ones
+  you want and choose **Apply selected**. They appear under **Your changes**.
+  If the photo changes before you apply a suggestion, request a fresh one. The accepted changes
+  render locally after reopening.
+- **Say what to change** in the box under the photo ("warm the grass a little"), once the edit is
+  showing. An amount can be a number: "brighten the sky by 20 %", "darken the water by half a stop",
+  "warm the grass by 15 %". A percent changes the light for brightness (20 % brighter is +0.26 stop)
+  and the tool's own scale for the others; a stop changes brightness only. A number obeys the same
+  ceilings as a word: at most 0.75 stop on one thing, so "+1 stop" gives +0.75 and says it was held
+  back. A side picks one of several things: "warm the left tree", "the boat on the right", "the
+  upper lake"; this needs SAM 3. Each sentence appears under **Your changes** and can be removed.
 - **Mark** (or M): drag an oval, then say what changes there ("make this guy more purple"). A
   sentence that names a thing edits that thing inside the oval; any other sentence edits the oval as
   an area. If the thing is not found, nothing is applied and the chip says so. Without SAM 3 every
   mark is an area.
-- **Pick something grey**: click a neutral spot to set the white balance exactly.
-- **Copy to similar**: after saving, choose recipient photos and the tone, color, white-balance or
-  detail adjustments to copy. Exposure matching is optional. Other categories and the recipients'
-  marks are kept. The source must be saved again after further changes before it can be copied.
-- **How it was done**: the mask and one line per tool, what was held back, and the photo with each step off.
-- **Try it yourself**: practice sliders compared with AutoEdit's version. Practice changes remain
-  separate from the saved controls in **Adjust this photo**.
-- **Masks**: shows the regions that were found.
-- **Save this photo**: renders this photo's current choices at full resolution into AutoEdit Exports.
+- **Export…** opens a sheet that says what will be exported, **Export as** (the folder's preset),
+  where it goes and whether the last export is current; its **Export** button does it. Ctrl/Cmd + S
+  exports at once. The full-size result goes into AutoEdit Exports: through Fine-tune when the photo
+  has Fine-tune work (the sidecar records changed controls, masks and retouched spots), else the edit
+  that is showing. **Show export** reveals the file. `autoedit run`,
+  `autoedit adjust` and folder runs direct photos with Fine-tune work here for export.
+- **Open photo** accepts a Canon CR2 directly. AutoEdit develops RAW files at preview size for
+  interaction and again at full resolution for export. Your RAW stays on disk. If a browser copy is
+  cleared, pick the same original and the saved Fine-tune stage is restored.
 - The filmstrip and arrow keys move through nearby photos; in the review queue they follow the queue.
-- Turn on **Save photo ratings for training** in Settings to see the Good / Not good buttons.
+
+**AI Edit → Style** offers **Simple**, **Auto** and each Style you saved from your finished photos
+(8b2a). It shows the photo's own style, or the folder's when the photo has none and the folder's is
+one of those. **Run AI Edit** keeps a photo following its folder's style until you pick another for
+it. Once the edit shows, **Style** and **Scene** apply directly. The panel shows the detected scene
+and whether Auto used Simple. Change **Scene** to correct it, choose **Detect automatically** to
+retry detection, or choose **Undo** to restore the previous edit. **Scene** is there under every
+style, and a scene you set goes with the preview and the export alike. Only Auto uses the finer
+scenes. The other styles tell people, landscape and other photos apart.
+Auto strength runs from 0% (Simple) through 100% (the scene goal) to 150%. Unreleased scenes use
+Simple at every strength. **Edit a folder automatically…** and **Folder settings** use the same local styles for a whole folder.
+
+For a private evaluation of provisional goals, use
+`autoedit run ./photos ./style-preview --style auto --auto-unreleased`. Add `--scene sunset`
+to test a known scene. The ordinary editor uses released goals only.
 
 #### Tools
 One form per tool, then the result in place with "Open the result folder".
@@ -609,10 +701,14 @@ One form per tool, then the result in place with "Open the result folder".
 #### Settings
 A sheet over any screen, drawn from the settings schema (`autoedit settings --json`). Groups:
 Region finder and model, RAW, Quality, Look extras (grain, LUT), Output (format, metadata,
-workers, export presets and watermark), Privacy, Profile, Advanced, About. Appearance has a dark
-surround option. Turn on **Show setting descriptions** for help with individual controls.
+workers, export presets and watermark), Privacy, Profile, Advanced, About. Appearance sets the
+**Photo surround** (Theme, Mid grey or Dark; Theme is near-black in the dark theme and mid grey in
+the light one). Turn on **Show setting descriptions** for help with individual controls; the choice
+is remembered. The accent colour (amber in the dark theme, blue in the light one) marks what you
+set, your changes and the main action. A photo's status has its own shape as well as a colour,
+and each region mask has its own colour.
 **Object selection setup** holds the region finder and the three steps to SAM 3 (packages,
-licence, model). The readiness card on the start screen names the next step.
+licence, model). The readiness card on Projects names the next step.
 Defaults are the ones the command line uses.
 Advanced groups are collapsed until needed. The Gemini key and cloud consent are held only
 for the current page session, or the server can read `GEMINI_API_KEY`. Each explicit request
@@ -720,7 +816,7 @@ Your own differences can live in a **profile** folder (`--profile DIR`, `AUTOEDI
 
 ## 13. Privacy & safety summary
 
-- Runs fully on-device; full-resolution pixels never leave the machine.
+- Runs fully on-device with the default settings; full-resolution pixels never leave the machine.
 - Nothing reaches the network by itself. The paths, each behind a click or a consent: the **LLM
   decider** (off by default, explicit consent + a BYO API key, only a thumbnail + stats, degrades to
   rules otherwise), Gemini suggestions (the same consent), the editor's download, and the selection

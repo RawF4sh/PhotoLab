@@ -1,6 +1,6 @@
 # 16. Photo follows Settings for what a preview may use
 
-Status: ready-for-agent
+Status: done
 Blocked by: 04
 Spec: [F78](../F78-darkroom-workspace.md), Direction (rule 4), What does not change; appendix › Cloud
 and privacy
@@ -89,3 +89,5 @@ needs no change: it reads the request and the answer, so it can show on every wa
 - No git writes: the owner gets a commit block.
 
 ## Comments
+
+Done 2026-12-10. Built by a Builder; both suites and the stub batch pass; in the app with default settings a preview sends no cloud flags and reaches only the local server. A Checker then found billed or unannounced sends with cloud refine on, fixed the same day: Photo needs both cloud settings (the environment variable alone no longer sends from Photo), a change of view without an edit renders nothing new, switching cloud refine on in Settings waits for Run AI Edit, and the documents list exactly what sends. Open: Folder runs still honour AUTOEDIT_ALLOW_CLOUD as consent while the pill reads On this computer (unchanged behaviour).

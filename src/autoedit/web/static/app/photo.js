@@ -1,20 +1,23 @@
-// Photo screen: preview, hold to compare, marks, chips, Masks, How it was done, Try it yourself, Save this photo.
+// Photo screen: preview, hold to compare, marks, chips, Masks, Explain, the edit strip, Export….
 // Ported from the Lab (lab.html, F38); request bodies are the Lab's. Text is never parsed as markup.
-import { el, api, state, store, nice, thumbUrl, loadPhotoPath, go, toast, getSchema, setBar, backButton, gearButton, openSheet } from './main.js';
+import { el, api, state, store, nice, thumbUrl, loadPhotoPath, go, toast, getSchema, setBar, openSheet, baseName } from './main.js';
 import { createManualPanel } from './editor_manual.js';
 import { createEditorSidebar } from './editor_sidebar.js';
-import { runOptions } from './settings.js';
-import { runTool } from './tools.js';
+import { runOptions, openSettings, row } from './settings.js';
+import { runTool, looksNode } from './tools.js';
 import { exportsDir } from './share.js';
-import { getPhoto, updatePhoto, undoPhoto, redoPhoto, canUndo, canRedo, subscribeProject, persistProject, recordManualSave } from './project.js';
+import { getPhoto, updatePhoto, undoPhoto, redoPhoto, canUndo, canRedo, subscribeProject, persistProject, recordManualSave, folderSettingsChanged } from './project.js';
 import { createPhotoTools } from './photo_tools.js';
-import { openPhotoPresets } from './presets.js';
-import { SCENES, noteScene } from './scenes.js';
+import { recipesContent } from './presets.js';
+import { SCENES, noteScene, opName, regionColors } from './scenes.js';
 
 const MAX_TEXT = 2000, MAX_MARKS = 20, MIN_SIDE = 0.01;
 const DATA = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/, PNG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 const SAY = 'Say what to change, e.g. warm the grass a little';
 const SAY_OVAL = 'What should change in the oval? e.g. brighten this a little';
+const LOCAL_LINE = 'Fine-tune and its export start from the edit this computer\'s rules make. Cloud refine and sentences only a model understood are not in them.';
+const HELD_NOTES = ['skin-safe guard:', 'highlight hold:', 'oversaturation gate:', 'banding gate:', 'post-reference gate:',
+  'lut: this run has no LUT file', 'reference match skipped'];
 const STATUS_WORD = { applied: 'applied', clamped: 'held back in part', blocked: 'held back' };
 
 let v = null;                       // the open screen, null when away
@@ -32,8 +35,10 @@ const button = (text, on, attrs) => el('button', { type: 'button', ...attrs, on:
 
 function fmtVal(op, x) {
   if (typeof x !== 'number' || !isFinite(x)) return x == null ? '' : String(x);
-  if (['exposure','shadows_ev','burn_ev'].includes(op)) return (x < 0 ? '-' : '+') + Math.abs(x).toFixed(2) + ' EV';
-  return (x < 0 ? '-' : '+') + Math.abs(x).toFixed(1).replace(/\.0$/, '');
+  const sign = x < 0 ? '-' : '+', a = Math.abs(x), unit = ['exposure','shadows_ev','burn_ev'].includes(op) ? ' EV' : '';
+  if (a && a < 0.005) return sign + '<0.01' + unit;   // a change never reads as +0
+  if (unit || (a && a < 0.05)) return sign + a.toFixed(2) + unit;
+  return sign + a.toFixed(1).replace(/\.0$/, '');
 }
 const pct = x => { const n = (+x || 0) * 100; return (n < 10 && n !== 0 ? n.toFixed(1).replace(/\.0$/, '') : Math.round(n)) + ' %'; };
 const MARK_NAME = /mark:(thing|area):(?:\d(?:\.\d+)?,){3}\d(?:\.\d+)?(?::([^/@]*))?(?:\/([^@]*))?(?:@(.*))?$/;
@@ -82,13 +87,14 @@ function options() {   // the Folder's merge, then this photo's own look and str
   const o = runOptions(), p = getPhoto(v.file.path);
   if (p.style) o.style = p.style;
   if (p.scene) o.scene = p.scene;   // under every style, as Edit N photos sends it (F68)
-  if (v.primary) Object.assign(o, {local_only: true, decider: 'rules', allow_cloud: false, translator: 'off'});
   if (p.look !== undefined) { if (p.look) o.look = p.look; else delete o.look; }
   if (p.intensity !== undefined) o.intensity = p.intensity;
   if (likeAuto(o.style) && o.intensity !== undefined) o.intensity = Math.min(o.intensity, 1.5);
   if (p.reference !== undefined) { if (p.reference) o.reference = p.reference; else delete o.reference; }
   if (p.reference_strength !== undefined) o.reference_strength = p.reference_strength;
-  if (p.local_only) { o.local_only = true; o.decider = 'rules'; o.allow_cloud = false; }
+  if (p.local_only) o.local_only = true;
+  // Consent is the Settings pair. Unticked, say so: the server's AUTOEDIT_ALLOW_CLOUD would otherwise send.
+  if (p.local_only || (o.decider === 'llm' && !o.allow_cloud)) { o.decider = 'rules'; o.allow_cloud = false; }
   if (p.neutral) o.neutral = p.neutral;   // F34: X,Y as shares of the frame
   Object.assign(o, hideRequest(v.file.path) || {});
   return o;
@@ -113,42 +119,68 @@ function previewBody() {
   if (sliders && Object.keys(sliders).length) b.photo_settings = { ...sliders };
   return b;
 }
+const sends = o => o.decider === 'llm' && !!o.allow_cloud;
+// Looks tiles and practice never use the cloud: neither is a click on Run AI Edit, and each would bill again.
+const onComputer = b => b.decider === 'llm' ? { ...b, decider: 'rules', allow_cloud: false } : b;
 const BODIES = {
   edit: () => ({ ...previewBody(), ...(v.unframed ? { preview_unframed: true } : {}) }),
   how: () => ({ ...previewBody(), steps: true }),
-  try: () => v.primary && v.practice ? practiceRequest() : ({ ...previewBody(), try: { sliders: { ...v.sliders }, compare: v.compare } }),
+  try: () => onComputer(v.practice ? practiceRequest() : { ...previewBody(), try: { sliders: { ...v.sliders }, compare: v.compare } }),
 };
 const SHOW = {
-  edit: j => { v.answer = j; if (v.view === 'edit') paintEdit(); },
-  how: j => { v.how = j; if (v.view === 'how') paintHow(); paintMasks(); },
+  edit: j => { v.answer = j; if (j.steps) v.moves = j.steps; if (v.view === 'edit') paintEdit(); paintStrip(); },
+  how: j => { v.how = j; if (j.steps) v.moves = j.steps; paintStrip(); if (v.view === 'how') paintHow(); paintMasks(); },
   try: j => { v.tried = j; if (v.view === 'try') paintTry(); },
 };
 async function once(kind) {   // cancel obsolete client work; never paint a response for an old edit/photo
   if (!v || !v.editing) return;
-  const me = v, f = me.flights[kind] ||= {}, body = BODIES[kind](), key = JSON.stringify(body);
+  const me = v, f = me.flights[kind] ||= {}, body = BODIES[kind](), key = JSON.stringify(body), cloud = sends(body);
   if ((key === f.shown && key === f.painted && !f.busy) || (f.busy && key === f.key)) return;
+  // Cloud refine sends only after Run AI Edit on this photo, also when Settings turned it on while the photo was open.
+  if (cloud && !me.ran) { me.u.run.hidden = false; say('Cloud refine is on. Run AI Edit to update this preview.'); return; }
+  // `same` is the request without its framing: M, the grey picker and Crop change only the view.
+  const same = kind === 'edit' ? JSON.stringify(previewBody()) : key;
+  const got = j => {
+    SHOW[kind](j); f.painted = key;
+    me.u.localLine.hidden = !(cloud || (j.result?.adjustments || []).some(a => a.via));
+    if (kind === 'edit') manualControls(j.editor && j.editor.sliders);
+  };
+  if (kind === 'edit') {
+    // A billed render is not thrown away for a change of view: wait, then see what the answer covers.
+    if (f.busy && f.cloud && f.same === same) return;
+    // One answer is kept per framing. With no crop or rotation in it, it serves both.
+    const mine = !!me.unframed;
+    const kept = [mine, !mine].map(u => me.framings[u]).find((k, i) => k?.same === same && (!i || !k.j.result?.geometry));
+    if (kept) { f.controller?.abort(); f.controller = null; f.busy = false; got(kept.j); f.shown = key; return; }
+  }
   if (f.controller) f.controller.abort();
   const controller = new AbortController();
-  f.controller = controller; f.key = key; f.busy = true; setBusy(1);
-  const current = () => v === me && f.controller === controller && !controller.signal.aborted && JSON.stringify(BODIES[kind]()) === key;
+  Object.assign(f, { controller, key, same, cloud, busy: true }); setBusy(1);
+  const current = () => v === me && f.controller === controller && !controller.signal.aborted
+    && (cloud && kind === 'edit' ? JSON.stringify(previewBody()) === same : JSON.stringify(BODIES[kind]()) === key);
+  // Fine-tune starts from this computer's rules (working_picture): say so when the preview may hold more.
+  if (cloud) me.u.localLine.hidden = false;
   try {
     // A cloud edit gets one render: the quick pass must not double its model calls or cost.
     const edges = kind === 'edit' && body.decider !== 'llm' ? [640, 2560] : [2560];
     for (const edge of edges) {
-      const j = await api('/preview', { ...body, preview_edge: edge, preview_session: previewSession + '_' + kind, preview_revision: ++previewRevision }, { signal: controller.signal });
+      // The sharp pass also records the steps, for the edit strip: the same render, no second request.
+      const steps = kind === 'edit' && edge === 2560 ? { steps: { px: 256 } } : {};
+      const j = await api('/preview', { ...body, ...steps, preview_edge: edge, preview_session: previewSession + '_' + kind, preview_revision: ++previewRevision }, { signal: controller.signal });
       if (!current()) return;
-      SHOW[kind](j); f.painted = key;
-      if (kind === 'edit') manualControls(j.editor && j.editor.sliders);
+      if (kind === 'edit' && edge === 2560) me.framings[!!body.preview_unframed] = { same, j };
+      got(j);
       if (edge === 640 && v.view === kind) say('Quick preview ready · refining detail…');
     }
     f.shown = key;
+    if (cloud && kind === 'edit' && JSON.stringify(BODIES.edit()) !== key) schedulePreview();   // the view moved meanwhile
   } catch (e) { if (e.name !== 'AbortError' && current()) say(e.message, 'bad'); }
   finally {
     if (f.controller === controller) f.busy = false;
     if (v === me) setBusy(-1);
   }
 }
-function refresh() { if (!v?.editing || (v.primary && v.u.sidebar.active() === 'adjust')) return; once(v.view); if (v.masks && v.view !== 'how') once('how'); }
+function refresh() { if (!v?.editing || v.u.sidebar.active() === 'adjust') return; once(v.view); }
 function schedulePreview() { clearTimeout(v.previewTimer); v.previewTimer = setTimeout(refresh, 160); }
 const curAnswer = () => v[{ edit: 'answer', how: 'how', try: 'tried' }[v.view]];
 
@@ -179,10 +211,8 @@ function metaLine(j) {
     r.needs_review ? el('span', { class: 'warn' }, ' · worth a look: ' + (r.review_reason || 'see the report')) : null,
     n ? el('span', { class: 'warn' }, ' · ' + n + ' not understood') : null].filter(Boolean));
   v.scene = r.scene || ''; title();
-  if (u.sceneNote) {
-    const info = r.audit?.auto, why = info?.reason;   // a fragment, as the sidecar puts it in brackets: a sentence here
-    u.sceneNote.textContent = info ? [why && why[0].toUpperCase() + why.slice(1) + '.', info.note, info.fallback].filter(Boolean).join(' ') :'Only Auto uses the finer scenes. Here the scene tells people, landscape and other photos apart.';
-  }
+  const info = r.audit?.auto, why = info?.reason;   // a fragment, as the sidecar puts it in brackets: a sentence here
+  u.sceneNote.textContent = info ? [why && why[0].toUpperCase() + why.slice(1) + '.', info.note, info.fallback].filter(Boolean).join(' ') :'Only Auto uses the finer scenes. Here the scene tells people, landscape and other photos apart.';
 }
 function title() {
   v.u.title.textContent = [v.file.name.replace(/\.[^.]+$/, ''), v.scene, (v.index + 1) + ' of ' + state.files.length].filter(Boolean).join(' · ');
@@ -199,7 +229,7 @@ function fit() {
 function setImg(img, s) { const p = pic(s); if (p) img.src = p; }
 function setThumbs() {
   const me = v, {before, after, opening} = me.u;
-  if (!me.primary || !me.file.isRaw) {
+  if (!me.file.isRaw) {
     const t = thumbUrl(me.file.path,1600); before.src = t; after.src = t; return;
   }
   const decode = Object.fromEntries(Object.entries(runOptions()).filter(([key]) => key.startsWith('raw_')));
@@ -225,7 +255,8 @@ function setThumbs() {
 }
 function showing() {
   const engine = v.view === 'try' && v.compare && v.which === 'engine' && v.tried && v.tried.compare;
-  const s = !v.editing || v.hold ? 'before' : engine ? 'engine' : 'after', u = v.u;
+  const original = v.hold || v.latch;
+  const s = !v.editing || original ? 'before' : engine ? 'engine' : 'after', u = v.u;
   const split = v.split && s === 'after' && !!curAnswer();
   u.frame.dataset.showing = s;
   u.frame.classList.toggle('split', split);
@@ -233,27 +264,33 @@ function showing() {
   u.splitControl.hidden = !split;
   u.splitControl.setAttribute('aria-valuenow', v.splitAt);
   u.splitControl.setAttribute('aria-valuetext', v.splitAt + '% before, ' + (100 - v.splitAt) + '% after');
-  u.split.setAttribute('aria-pressed', String(v.split));
+  u.edited.setAttribute('aria-pressed', String(!v.split && !original));
+  u.split.setAttribute('aria-pressed', String(v.split && !original));
   u.split.disabled = !curAnswer() || !!engine;
-  if (v.primary) {
-    u.split.hidden = !curAnswer();
-    u.splitBefore.textContent = v.view === 'how' ? 'Before this step' : 'Original';
-    u.splitAfter.textContent = v.view === 'how' ? 'After this step' : v.view === 'try' ? 'Practice edit' : 'Current edit';
-  }
+  u.splitBefore.textContent = v.view === 'how' ? 'Before this step' : 'Original';
+  u.splitAfter.textContent = v.view === 'how' ? 'After this step' : v.view === 'try' ? 'Practice edit' : 'Current edit';
   u.tag.hidden = !v.editing || s === 'after';
   u.tag.textContent = s === 'before' ? (v.view === 'how' ? 'Before this step' : 'Original') : "AutoEdit's edit";
-  u.orig.setAttribute('aria-pressed', String(v.hold));
+  u.orig.setAttribute('aria-pressed', String(original));
 }
 function setHold(on) { if (!v?.editing || v.hold === on) return; v.hold = on; showing(); }
-function tint(list, color) {
+const markYours = (on, ...nodes) => { for (const n of nodes) n.classList.toggle('yours', on); };
+// With no colour each layer takes its region's; `all` keeps that colour the same when only some layers show.
+function tint(list, color, all = list) {
+  const colors = color ? null : regionColors((all || []).map(o => o.name));
   const t = v.u.tint; t.replaceChildren();
   (list || []).forEach(o => {
     const a = o && o.alpha; if (typeof a !== 'string' || !PNG.test(a)) return;
     const d = el('div', { class: 'tl' }), u = 'url("' + a + '")';
-    d.style.backgroundColor = color; d.style.maskImage = u; d.style.webkitMaskImage = u; t.append(d);
+    d.style.backgroundColor = color || colors[o.name]; d.style.maskImage = u; d.style.webkitMaskImage = u; t.append(d);
   });
 }
-function paintMasks() { const masks = v.unframed ? v.answer : v.how; if (v.masks && masks) tint(masks.mask_overlays, 'var(--accent)'); else tint([]); }
+function paintMasks() { const masks = v.view === 'how' && !v.unframed ? v.how : v.answer; if (v.masks && masks) tint(masks.mask_overlays); else tint([]); }
+// Masks on the stage and Show all in Regions are one state.
+function tellMasks() { v.tools?.showMasks?.(v.masks, v.u.sidebar.active() === 'isolate'); }
+function toggleMasks() {
+  v.masks = !v.masks; v.u.masks.setAttribute('aria-pressed', String(v.masks)); paintMasks(); tellMasks();
+}
 function placeOval(n, box) {
   n.style.left = box[0] * 100 + '%'; n.style.top = box[1] * 100 + '%';
   n.style.width = (box[2] - box[0]) * 100 + '%'; n.style.height = (box[3] - box[1]) * 100 + '%';
@@ -277,6 +314,7 @@ function setPending(box, stay) {   // stay: the keyboard is still moving the ova
   v.u.say.placeholder = SAY_OVAL; if (!stay) v.u.say.focus();
 }
 function setMarking(on) {
+  if (on && v.view !== 'edit') v.select('ai');   // a mark is placed on the edit, not on a step or a try
   if (v.tools && (on || v.tools.mode === 'mark')) v.tools.setMode(on ? 'mark' : 'none');
   v.marking = on; v.u.mark.setAttribute('aria-pressed', String(on));
   if (on && v.picking) setPicking(false);
@@ -399,9 +437,19 @@ function markState(c, info, finder) {   // the one quiet line under a mark chip 
   if (info.kind === 'area') return { text: 'the oval' + held + (finder === 'sam3' && c.kind === 'auto' ? '. Name the thing to follow its outline: this jacket' : '') };
   return {};
 }
+// What one change became: what was found, the parts, the control and value, anything held back. Chips and Explain.
+function walkLines(w) {
+  const out = [], line = text => out.push(el('p', null, text));
+  if (w.mask?.line) line(w.mask.line);
+  if ((w.parts || []).length) line(w.parts.map(q => q.label + ' ' + pct(q.share)).join(' · '));
+  (w.tools || []).forEach(t => (t.applied || []).forEach(a => line(
+    (t.name || t.op) + ' asked ' + fmtVal(t.op, t.asked) + ': ' + a.part + ' ' + fmtVal(t.op, a.value) + (a.state === 'held' || a.state === 'blocked' ? ' (' + a.state + ')' : ''))));
+  (w.held || []).forEach(line);
+  return out;
+}
 function drawChips() {
   const ul = v.u.chips, probs = v.u.probs; ul.replaceChildren(); probs.replaceChildren();
-  v.u.changes.hidden = !v.list.length;
+  v.u.noChanges.hidden = !!(v.list.length || (getPhoto(v.file.path).edit_steps || []).length);
   const l = v.list, a = curAnswer() || {}, pl = a.instruction_problems || [];
   const finder = (((a.result || {}).audit || {}).run_config || {}).backend;
   let k = 0;
@@ -415,6 +463,10 @@ function drawChips() {
       if (bad) { li.classList.add('flag'); li.title = bad; }
       if ((a.result && a.result.adjustments || []).some(j => j.via === 'local' && j.source && t.includes(j.source))) row.append(el('small', null, 'local model'));
       row.append(x); li.append(row);
+      for (const w of a.walkthrough || []) {
+        if (String(w.target).startsWith('mark:') || !(w.sources || []).some(s => t.includes(norm(s)))) continue;
+        li.append(el('div', { class: 'st' }, w.mask?.found === false ? el('p', { class: 'warn' }, 'not found · not applied') : null, ...walkLines(w)));
+      }
     } else {
       const info = (a.marks || [])[k++], st = markState(e, info, finder);
       row.append(el('span', { class: 'glyph', 'aria-hidden': 'true' }), el('span', { class: 'txt' }, e.edit), x); li.append(row);
@@ -436,20 +488,65 @@ function drawChips() {
 /* ---- views ----------------------------------------------------------------------------------- */
 function setView(name) {
   if (name !== 'edit' && v.tools) v.tools.setMode('none');
-  const prev = v.view; v.view = name; setHold(false);
-  if (v.primary && name !== 'try' && prev === 'try') { v.sliders = {}; uResetPractice(); }
+  const prev = v.view; v.view = name; v.latch = false; setHold(false);
+  if (prev === 'try' && name !== 'try') endPractice();
+  if (name !== 'how') v.tools?.outlineRegions([]);
   const u = v.u;
   u.which.hidden = name !== 'try' || !(v.tried && v.tried.compare);
-  if (!v.primary) u.panels.edit.hidden = name !== 'edit'; u.panels.how.hidden = name !== 'how'; u.panels.try.hidden = name !== 'try';
+  u.panels.how.hidden = name !== 'how'; u.panels.try.hidden = name !== 'try';
   if (name === 'edit') paintEdit(); else if (name === 'how') paintHow(); else paintTry();
-  if (!v.primary) (name === 'edit' ? u.navs[prev] || u.say : u.panels[name].querySelector('h2')).focus();
   showing(); refresh();
 }
 function paintEdit() {
   const j = v.answer, u = v.u;
   if (!j) setThumbs(); else { setImg(u.before, j.before); setImg(u.after, j.after); metaLine(j); }
   u.before.alt = 'Original'; u.after.alt = 'Edited photo'; u.engine.removeAttribute('src');
-  paintMasks(); drawChips(); paintCheck(); showing(); if (j && v.tools) { v.tools.acceptPreview(j); paintNeutral(); }
+  paintMasks(); drawChips(); paintCheck(); paintSet(j); showing(); if (j && v.tools) { v.tools.acceptPreview(j); paintNeutral(); }
+}
+
+// Light: the whole-photo values of the answer on screen, read only. They hold the user's own offsets too.
+function paintSet(j) {
+  const set = Object.entries(j?.result?.global_settings || {}).filter(([, x]) => typeof x === 'number' && x !== 0);
+  const names = Object.fromEntries((j?.editor?.sliders || []).map(s => [s.op, s.op === 'saturation' ? 'Color' : s.name]));
+  // A picked or copied white balance, a LUT file and a grain amount from Settings are the user's, not AutoEdit's.
+  const mine = new Set(['lut']);
+  if (j?.result?.audit?.neutral || (getPhoto(v.file.path).base?.wb_bias || []).some(Boolean)) mine.add('temp').add('tint');
+  if (runOptions().grain !== undefined) mine.add('grain');
+  v.u.autoSet.hidden = !set.length;
+  v.u.autoSetList.replaceChildren(...set.map(([op, x]) => el('li', null, (names[op] || opName(op)) + ' ' + fmtVal(op, x) + (mine.has(op) ? ' · yours' : ''))));
+  v.u.autoSetMine.hidden = !(j?.result?.adjustments || []).some(a => a.target === 'global');
+}
+
+/* ---- the edit strip and what is yours --------------------------------------------------------- */
+// How far a recorded step moved the picture: the mean change in levels of 255.
+const sizeWord = n => n == null ? 'not measured' : n < 0.05 ? 'none' : n < 1 ? 'slight' : n < 3 ? 'small' : n < 8 ? 'medium' : 'large';
+const levels = n => Math.round(n * 10) / 10;
+const controlName = op => op === 'saturation' ? 'Color' : opName(op);
+function yours() {
+  const p = getPhoto(v.file.path), g = p.photo_geometry, set = o => Object.entries(o || {}).filter(([, x]) => x);
+  const sliders = set(p.sliders === undefined ? state.folderSliders : p.sliders);
+  const regions = Object.entries(p.region_settings || {}).map(([name, ops]) => [name, set(ops)]).filter(([, ops]) => ops.length);
+  const parts = [['Sentences and marks', v.list.length], ['Recipe and suggested changes', (p.edit_steps || []).filter(s => s.on).length],
+    ['Whole-photo sliders', sliders.length], ['Regions with sliders', regions.length], ['Framing', g && (g.crop || g.angle) ? 1 : 0]].filter(([, n]) => n);
+  return { count: parts.reduce((a, [, n]) => a + n, 0), title: parts.map(([name, n]) => name + ': ' + n).join(', ') || 'Nothing of yours yet', sliders, regions };
+}
+const exportWord = file => !file.exported ? 'Not exported yet' : file.dirty ? 'Changed since the last export' : 'Export is current';
+function paintStrip() {
+  const u = v.u, steps = v.editing ? v.moves : [], mine = v.editing ? yours() : null, fine = v.editing && !!getPhoto(v.file.path).manual;
+  const word = exportWord(v.file);
+  const key = JSON.stringify([steps.map(s => [s.title || s.kind, s.moved]), mine?.count, mine?.title, fine, word]);
+  if (key === u.editsKey) return;   // a repaint would drop the focus from a bar
+  u.editsKey = key;
+  u.edits.replaceChildren(...[
+    steps.length ? el('div', { class: 'editor-edits-auto', role: 'group', 'aria-label': 'AutoEdit steps' }, el('span', null, 'AutoEdit · ' + steps.length + ' steps'),
+      ...steps.map((s, i) => {
+        const name = (s.title || s.kind) + ': ' + (s.moved == null ? '' : 'moved ' + levels(s.moved) + ' levels of 255, ') + sizeWord(s.moved);
+        return button('', () => { v.step = i; v.select('learn'); }, { 'aria-label': name, title: name, data: { size: sizeWord(s.moved).replace(' ', '-') } });
+      })) : null,
+    mine ? button('Yours · ' + mine.count, () => v.select('ai'), { class: mine.count ? 'line yours' : 'line', title: mine.title }) : null,
+    fine ? button('Fine-tune', () => v.select('adjust'), { class: 'line' }) : null,
+    el('span', { role: 'status' }, word),
+    u.drop].filter(Boolean));
 }
 
 /* ---- before you share: what the check found, and Hide (F21, F22) ------------------------------ */
@@ -498,52 +595,46 @@ function lines(box, o) {
 function paintHow() {
   const j = v.how, ch = v.u.hChanges, st = v.u.hSteps; ch.replaceChildren(); st.replaceChildren(); v.u.hDetail.replaceChildren();
   if (!j) { setThumbs(); drawChips(); showing(); return; }
-  const walk = j.walkthrough || [];
-  if (!walk.length) ch.append(el('li', null, "No change of your own on this photo: the steps below are AutoEdit's edit."));
+  const walk = j.walkthrough || [], mine = yours(), steps = j.steps || [];
+  v.u.stepsTitle.textContent = 'AutoEdit · ' + steps.length + ' steps';
+  v.u.yoursTitle.textContent = 'Yours · ' + mine.count;
   walk.forEach(w => {
     const li = el('li', { tabIndex: 0 }), lab = el('p', { class: 'lab' }, w.label || niceName(w.target)), m = w.mask || {};
     (w.sources || []).forEach(s => lab.append(' ', el('q', null, s)));
     const word = m.found === false ? 'not found' : STATUS_WORD[w.status] || w.status || '';
     if (word) lab.append(' · ' + word);
     li.append(lab);
-    if (m.line) li.append(el('p', null, m.line));
-    if ((w.parts || []).length) li.append(el('p', null, w.parts.map(q => q.label + ' ' + pct(q.share)).join(' · ')));
-    (w.tools || []).forEach(t => (t.applied || []).forEach(a => li.append(el('p', null,
-      (t.name || t.op) + ' asked ' + fmtVal(t.op, t.asked) + ': ' + a.part + ' ' + fmtVal(t.op, a.value) + (a.state === 'held' || a.state === 'blocked' ? ' (' + a.state + ')' : '')))));
-    (w.held || []).forEach(h => li.append(el('p', null, h)));
+    li.append(...walkLines(w));
     hover(li, () => {
       ghost(m.box); const marks = (j.mark_overlays || []).filter(o => o.target === w.target);
-      if (marks.length) tint(marks, 'var(--mark)'); else tint((j.mask_overlays || []).filter(o => m.name && o.name === m.name), 'var(--accent)');
+      if (marks.length) tint(marks, 'var(--mark)'); else tint((j.mask_overlays || []).filter(o => m.name && o.name === m.name), undefined, j.mask_overlays);
     });
     ch.append(li);
   });
-  if (v.primary) {
-    const p = getPhoto(v.file.path);
-    if (!walk.length) ch.replaceChildren();
-    for (const step of p.edit_steps || []) {
-      ch.append(el('li', null, (step.origin === 'recipe' ? 'Recipe' : 'Gemini') + ' · ' + step.label +
-        (step.on ? ' · ' + pct(step.amount) : ' · Off'), step.reason ? el('p',null, step.reason) : null));
-    }
-    for (const [target, values] of [['Whole photo', p.sliders || {}], ...Object.entries(p.region_settings || {})]) {
-      for (const [op, value] of Object.entries(values)) ch.append(el('li',null, 'Manual · ' + target + ' · ' + nice(op) + ' ' + fmtVal(op, value)));
-    }
-    if (p.manual) {
-      const row = el('li', null, 'Manual · LightCraft'); ch.append(row);
-      api('/editor/manual?path=' + encodeURIComponent(v.file.path)).then(stage => {
-        if (stage.manual?.sha256 !== p.manual.sha256) return;
-        const changes = (stage.changed || []).map(key => {
-          const parts = key.split('.');
-          const label = parts.map(nice).join(' › ');
-          const value = parts.reduce((settings, name) => settings?.[name], stage.settings);
-          if (key === 'light.exposure' && Number.isFinite(value)) return label + ' ' + fmtVal('exposure', value);
-          return Number.isFinite(value) ? label + ' ' + Number(value.toFixed(3)) : label;
-        });
-        row.textContent = 'Manual · ' + (changes.join(', ') || 'LightCraft');
-      }).catch(() => {});
-    }
+  const p = getPhoto(v.file.path);
+  for (const step of p.edit_steps || []) {
+    ch.append(el('li', null, (step.origin === 'recipe' ? 'Recipe' : 'Gemini') + ' · ' + step.label +
+      (step.on ? ' · ' + pct(step.amount) : ' · Off'), step.reason ? el('p',null, step.reason) : null));
   }
-  (j.steps || []).forEach((s, i) => st.append(el('li', null, button((v.primary ? '' : (i + 1) + '. ') + (s.title || s.kind), () => chooseStep(i)))));
-  chooseStep(Math.min(v.step, Math.max(0, (j.steps || []).length - 1)));
+  for (const [target, values] of [['Light', mine.sliders], ...mine.regions.map(([name, ops]) => [nice(name), ops])]) {
+    for (const [op, value] of values) ch.append(el('li',null, target + ' · ' + controlName(op) + ' ' + fmtVal(op, value)));
+  }
+  if (p.manual) {
+    const row = el('li', null, 'Fine-tune · LightCraft'); ch.append(row);
+    api('/editor/manual?path=' + encodeURIComponent(v.file.path)).then(stage => {
+      if (stage.manual?.sha256 !== p.manual.sha256) return;
+      const changes = (stage.changed || []).map(key => {
+        const parts = key.split('.');
+        const label = parts.map(nice).join(' › ');
+        const value = parts.reduce((settings, name) => settings?.[name], stage.settings);
+        if (key === 'light.exposure' && Number.isFinite(value)) return label + ' ' + fmtVal('exposure', value);
+        return Number.isFinite(value) ? label + ' ' + Number(value.toFixed(3)) : label;
+      });
+      row.textContent = 'Fine-tune · ' + (changes.join(', ') || 'LightCraft');
+    }).catch(() => {});
+  }
+  steps.forEach((s, i) => st.append(el('li', null, button(s.title || s.kind, () => chooseStep(i)), el('small', null, ' ' + sizeWord(s.moved)))));
+  chooseStep(Math.min(v.step, Math.max(0, steps.length - 1)));
 }
 function chooseStep(i) {
   const j = v.how, steps = (j && j.steps) || []; if (!steps.length) return;
@@ -552,33 +643,35 @@ function chooseStep(i) {
   u.after.alt = 'Step ' + (v.step + 1); u.before.alt = 'Before step ' + (v.step + 1);
   [...u.hSteps.querySelectorAll('button')].forEach((b, k) => { if (k === v.step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
   say('Step ' + (v.step + 1) + ' of ' + steps.length + ' · ' + (s.title || s.kind));
-  if (v.primary) {
-    u.lessonTitle.textContent = s.title || s.kind;
-    u.previousStep.disabled = v.step === 0;
-    u.nextStep.disabled = v.step === steps.length - 1;
-  }
+  u.lessonTitle.textContent = s.title || s.kind;
+  u.previousStep.disabled = v.step === 0;
+  u.nextStep.disabled = v.step === steps.length - 1;
+  v.tools?.outlineRegions((s.where || []).map(w => w.target), j.mask_overlays);
   const d = u.hDetail; d.replaceChildren();
   if ((s.kind === 'tools' || s.kind === 'grain') && (s.tools || []).length) {
     s.tools.forEach(t => { const b = el('div', null, el('strong', null, toolText(t))); lines(b, t); d.append(b); });
-  } else { const b = el('div'); lines(b, s); if (b.childNodes.length) d.append(b); }
+  } else { const b = el('div'); lines(b, s); if (b.childNodes?.length) d.append(b); }
+  d.append(el('p', null, s.moved == null ? 'How far it moved the picture is not measured.' : 'Moved ' + levels(s.moved) + ' levels of 255 on average'));
   (s.where || []).forEach(w => {
     const r = el('p', { class: 'where', tabIndex: 0 }, w.target + ' ' + pct(w.coverage) + ((w.tools || []).length ? ' · ' + w.tools.map(toolText).join(', ') : ''));
-    hover(r, () => tint((j.mask_overlays || []).filter(o => o.name === w.target || o.name === w.name), 'var(--accent)'));
+    hover(r, () => tint((j.mask_overlays || []).filter(o => o.name === w.target || o.name === w.name), undefined, j.mask_overlays));
     d.append(r);
   });
-  if ((s.typed || []).length) {
-    const labs = s.typed.map(k => { const w = (j.walkthrough || [])[k]; return w ? (w.label || niceName(w.target)) : ''; }).filter(Boolean);
-    if (labs.length) d.append(el('p', null, 'Your changes here: ' + labs.join(', ')));
+  if (s.kind === 'regions') {
+    const idle = (j.objects || []).filter(o => o.found && !(s.where || []).some(w => w.target === o.name));
+    if (idle.length) d.append(el('p', null, 'Found, with no adjustment: ' + idle.map(o => nice(o.label || o.name)).join(', ')));
   }
-  (s.notes || []).forEach(n => d.append(el('p', null, n)));
-  if (v.primary) {
-    d.append(button('Compare this step', () => { v.split = !v.split; showing(); }, {class:'line'}));
-    const areas = (s.where || []).filter(w => w.tools?.length && s.kind === 'regions');
-    for (const area of areas) d.append(button('Try it yourself · ' + nice(area.target),
-      () => beginPractice(s, area.target, area.tools), {class:'line'}));
-    if (!areas.length && (s.tools || []).length) d.append(button('Try it yourself', () => beginPractice(s, '', s.tools), {class:'line'}));
-  }
-  if (s.moved != null) d.append(el('p', null, 'Moved ' + Math.round(s.moved * 10) / 10 + ' levels of 255 on average'));
+  const typed = (s.typed || []).map(k => (j.walkthrough || [])[k]).filter(Boolean);
+  if (typed.length) d.append(el('p', null, 'Your changes here: ' + typed.map(w => w.label || niceName(w.target)).join(', ')));
+  // A step's notes also say what the edit did (teach.NOTES); only guards and limits held something back.
+  const limit = n => HELD_NOTES.some(p => n.startsWith(p)), notes = s.notes || [], also = notes.filter(n => !limit(n));
+  const held = [...notes.filter(limit), ...typed.flatMap(w => w.held || [])];
+  d.append(el('p', null, held.length ? 'Held back:' : 'Held back: nothing.'), ...held.map(line => el('p', null, line)));
+  if (also.length) d.append(el('p', null, 'Also:'), ...also.map(line => el('p', null, line)));
+  const areas = (s.where || []).filter(w => w.tools?.length && s.kind === 'regions');
+  for (const area of areas) d.append(button('Try it yourself · ' + nice(area.target),
+    () => beginPractice(s, area.target, area.tools), {class:'line'}));
+  if (!areas.length && (s.tools || []).length) d.append(button('Try this step yourself', () => beginPractice(s, '', s.tools), {class:'line'}));
   showing();
 }
 
@@ -592,7 +685,7 @@ function beginPractice(step, target, tools) {
   v.sliders = Object.fromEntries(supported.map(t => [t.op,t.value]));
   v.u.practiceTitle.textContent = (target ? nice(target) + ' · ' : '') + (step.title || step.kind);
   v.u.tSliders.replaceChildren(); v.u.tLesson.replaceChildren(); v.tried = null;
-  setView('try');
+  setView('try'); v.u.tryTitle.focus();
 }
 function practiceOffsets() {
   const {offsets, tools} = v.practice, values = {...offsets}, defs = v.how.editor.sliders;
@@ -613,15 +706,19 @@ function applyPractice() {
   const p = v.practice;
   if (!p || p.signature !== JSON.stringify(previewBody())) { say('Your photo changed. Reopen this step to practice on the current edit.'); return; }
   const values = practiceOffsets(), patch = p.target ? {region_settings:{...getPhoto(v.file.path).region_settings,[p.target]:values}} : {sliders:values};
-  setView('how'); updatePhoto(v.file.path, patch);
+  leavePractice(); updatePhoto(v.file.path, patch);
 }
-function uResetPractice() {
-  v.u.tSliders?.replaceChildren(); v.practice = null; v.tried = null;
+// The button that had the focus hides with the practice panel.
+function leavePractice() { setView('how'); v.u.stepsTitle.focus(); }
+function endPractice() {
+  v.u.tSliders.replaceChildren(); v.u.tLesson.replaceChildren(); v.sliders = {}; v.practice = null; v.tried = null;
+  v.compare = false; v.u.compare.setAttribute('aria-pressed', 'false'); paintCompare(null);
   const flight = v.flights.try;
   if (flight) { flight.controller?.abort(); delete v.flights.try; }
 }
 function paintTry() {
   const j = v.tried, u = v.u;
+  u.practiceBits.hidden = u.practiceTitle.hidden = !v.practice; u.freeBits.hidden = !!v.practice;
   if (!j) { setThumbs(); drawChips(); showing(); return; }
   setImg(u.before, j.before); setImg(u.after, j.after); u.after.alt = 'Edited photo'; u.before.alt = 'Original'; tint([]);
   const box = u.tSliders;
@@ -674,7 +771,7 @@ function linkBrowserDrop(me, drop) {
         await api('/editor/import', {path, expected_drop:drop.sha256});
         if (v !== me) return;
         const edits = getPhoto(me.file.path);
-        if (edits.manual) { status.textContent = 'Export this manual version in Adjust before opening another original.'; return; }
+        if (edits.manual) { status.textContent = 'Export this manual version in Fine-tune before opening another original.'; return; }
         const {history, future, manual, ...local} = edits;
         const opened = await loadPhotoPath(path);
         if (!opened) return;
@@ -690,35 +787,35 @@ function linkBrowserDrop(me, drop) {
     body.append(el('p', null, 'Choose the same file on disk to keep the project and its exports beside the original.'), pick, status);
   });
 }
-async function openInEditor(edited) {
-  const me = v, path = edited ? me.file.exported : me.file.path;
-  if (!path || (edited && me.file.dirty)) return;
+async function openSaved() {
+  const me = v, path = me.file.exported;
+  if (!path || me.file.dirty) return;
   try {
-    if (await persistProject() === false || v !== me || (edited && me.file.dirty)) return;
-    if (edited) {
-      const wasEditor = state.editorMode;
-      state.editorMode = true;
-      if (!await loadPhotoPath(path)) state.editorMode = wasEditor;
-    } else go('edit', {index:me.index});
-  } catch (error) { toast('Could not open the photo editor. ' + error.message); }
+    if (await persistProject() === false || v !== me || me.file.dirty) return;
+    await loadPhotoPath(path);
+  } catch (error) { toast('Could not open the saved copy. ' + error.message); }
 }
-async function save() {
+// What an export was made from: the photo's edit and the run options. The same again means it is current.
+const exportState = path => JSON.stringify({ photo: getPhoto(path), run: runOptions() });
+async function save() {   // only through u.exportCurrent, which holds the button while this runs
   if (!v?.editing) return;
   if (v.draftSliders) { const sliders = Object.fromEntries(Object.entries(v.draftSliders).filter(([, value]) => value)); v.draftSliders = null; updatePhoto(v.file.path, { sliders }); }
-  if (v.primary && (v.u.native.active || getPhoto(v.file.path).manual)) { await v.u.exportCurrent(); return; }
-  const me = v, b = previewBody(), u = me.u, savedState = JSON.stringify({ photo: getPhoto(v.file.path), run: runOptions() }); if (u.save.disabled) return;
-  u.save.disabled = true; u.saved.className = 'fine'; u.saved.textContent = 'Saving…'; u.saved.removeAttribute('title');
+  const me = v, b = previewBody(), u = me.u, savedState = exportState(v.file.path);
+  u.saved.className = 'fine'; u.saved.textContent = 'Saving…'; u.saved.removeAttribute('title');
   try {
     const j = await api('/run-one', b), out = String(j.image_out || ''), name = out.split(/[\\/]/).pop() || 'the photo';
     toast('Saved ' + name + ' in AutoEdit Exports');
     me.file.exported = out; me.file.status = (j.result || {}).needs_review ? 'review' : 'finished';
     noteScene(me.file, j);
-    me.file.dirty = savedState !== JSON.stringify({ photo: getPhoto(me.file.path), run: runOptions() });
-    await persistProject(); if (v === me) copyState();
+    me.file.exportedState = savedState; me.file.dirty = savedState !== exportState(me.file.path);
+    await persistProject(); if (v === me) { copyState(); paintStrip(); }
     if (v === me) { u.saved.textContent = me.file.dirty ? 'Saved the earlier version. New changes still need saving.' : 'Saved to ' + (out || 'AutoEdit Exports'); u.saved.title = out;
-      if (me.primary && out) u.saved.append(button('Show export', () => runTool('reveal', {path:out}).catch(e => toast(e.message)), {class:'link'})); }
-  } catch (e) { if (v === me) { u.saved.className = 'bad'; u.saved.textContent = e.message; } else toast(e.message); }
-  if (v === me) u.save.disabled = false;
+      if (out) u.saved.append(button('Show export', () => runTool('reveal', {path:out}).catch(e => toast(e.message)), {class:'link'})); }
+    return true;
+  } catch (e) {
+    if (v === me) { u.saved.className = 'bad'; u.saved.textContent = e.message; }
+    if (v !== me || u.sidebar.active() !== 'ai' || document.getElementById('sheet').open) toast(e.message);   // the note is in AI Edit, under a sheet
+  }
 }
 
 /* ---- copy to similar ------------------------------------------------------------------------- */
@@ -728,7 +825,7 @@ function copyState() {
   const ready = !!v.file.exported && !v.file.dirty;
   for (const button of [v.u.copy, v.u.openEdited]) {
     if (!button) continue;
-    button.disabled = !ready; button.title = ready ? '' : 'Save this photo’s current changes first';
+    button.disabled = !ready; button.title = ready ? '' : 'Export this photo’s current changes first';
   }
 }
 async function copyAsk() {
@@ -836,27 +933,28 @@ async function copyNow(target, selection = {}) {
 function syncEditControls() {
   if (!v) return;
   const p = getPhoto(v.file.path), u = v.u;
-  if (u.style) {
-    // The style the preview runs under: the photo's own, else the folder's. Run AI Edit saves what this shows.
-    const style = options().style;
-    u.style.value = [...u.style.options].some(o => o.value === style) ? style : 'standard';
-    u.sceneOverride.value = p.scene || '';
-  }
+  // The style the preview runs under: the photo's own, else the folder's.
+  const style = options().style;
+  u.style.value = [...u.style.options].some(o => o.value === style) ? style : 'standard';
+  u.sceneOverride.value = p.scene || '';
   if (u.look) u.look.value = p.look === undefined ? state.look : p.look;
   if (u.strength) {
     const auto = likeAuto(options().style);
+    u.strengthLabel.textContent = auto ? 'Auto strength' : 'Look strength';
     u.strength.max = auto ? 1.5 : (u.strengthMax ?? 2);
     u.strength.value = options().intensity ?? (auto ? 1 : u.defaultStrength);
     u.paintStrength();
   }
   for (const [op, c] of Object.entries(u.manualInputs || {})) { c.input.value = (p.sliders === undefined ? state.folderSliders || {} : p.sliders)[op] || 0; c.paint(); }
   if (u.copiedChip) u.copiedChip.hidden = !p.base;
-  if (u.undo) u.undo.disabled = !canUndo(v.file.path);
-  if (u.redo) u.redo.disabled = !canRedo(v.file.path);
+  u.undo.disabled = !canUndo(v.file.path);
+  u.redo.disabled = !canRedo(v.file.path);
   const ref = options().reference;
   if (u.referenceCaption) u.referenceCaption.textContent = ref ? String(ref).split(/[\\/]/).pop() : 'No reference selected';
   if (u.referenceThumb) { u.referenceThumb.hidden = !ref; if (ref) u.referenceThumb.src = thumbUrl(ref, 320); }
   if (u.referenceRemove) u.referenceRemove.disabled = !ref;
+  for (const [name, tile] of u.lookTiles || []) tile.setAttribute('aria-pressed', String(lookNow() === name));
+  u.paintStyles?.();
   if (u.referenceStrength) { u.referenceStrength.hidden = !ref; u.referenceStrength.value = p.reference_strength === undefined ? (state.settings.reference_strength === undefined ? u.defaultReferenceStrength : state.settings.reference_strength) : p.reference_strength; }
 }
 function manualControls(defs) {
@@ -865,7 +963,7 @@ function manualControls(defs) {
   for (const s of defs) {
     const id = 'edit_' + s.op, val = el('output', { class: 'num', htmlFor: id });
     const input = el('input', { type: 'range', id, min: s.min, max: s.max, step: s.step, title: s.does || '' });
-    const paint = () => { const t = +input.value ? fmtVal(s.op, +input.value) : getPhoto(v.file.path).base ? 'No added change' : 'Auto'; val.textContent = t; input.setAttribute('aria-valuetext', t); };
+    const paint = () => { const t = +input.value ? fmtVal(s.op, +input.value) : getPhoto(v.file.path).base ? 'No added change' : 'Auto'; val.textContent = t; input.setAttribute('aria-valuetext', t); markYours(+input.value !== 0, input, val); };
     input.addEventListener('input', () => {
       paint(); v.draftSliders = { ...(getPhoto(v.file.path).sliders === undefined ? state.folderSliders || {} : getPhoto(v.file.path).sliders), [s.op]: +input.value }; schedulePreview();
     });
@@ -880,42 +978,150 @@ function manualControls(defs) {
   }
   syncEditControls();
 }
-function historyMove(redo = false) { if (redo ? redoPhoto(v.file.path) : undoPhoto(v.file.path)) v.u.saved.textContent = 'Changes ready. Save to update the exported photo.'; }
+// The bar's Undo and Redo, also Ctrl/Cmd+Z. Fine-tune saves first and reopens on the restored stage.
+async function travel(redo = false) {
+  const me = v, u = me.u, fine = u.native.active;
+  try {
+    if (fine) await u.native.leave();
+    if (v !== me) return;
+    // While editing, the project listener repaints, and may remount the screen: write nothing to it here.
+    if ((redo ? redoPhoto : undoPhoto)(me.file.path) && !me.editing) {
+      if (fine) arriveOn = 'adjust';
+      go('photo', { index: me.index }); return;
+    }
+    if (fine && v === me) await u.native.activate();
+  } catch (error) { toast(error.message); }
+}
 function resetPhoto() {
   updatePhoto(v.file.path, { look: undefined, intensity: undefined, neutral: undefined, reference: undefined,
     reference_strength: undefined, base: undefined, sliders: undefined, entries: [], hide: undefined, hideMethod: undefined,
     edit_steps: undefined, region_settings: undefined, mask_refinements: undefined, photo_geometry: undefined, local_only: undefined });
 }
-function chooseLooks() {
-  const me = v, names = [...me.u.look.options].map(o => o.value).filter(Boolean); if (!names.length) return;
-  let page = 0, controller;
-  openSheet('Choose a look', (body, close) => {
-    const note = el('p', { class: 'fine', role: 'status' }), grid = el('div', { class: 'editor-looks' });
-    const prev = button('Previous looks', () => { page--; render(); }, { class: 'line' });
-    const next = button('More looks', () => { page++; render(); }, { class: 'line' });
-    const render = async () => {
-      if (controller) controller.abort(); controller = new AbortController(); me.lookController = controller;
-      const current = controller, picks = names.slice(page * 6, page * 6 + 6);
-      prev.disabled = page === 0; next.disabled = (page + 1) * 6 >= names.length;
-      note.textContent = 'Rendering these looks on your photo…'; grid.replaceChildren();
-      const tiles = new Map();
-      for (const name of picks) {
-        const img = el('img', { alt: '', src: thumbUrl(me.file.thumb, 320) });
-        const tile = button('', () => { controller.abort(); updatePhoto(me.file.path, { look: name }); close(); },
-          { 'aria-label': 'Use ' + nice(name), 'aria-pressed': String((getPhoto(me.file.path).look === undefined ? state.look : getPhoto(me.file.path).look) === name) });
-        tile.append(img, el('span', null, nice(name))); grid.append(tile); tiles.set(name, img);
-      }
-      try {
-        const request = previewBody(); delete request.export;
-        const result = await api('/variants', { ...request, variants: picks.map(name => ({ name, look: name })) }, { signal: current.signal });
-        if (v !== me || current !== controller || !grid.isConnected) return;
-        for (const item of result.variants || []) { const img = tiles.get(item.name); if (img && pic(item.after)) img.src = item.after; }
-        note.textContent = 'Looks on this photo with your adjustments. Choose one to see the full preview.';
-      } catch (e) { if (e.name !== 'AbortError' && v === me && current === controller) note.textContent = e.message; }
-    };
-    body.append(note, grid, el('div', { class: 'editor-history' }, prev, next));
-    document.getElementById('sheet').addEventListener('close', () => { if (controller) controller.abort(); }, { once: true }); render();
+/* ---- Looks: three tabs, each built the first time it is shown --------------------------------- */
+const FOLDER_ROWS = ['prompt', 'palette', 'palette_strength', 'grain', 'grain_size', 'lut', 'lut_amount'];
+const lookNow = () => getPhoto(v.file.path).look ?? state.look;
+function looksTab() {
+  const me = v, u = me.u;
+  let page = 0, controller, shown;
+  const note = el('p', { class: 'fine', role: 'status' }), grid = el('div', { class: 'editor-looks' });
+  const prev = button('Previous looks', () => { page--; render(); }, { class: 'line', disabled: true });
+  const next = button('More looks', () => { page++; render(); }, { class: 'line', disabled: true });
+  // What the pictures were rendered from; the look itself is what each tile changes.
+  const from = () => { const b = onComputer(previewBody()); delete b.export; delete b.look; return b; };
+  const tile = name => {
+    const img = el('img', { alt: '', src: thumbUrl(me.file.thumb, 320) });
+    const b = button('', () => {
+      if (![...u.look.options].some(o => o.value === name)) u.look.add(new Option(nice(name), name));
+      updatePhoto(me.file.path, { look: name });
+    }, { 'aria-label': 'Use ' + nice(name), 'aria-pressed': String(lookNow() === name) });
+    b.append(img, el('span', null, nice(name))); grid.append(b); u.lookTiles.set(name, b);
+    return img;
+  };
+  const render = async (surprise, again) => {
+    controller?.abort(); const current = controller = me.lookController = new AbortController();
+    const names = [...u.look.options].map(o => o.value).filter(Boolean);
+    const picks = surprise ? [] : again?.length ? again : names.slice(page * 6, page * 6 + 6);
+    prev.disabled = page === 0; next.disabled = !surprise && (page + 1) * 6 >= names.length;
+    note.textContent = surprise ? 'Rendering six looks…' : 'Rendering these looks on your photo…';
+    grid.replaceChildren(); u.lookTiles = new Map();
+    const images = new Map(picks.map(name => [name, tile(name)]));
+    try {
+      const request = from(); shown = JSON.stringify(request);
+      const result = await api('/variants', { ...request, ...(surprise ? { surprise: true, look: previewBody().look } : { variants: picks.map(name => ({ name, look: name })) }) }, { signal: current.signal });
+      if (v !== me || current !== controller) return;
+      for (const name of surprise ? result.looks || [] : []) images.set(name, tile(name));
+      for (const item of result.variants || []) { const img = images.get(item.name); if (img && pic(item.after)) img.src = item.after; }
+      note.textContent = surprise ? 'Seed ' + result.seed + '. The same seed gives the same six. Click one to use it.'
+        : 'Looks on this photo with your adjustments. Choose one to see the full preview.';
+    } catch (e) { if (e.name !== 'AbortError' && v === me && current === controller) { shown = ''; note.textContent = e.message; } }
+  };
+  // The names come with the settings schema, which fills the Look control first.
+  getSchema().then(() => { if (v === me) render(); }).catch(e => { note.textContent = e.message; });
+  u.freshLooks = () => { if (shown !== undefined && shown !== JSON.stringify(from())) render(false, [...u.lookTiles.keys()]); };
+
+  const group = el('div', { class: 'field', on: { change: e => me.sheetClose(e) } });
+  u.paintFolderRows = () => getSchema().then(sc => {
+    if (v !== me) return;
+    const by = Object.fromEntries((sc.settings || []).map(s => [s.key, s]));
+    group.replaceChildren(el('h3', null, 'For every photo in this folder'),
+      ...FOLDER_ROWS.filter(k => by[k]).map(k => row(k === 'prompt' ? { ...by[k], label: 'Intent' } : by[k], 'looks_')));
+  }).catch(() => {});
+  u.paintFolderRows();
+  return [note, grid, el('div', { class: 'editor-history' }, prev, next, button('Surprise me', () => render(true), { class: 'line' })),
+    button((state.files.length === 1 ? 'Use for 1 photo in ' : 'Use for all ' + state.files.length + ' photos in ') + baseName(state.dir || ''), () => {
+      state.look = lookNow(); folderSettingsChanged(); me.sheetClose();
+      toast('Every photo in this folder without a look of its own now uses this one.');
+    }, { class: 'line' }),
+    group, el('h3', null, 'Look files'), looksNode()];
+}
+function stylesTab() {
+  const me = v, u = me.u;
+  const list = el('div', { class: 'editor-styles', role: 'group', 'aria-label': 'Style' }), saved = el('ul', { class: 'plist' });
+  const simple = [{ id: 'standard', label: 'Simple' }];
+  let listed, buttons = [];
+  u.paintStyles = () => {
+    const styles = me.styles || simple;
+    if (listed !== styles) {   // rebuilt only for a new list: a repaint would drop the focus
+      listed = styles;
+      buttons = styles.map(s => [s.id, button(s.label, () => { u.style.value = s.id; me.stylePicked = true; u.applyStyle(); }, { class: 'line' })]);
+      list.replaceChildren(...buttons.map(([, b]) => b));
+      saved.replaceChildren(...styles.filter(s => s.saved).map(s => el('li', null, s.label)));
+    }
+    for (const [id, b] of buttons) b.setAttribute('aria-pressed', String(u.style.value === id));
+  };
+  u.strengthLabel2 = el('label', { htmlFor: 'looks-strength' });
+  u.strengthOut2 = el('span', { class: 'value num' });
+  u.strength2 = el('input', { type: 'range', id: 'looks-strength', min: 0, max: 2, step: 0.05, on: {
+    input: () => { u.strength.value = u.strength2.value; u.paintStrength(); },
+    change: () => updatePhoto(me.file.path, { intensity: +u.strength2.value }) } });
+  const reference = referencePanel(); reference.open = true;
+  return [list, el('div', { class: 'field' }, el('div', { class: 'row' }, u.strengthLabel2, u.strengthOut2), u.strength2),
+    reference, el('h3', null, 'Your style'), saved,
+    el('p', { class: 'fine' }, 'Save a Style from your finished photos in Tools › Your style. ',
+      button('Open Tools', () => go('tools'), { class: 'link' }))];
+}
+function recipesTab() {
+  const me = v, u = me.u, path = me.file.path, box = el('div');
+  recipesContent(box, {
+    file: me.file,
+    getOptions: () => ({ look: options().look || '', intensity: options().intensity ?? u.defaultStrength }),
+    getOffsets: () => {
+      const own = getPhoto(path);
+      return { photo_settings: own.sliders ?? state.folderSliders ?? {}, region_settings: own.region_settings || {},
+        edit_steps: own.edit_steps || [] };
+    },
   });
+  return [box, el('p', { class: 'fine' }, 'Recipe order and Plan a mixed folder are in Folder. ',
+    button('Go to Folder', () => go('folder'), { class: 'link' }))];
+}
+function looksTabs() {
+  const u = v.u, made = new Set(), parts = {};
+  const build = { looks: looksTab, styles: stylesTab, recipes: recipesTab }, ids = Object.keys(build);
+  u.lookTab = 'looks';
+  u.showTab = id => {
+    u.lookTab = id;
+    for (const [key, { tab, body }] of Object.entries(parts)) {
+      tab.setAttribute('aria-selected', String(key === id)); tab.tabIndex = key === id ? 0 : -1; body.hidden = key !== id;
+    }
+    if (!made.has(id)) { made.add(id); parts[id].body.replaceChildren(...build[id]()); syncEditControls(); }
+    else if (id === 'looks') u.freshLooks();
+  };
+  u.openLooks = async id => { u.lookTab = id; await v.select('looks'); parts[id].tab.focus(); };
+  const move = (e, id) => {
+    const i = ids.indexOf(id), to = { ArrowLeft: i + ids.length - 1, ArrowRight: i + 1, Home: 0, End: ids.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault(); e.stopPropagation();   // not the Photo's own arrow keys, which change photo
+    const next = ids[to % ids.length]; u.showTab(next); parts[next].tab.focus();
+  };
+  for (const id of ids) {
+    parts[id] = {
+      tab: el('button', { type: 'button', role: 'tab', id: 'looks-tab-' + id, 'aria-controls': 'looks-body-' + id, 'aria-selected': String(id === 'looks'),
+        tabIndex: id === 'looks' ? 0 : -1, on: { click: () => u.showTab(id), keydown: e => move(e, id) } }, nice(id)),
+      body: el('div', { class: 'editor-tabpanel', role: 'tabpanel', id: 'looks-body-' + id, 'aria-labelledby': 'looks-tab-' + id, hidden: id !== 'looks' }),
+    };
+  }
+  return [el('div', { class: 'editor-tabs', role: 'tablist', 'aria-label': 'Looks, Styles and Recipes' }, ids.map(id => parts[id].tab)),
+    ...ids.map(id => parts[id].body)];
 }
 function referencePanel() {
   const me = v, u = me.u;
@@ -943,7 +1149,12 @@ function editPanel() {
   const range = u.strength = el('input', { type: 'range', id: 'strength', min: 0, max: 2, step: 0.05 });
   const out = el('span', { class: 'value num' }), reset = button('Use folder strength', () => updatePhoto(path, { intensity: undefined }), { class: 'link', hidden: true });
   u.defaultStrength = 0.8;
-  u.paintStrength = () => { out.textContent = pct(range.value); range.setAttribute('aria-valuetext', out.textContent); reset.hidden = getPhoto(path).intensity === undefined; };
+  u.paintStrength = () => { out.textContent = pct(range.value); range.setAttribute('aria-valuetext', out.textContent); reset.hidden = getPhoto(path).intensity === undefined; markYours(!reset.hidden, range, out);
+    if (!u.strength2) return;   // the Styles tab's slider is the same value
+    u.strengthLabel2.textContent = u.strengthLabel.textContent; u.strengthOut2.textContent = out.textContent;
+    Object.assign(u.strength2, { min: range.min, max: range.max, value: range.value });
+    u.strength2.setAttribute('aria-valuetext', out.textContent); markYours(!reset.hidden, u.strength2, u.strengthOut2);
+  };
   range.addEventListener('input', u.paintStrength);
   range.addEventListener('change', () => updatePhoto(path, { intensity: +range.value }));
   getSchema().then(sc => {
@@ -958,83 +1169,71 @@ function editPanel() {
   u.copiedChip = el('div', { class: 'pchip', hidden: true }, el('div', { class: 'row' }, el('span', { class: 'txt' }, 'Copied adjustments'),
     button('Reset copied', () => updatePhoto(path, { base: undefined }), { class: 'link', title: 'Remove the copied adjustments. Undo restores them.' })));
   u.manual = el('div', { class: 'sliders' }, el('p', { class: 'fine' }, 'Adjustments appear when the preview is ready.'));
-  u.undo = button('Undo', () => historyMove(), { class: 'line', disabled: true, title: 'Undo photo change (Ctrl/Cmd + Z)' });
-  u.redo = button('Redo', () => historyMove(true), { class: 'line', disabled: true, title: 'Redo photo change (Ctrl/Cmd + Shift + Z)' });
-  const history = el('div', { class: 'editor-history' }, u.undo, u.redo, button('Reset photo', resetPhoto, { class: 'link', title: 'Use folder settings and remove this photo’s adjustments. Undo restores them.' }));
 
   u.chips = el('ul', { class: 'pchips' }); u.probs = el('div', { class: 'probs' });
-  u.changes = el('div', { class: 'field' }, el('h3', null, 'Your changes'), u.chips);
+  const [changes, objects, framing, assist] = v.tools.panels;
+  u.noChanges = el('p', { class: 'fine' }, 'Type a sentence under the photo to add one. One sentence, one bounded change: at most 0.75 stop on one thing.');
+  const yours = el('div', { class: 'field' }, el('h3', null, 'Your changes'), u.chips, changes, u.probs, u.noChanges);
   u.check = el('div', { class: 'field', hidden: true });
-  u.masksBox = el('input', { type: 'checkbox', id: 'masks', on: { change: e => {
-    v.masks = e.target.checked; paintMasks(); if (v.masks) once('how'); } } });
-  u.save = el('button', { type: 'button', class: 'primary', on: { click: save } }, 'Save this photo');
   u.saved = el('p', { class: 'fine', role: 'status' });
-  u.copy = el('button', { type: 'button', class: 'line', disabled: true, title: 'Save this photo first', on: { click: copyAsk } }, 'Copy to similar');
+  u.copy = el('button', { type: 'button', class: 'line', disabled: true, title: 'Export this photo first', on: { click: copyAsk } }, 'Copy to similar…');
   u.copyRes = el('div', { class: 'fine', role: 'status' });
-  u.navs = {};
-  const nav = (text, name) => u.navs[name] = el('button', { type: 'button', class: 'nav', on: { click: () => setView(name) } }, el('span', null, text), el('span', { 'aria-hidden': 'true' }, '›'));
   u.grey = button('Pick something grey', () => setPicking(!v.picking), { class: 'line', 'aria-pressed': 'false', title: 'Then click a spot in the photo that should be grey or white' });
   u.greyChip = el('div', { class: 'pchip', hidden: true }, el('div', { class: 'row' }, el('span', { class: 'txt' }, 'Grey point'),
     button('×', () => setNeutral(null), { class: 'x', 'aria-label': 'Remove the grey point' })));
+  const fill = (id, ...nodes) => u.sidebar.panel(id).replaceChildren(...nodes);
+  fill('isolate', objects);
+  u.autoSetList = el('ul', { class: 'editor-set num' });
+  u.autoSetMine = el('p', { class: 'fine', hidden: true }, 'Includes your whole-photo changes.');
+  u.autoSet = el('div', { class: 'field', hidden: true }, el('h3', null, 'What AutoEdit set'), u.autoSetList, u.autoSetMine);
+  fill('light', el('div', { class: 'field' }, el('h3', null, 'Whole photo'), u.manual), u.autoSet, u.grey, u.greyChip, u.copiedChip,
+    button('Reset photo', resetPhoto, { class: 'link', title: 'Use folder settings and remove this photo’s adjustments. Undo restores them.' }));
+  fill('crop', framing);
+  fill('looks', ...looksTabs());
+  fill('gemini', assist);
+  u.strengthLabel = el('label', { htmlFor: 'strength' }, 'Look strength');
+  u.strengthSlot.replaceChildren(el('div', { class: 'field' }, el('div', { class: 'row' }, u.strengthLabel, out, reset), range));
+  return el('div', { class: 'panel' },
+    el('div', { class: 'field' }, el('label', { htmlFor: 'look' }, 'Look'), lookSel, button('All looks…', () => u.openLooks('looks'), { class: 'link' })),
+    yours, u.copy, button('Save as recipe…', () => u.openLooks('recipes'), { class: 'line' }), u.copyRes, u.check, u.saved,
+    u.openEdited = button('Open the saved copy', openSaved, { class: 'line', disabled: true }));
+}
+// Settings › "Save photo ratings for training". The server drops a tag it does not know.
+const TAGS = ['too_dark', 'too_blue', 'too_warm', 'fake_looking', 'changed_content', 'halos', 'banding', 'good_style', 'good_preservation'];
+function ratings() {
+  const path = v.file.path, chosen = new Set();
+  const tags = TAGS.map(tag => {
+    const b = button(opName(tag), () => {
+      if (!chosen.delete(tag)) chosen.add(tag);
+      b.setAttribute('aria-pressed', String(chosen.has(tag)));
+    }, { class: 'line', 'aria-pressed': 'false' });
+    return b;
+  });
   const rate = (text, decision) => {
     const b = button(text, async () => {
       try {
-        await api('/review/labels', { out_dir: exportsDir(), labels: [{ image: path, decision, source: 'edit' }] });
+        await api('/review/labels', { out_dir: exportsDir(), labels: [{ image: path, decision, source: 'edit', tags: [...chosen] }] });
         both.forEach(x => x.setAttribute('aria-pressed', String(x === b))); toast('Noted');
       } catch (e) { toast(e.message); }
     }, { class: 'line', 'aria-pressed': 'false' });
     return b;
   };
   const both = [rate('Good', 'keep'), rate('Not good', 'reject')];
-  u.review = el('div', { class: 'field', hidden: !store.get('labels', false) }, el('h3', null, 'Is this edit good?'), el('div', { class: 'btnrow' }, ...both));
-  const recipes = button('Recipes', () => openPhotoPresets({
-      file: v.file,
-      getOptions: () => ({ look: options().look || '', intensity: options().intensity ?? u.defaultStrength }),
-      getOffsets: () => {
-        const own = getPhoto(path);
-        return { photo_settings: own.sliders ?? state.folderSliders ?? {}, region_settings: own.region_settings || {},
-          edit_steps: own.edit_steps || [] };
-      },
-    }), { class: 'line' });
-  if (v.primary) {
-    const [changes, objects, framing, assist] = v.tools.panels;
-    objects.open = assist.open = true;
-    u.sidebar.panel('ai').append(framing);
-    u.sidebar.panel('isolate').replaceChildren(objects, el('label', {class:'check'}, u.masksBox, 'Show all masks'), u.regionPrompt);
-    u.sidebar.panel('gemini').replaceChildren(assist);
-    return el('div', {class:'panel'}, history, changes,
-      el('div', {class:'field'}, el('div', {class:'row'}, el('label', {htmlFor:'strength'}, 'Strength'), out, reset), range),
-      el('details', {class:'editor-tool'}, el('summary', null, 'Whole photo adjustments'), u.copiedChip, u.manual, u.grey, u.greyChip),
-      el('details', {class:'editor-tool'}, el('summary', null, 'Looks & references'), lookSel, button('Compare looks…', chooseLooks, {class:'line'}), referencePanel(), recipes),
-      u.changes, u.probs, u.check, u.copy, u.copyRes, u.review, u.saved);
-  }
-  return el('div', { class: 'panel' }, history, recipes,
-    el('div', { class: 'field' }, el('label', { htmlFor: 'look' }, 'Look'), lookSel, button('Compare looks…', chooseLooks, { class: 'line' })),
-    el('div', { class: 'field' }, el('div', { class: 'row' }, el('label', { htmlFor: 'strength' }, 'Strength'), out, reset), range),
-    el('details', { class: 'editor-tool' }, el('summary', null, 'Whole photo adjustments'), u.copiedChip, u.manual),
-    el('div', { class: 'field' }, u.grey, u.greyChip), referencePanel(),
-    ...v.tools.panels,
-    u.changes, u.probs, u.check,
-    u.copy, u.copyRes,
-    el('div', { class: 'field' }, nav('How it was done', 'how'), nav('Try it yourself', 'try'),
-      el('label', { class: 'check' }, u.masksBox, ' Masks')),
-    u.review,
-    el('div', { class: 'field' }, u.save, u.saved,
-      u.openEdited = button('Open saved copy in Photo editor', () => openInEditor(true), { class: 'line', disabled: true })));
+  return el('div', { class: 'field', hidden: !store.get('labels', false) }, el('h3', null, 'Is this edit good?'),
+    el('div', { class: 'editor-ratings' }, ...both, ...tags));
 }
 function howPanel() {
   const u = v.u;
-  u.hChanges = el('ol', { class: 'plist' }); u.hSteps = el('ol', { class: 'plist' }); u.hDetail = el('div', { class: 'detail' });
-  if (v.primary) return el('div', {class:'panel', hidden:true},
-    u.lessonTitle = el('h2', null, 'Learning steps'), u.hDetail,
-    el('div', {class:'editor-history'},
-      u.previousStep = button('Previous step', () => chooseStep(v.step-1), {class:'line', disabled:true}),
-      u.nextStep = button('Next step', () => chooseStep(v.step+1), {class:'line', disabled:true})),
-    el('details', {class:'editor-tool'}, el('summary',null,'All steps'), u.hSteps), u.hChanges);
+  u.hChanges = el('ul', { class: 'plist' }); u.hSteps = el('ol', { class: 'plist' }); u.hDetail = el('div', { class: 'detail' });
   return el('div', { class: 'panel', hidden: true },
-    button('← Back', () => setView('edit'), { class: 'link back' }),
-    el('h2', { tabIndex: -1 }, 'How it was done'),
-    el('h3', null, 'Your changes'), u.hChanges, el('h3', null, 'Every step'), u.hSteps, u.hDetail);
+    u.stepsTitle = el('h2', { tabIndex: -1 }, 'AutoEdit'), u.hSteps, u.lessonTitle = el('h3'), u.hDetail,
+    el('div', { class: 'editor-history' },
+      button('Compare with the step before', () => { v.latch = false; v.split = !v.split; showing(); }, { class: 'line' }),
+      u.previousStep = button('Previous step', () => chooseStep(v.step - 1), { class: 'line', disabled: true }),
+      u.nextStep = button('Next step', () => chooseStep(v.step + 1), { class: 'line', disabled: true })),
+    u.yoursTitle = el('h3', null, 'Yours'), u.hChanges,
+    button('Try it yourself', () => { setView('try'); u.tryTitle.focus(); }, { class: 'line' }),
+    u.review = ratings());
 }
 function tryPanel() {
   const u = v.u;
@@ -1042,19 +1241,20 @@ function tryPanel() {
   u.tFacts = el('ul', { class: 'plist' }); u.tBody = el('tbody'); u.tSaid = el('p');
   u.tTable = el('table', { hidden: true }, el('thead', null, el('tr', null, el('th', { scope: 'col' }, 'Tool'),
     el('th', { scope: 'col', class: 'n' }, 'Yours'), el('th', { scope: 'col', class: 'n' }, 'AutoEdit'))), u.tBody);
-  if (v.primary) return el('div', {class:'panel', hidden:true}, el('h3',null,'Try it yourself'),
-    u.practiceTitle = el('p'), u.tSliders, u.tLesson,
-    button('Apply practice edit', applyPractice, {class:'primary'}), button('Discard practice', () => setView('how'), {class:'line'}));
-  const cmp = el('button', { type: 'button', 'aria-pressed': 'false', on: { click: () => {
-    v.compare = !v.compare; cmp.setAttribute('aria-pressed', String(v.compare)); refresh(); } } }, 'Compare with AutoEdit');
-  return el('div', { class: 'panel', hidden: true },
-    button('← Back', () => setView('edit'), { class: 'link back' }),
-    el('h2', { tabIndex: -1 }, 'Try it yourself'),
-    u.tSliders, u.tLesson,
-    el('div', { class: 'btnrow' }, cmp, button('Reset', () => {
+  u.compare = button('Compare with AutoEdit', () => {
+    v.compare = !v.compare; u.compare.setAttribute('aria-pressed', String(v.compare)); refresh(); }, { 'aria-pressed': 'false' });
+  u.practiceBits = el('div', { class: 'field' },
+    button('Apply practice edit', applyPractice, { class: 'primary' }), button('Discard practice', leavePractice, { class: 'line' }),
+    el('p', { class: 'fine' }, "Practice sits beside AutoEdit's version. It is saved only if you choose Apply practice edit."));
+  u.freeBits = el('div', { class: 'field' },
+    el('div', { class: 'btnrow' }, u.compare, button('Reset', () => {
       v.sliders = {}; u.tSliders.querySelectorAll('input').forEach(r => { r.value = 0; r.dispatchEvent(new Event('input')); }); refresh(); })),
     u.tFacts, u.tTable, u.tSaid,
-    el('p', { class: 'fine' }, "Saving keeps AutoEdit's edit with your sentences and marks, not these sliders."));
+    el('p', { class: 'fine' }, "Saving keeps AutoEdit's edit with your sentences and marks, not these sliders."),
+    button('← Back', leavePractice, { class: 'link back' }));
+  return el('div', { class: 'panel', hidden: true },
+    u.tryTitle = el('h2', { tabIndex: -1 }, 'Try it yourself'), u.practiceTitle = el('p'), u.tSliders, u.tLesson,
+    u.practiceBits, u.freeBits);
 }
 
 /* ---- browsing and comparison ---------------------------------------------------------------- */
@@ -1069,26 +1269,22 @@ function filmstrip() {
   }
   return strip;
 }
-function compareTools(begin) {
+function compareTools() {
   const u = v.u;
-  u.begin = button(v.file.dirty || v.file.exported || canUndo(v.file.path) ? 'Resume guided edit' : 'Preview AutoEdit', begin, { class: 'primary' });
-  u.split = button(v.primary ? 'Before / After' : 'Before / after', () => {
+  u.edited = button('Edited', () => { v.split = v.latch = v.hold = false; showing(); }, { 'aria-pressed': 'true' });
+  u.split = button('Before / after', () => {
     if (!v.split && v.tools.mode !== 'none') v.tools.setMode('none');
-    setHold(false); v.split = !v.split; showing();
+    v.latch = false; setHold(false); v.split = !v.split; showing();
     if (v.split) u.splitControl.focus({ preventScroll: true });
-  }, { class: 'line', disabled: true, 'aria-pressed': 'false' });
-  u.zoom = button('100% preview', () => {
-    v.zoom = !v.zoom; u.zoom.textContent = v.zoom ? 'Fit photo' : '100% preview'; u.zoom.setAttribute('aria-pressed', String(v.zoom)); fit();
+  }, { disabled: true, 'aria-pressed': 'false' });
+  u.orig = button('Original', () => { v.split = false; v.latch = !v.latch; showing(); }, { 'aria-pressed': 'false', title: 'Hold B to see the original' });
+  u.views = el('div', { class: 'editor-views', role: 'group', 'aria-label': 'View', hidden: true }, u.edited, u.split, u.orig);
+  u.masks = button('Masks', toggleMasks, { class: 'line', hidden: true, 'aria-pressed': 'false' });
+  u.zoom = button('100%', () => {
+    v.zoom = !v.zoom; u.zoom.setAttribute('aria-pressed', String(v.zoom)); fit();
     if (v.zoom) { u.canvas.scrollLeft = (u.canvas.scrollWidth - u.canvas.clientWidth) / 2; u.canvas.scrollTop = (u.canvas.scrollHeight - u.canvas.clientHeight) / 2; }
   }, { class: 'line', 'aria-pressed': 'false', title: 'Inspect preview pixels. Drag to pan, or use the scrollbars.' });
-  if (v.primary) {
-    u.editActions = el('div', {class: 'editor-action-group'}, u.split);
-    return el('div', {class: 'editor-compare'}, u.editActions, u.zoom);
-  }
-  u.editActions = el('div', { class: 'editor-action-group', hidden: true }, u.split,
-    button('Targeted edits', () => { if (v.view !== 'edit') setView('edit'); v.tools.openObjects(); }, { class: 'line' }));
-  return el('div', { class: 'editor-compare' }, u.begin, u.editActions, u.zoom,
-    button('Open original in Photo editor', () => openInEditor(false), { class: 'line' }));
+  return u.toolbar = el('div', { class: 'editor-compare' }, u.views, u.masks, u.zoom);
 }
 
 /* ---- the screen ------------------------------------------------------------------------------ */
@@ -1098,30 +1294,45 @@ const neighbourIndex = d => {
 };
 const neighbour = d => { const i = neighbourIndex(d); if (i >= 0) go('photo', { index: i }); };
 
+let arriveOn = '';   // the tool the next mount opens on, after Undo left Fine-tune
+
 export const screen = {
-  mount(root, { index, editor = false }) {
-    // One use, also when the photo is gone: Automatic edit's unsure list asks for 'ai' (F68).
-    const tool = state.editorTool; state.editorTool = '';
+  mount(root, { index }) {
+    const tool = arriveOn; arriveOn = '';   // one use, also when the photo is gone
     const file = state.files[index];
     if (!file) {
-      setBar(backButton('Folder', 'folder'), el('span', { class: 'grow' }), gearButton());
+      setBar();
       root.append(el('p', { class: 'fine pv-gone' }, 'That photo is not in this folder.')); return;
     }
-    const u = {}, me = v = { index, file, u, primary: editor, editing: false, view: 'edit', list: [], flights: {}, answer: null, how: null, tried: null,
-      step: 0, sliders: {}, compare: false, which: 'yours', hold: false, marking: false, picking: false, pending: null, masks: false,
-      busy: 0, scene: '', busyTimer: 0, busyFrom: 0, previewTimer: 0, draftSliders: null, unframed: false, split: false, splitAt: 50, zoom: false };
+    // The "Edit a folder automatically" run used its own style: a photo with no values of its own opens as it was edited.
+    if (file.opensAs) {
+      if (Object.keys(getPhoto(file.path)).some(key => key !== 'history' && key !== 'future')) toast('Opened this photo with its saved edits.');
+      else {
+        const dirty = file.dirty;
+        updatePhoto(file.path, file.opensAs, { history: false });
+        file.dirty = dirty;
+      }
+      delete file.opensAs;
+    }
+    const u = {}, me = v = { index, file, u, moves: [], editing: false, view: 'edit', list: [], flights: {}, answer: null, how: null, tried: null,
+      step: 0, framings: {}, ran: false, looksTimer: 0, sliders: {}, compare: false, which: 'yours', hold: false, marking: false, picking: false, pending: null, masks: false,
+      busy: 0, scene: '', busyTimer: 0, busyFrom: 0, previewTimer: 0, draftSliders: null, unframed: false, split: false, splitAt: 50, zoom: false, latch: false, ai: false };
     u.owner = me;
-    u.title = el('span', { class: 'title' });
-    u.orig = el('button', { type: 'button', hidden: true, 'aria-pressed': 'false', title: 'Hold B to see the original', on: { click: () => setHold(!v.hold) } }, 'Original');
-    if (editor) setBar(backButton('Library', 'folder'), u.title, el('span', {class:'grow'}),
-      u.exportButton = button('Export', () => u.exportCurrent(), {class:'primary'}));
-    else setBar(backButton('Folder', 'folder'), u.title, el('span', { class: 'grow' }),
+    u.title = el('span', { class: 'title mono' });
+    // A narrow bar shows the glyph in place of the words, as setBar's own buttons do.
+    const bar = (label, glyph, on, attrs) => button([el('span', { class: 'wide' }, label), el('span', { class: 'tight', 'aria-hidden': 'true' }, glyph)],
+      on, { 'aria-label': label, ...attrs });
+    u.undo = bar('Undo', '↶', () => travel(), { disabled: !canUndo(file.path), title: 'Undo photo change (Ctrl/Cmd + Z)' });
+    u.redo = bar('Redo', '↷', () => travel(true), { disabled: !canRedo(file.path), title: 'Redo photo change (Ctrl/Cmd + Shift + Z)' });
+    u.exportButton = bar('Export…', '⤓', () => exportSheet(), { class: 'primary', title: 'Export this photo (Ctrl/Cmd + S)' });
+    setBar(u.title,
       el('button', { type: 'button', 'aria-label': state.reviewQueue ? 'Previous photo to review' : 'Previous photo', disabled: neighbourIndex(-1) < 0, on: { click: () => neighbour(-1) } }, '‹'),
       el('button', { type: 'button', 'aria-label': state.reviewQueue ? 'Next photo to review' : 'Next photo', disabled: neighbourIndex(1) < 0, on: { click: () => neighbour(1) } }, '›'),
-      state.reviewQueue ? button('Review queue', () => { state.reviewQueue = false; go('photo', { index }); }, { class: 'line', title: 'Leave the review queue and browse every photo' }) : null, u.orig, gearButton());
+      state.reviewQueue ? bar('Review queue', '▲', () => { state.reviewQueue = false; go('photo', { index }); }, { class: 'line', title: 'Leave the review queue and browse every photo' }) : null,
+      u.undo, u.redo, u.exportButton);
     title();
 
-    u.opening = el('div', {class:'editor-opening',role:'status',hidden:!editor}, file.isRaw ? 'Opening RAW…' : 'Opening photo…');
+    u.opening = el('div', {class:'editor-opening',role:'status'}, file.isRaw ? 'Opening RAW…' : 'Opening photo…');
     u.busy = el('div', { class: 'pv-busy', hidden: true });
     u.before = el('img', { alt: 'Original' }); u.after = el('img', { alt: 'Edited photo' }); u.engine = el('img', { alt: "AutoEdit's edit" });
     u.tint = el('div', { class: 'pv-tint' });
@@ -1133,7 +1344,7 @@ export const screen = {
       title: 'Drag to compare, or use the arrow keys' }, el('span', { 'aria-hidden': 'true' }, '‹ ›'));
     u.frame = el('div', { class: 'pv-frame', role: 'group', tabIndex: 0, 'aria-label': 'Original photo', data: { showing: 'before' } },
       u.before, u.after, u.engine, u.tint, el('div', { class: 'pv-ovals' }, u.ghost, u.pend, u.greyDot), u.tag,
-      u.splitControl, el('div', { class: 'editor-split-labels', 'aria-hidden': 'true' }, u.splitBefore = el('span', null, editor ? 'Original' : 'Before'), u.splitAfter = el('span', null, editor ? 'Current edit' : 'After')));
+      u.splitControl, el('div', { class: 'editor-split-labels', 'aria-hidden': 'true' }, u.splitBefore = el('span', null, 'Original'), u.splitAfter = el('span', null, 'Current edit')));
     u.canvas = el('div', { class: 'pv-canvas' }, u.frame);
     u.status = el('div', { class: 'pv-status', role: 'status' });
     u.mark = el('button', { type: 'button', class: 'line', 'aria-pressed': 'false', title: 'Draw an oval, then say what changes in it (M)',
@@ -1143,96 +1354,174 @@ export const screen = {
     u.which = el('span', { class: 'pv-which', hidden: true },
       u.whichYours = button('Yours', () => { v.which = 'yours'; syncWhich(); showing(); }, { 'aria-pressed': 'true' }),
       u.whichEngine = button("AutoEdit's", () => { v.which = 'engine'; syncWhich(); showing(); }, { 'aria-pressed': 'false' }));
-    const form = u.regionPrompt = el('form', { class: 'pv-say', on: { submit: submitSay } }, u.mark, u.markTag, u.say);
-    const under = el('div', { class: 'pv-under', hidden: true }, el('div', { class: 'pv-line' }, u.status, u.which), editor ? null : form);
-    if (editor) {
-      u.sidebar = createEditorSidebar(el, selectSection);
-      u.style = el('select', {id:'photo-local-style'}, el('option', {value:'standard'}, 'Simple'));
-      u.sceneOverride = el('select', {id:'photo-scene', on:{change:e => {
-        if (me.editing) updatePhoto(file.path, {scene:e.target.value || undefined});
-      }}}, ...SCENES.map(([value,label]) => el('option',{value},label)));
-      u.sceneNote = el('span', {role:'status'});
-      u.sceneField = el('div', {class:'field'},
-        el('label',{htmlFor:'photo-scene'},'Scene'), u.sceneOverride, u.sceneNote);
-      api('/local-styles').then(({styles}) => {
-        if (v !== me) return;
-        savedStyles = new Set(styles.filter(s => s.saved).map(s => s.id));
-        u.style.replaceChildren(...styles.map(s => el('option', {value:s.id}, s.label)));
-        syncEditControls();
-      }).catch(() => {});
-      function applyStyle() {
-        const style = u.style.value || 'standard';
-        updatePhoto(file.path, {style, scene:u.sceneOverride.value || undefined, ai_enabled:true});
-        if (!me.editing) startEditing(); else refresh();
-      }
-      u.style.addEventListener('change', () => { if (me.editing) applyStyle(); });
-      u.run = button('Run AI Edit', applyStyle, {class:'primary'});
-      u.aiActions = el('div', {class:'field'}, el('label',{htmlFor:'photo-local-style'},'Local style'), u.style, u.sceneField, u.run);
-      const drops = store.get('browserDrops', []), drop = Array.isArray(drops) && drops.find(x => x.path === file.path);
-      if (drop) u.aiActions.prepend(el('div',{class:'drop-source'}, el('span',null,'Browser copy'),
-        button('Link original', () => linkBrowserDrop(me, drop), {class:'link'})));
-      u.sidebar.panel('ai').append(u.aiActions);
-      if (canUndo(file.path) || canRedo(file.path)) {
-        u.originalHistory = el('div', {class:'editor-history'},
-          button('Undo', () => { if (undoPhoto(file.path)) go('photo',{index}); }, {class:'line',disabled:!canUndo(file.path)}),
-          button('Redo', () => { if (redoPhoto(file.path)) go('photo',{index}); }, {class:'line',disabled:!canRedo(file.path)}));
-        u.aiActions.append(u.originalHistory);
-      }
-      u.native = createManualPanel({
-        el, path:file.path, saveProject:persistProject,
-        getStage() {
-          const photo = getPhoto(file.path);
-          const useAI = hasLocalStage(photo);
-          return {options:useAI ? previewBody() : options(), useAI, manual:photo.manual?.sha256 || null};
-        },
-        onSaved(manual) { if (v === me) recordManualSave(file.path,manual); },
-        async onExport(result) {
-          file.exported = result.image_out; file.status = result.result?.needs_review ? 'review' : 'finished';
-          noteScene(file, result);   // the AI stage's scene; none when the photo was developed by hand alone
-          file.dirty = false; await persistProject(); toast('Saved ' + file.exported.split(/[/\\]/).pop());
-          if (v === me && me.editing) copyState();
-        },
+    const form = el('form', { class: 'pv-say', on: { submit: submitSay } }, u.mark, u.markTag, u.say);
+    const under = el('div', { class: 'pv-under', hidden: true }, el('div', { class: 'pv-line' }, u.status, u.which), form);
+    u.sidebar = createEditorSidebar(el, selectSection);
+    u.style = el('select', {id:'photo-local-style'}, el('option', {value:'standard'}, 'Simple'));
+    u.sceneOverride = el('select', {id:'photo-scene', on:{change:e => {
+      if (me.editing) updatePhoto(file.path, {scene:e.target.value || undefined});
+    }}}, ...SCENES.map(([value,label]) => el('option',{value},label)));
+    u.sceneOverride.value = getPhoto(file.path).scene || '';   // before /local-styles answers, Run keeps it
+    u.sceneNote = el('span', {role:'status'});
+    u.sceneField = el('div', {class:'field'},
+      el('label',{htmlFor:'photo-scene'},'Scene'), u.sceneOverride, u.sceneNote);
+    api('/local-styles').then(({styles}) => {
+      if (v !== me) return;
+      savedStyles = new Set(styles.filter(s => s.saved).map(s => s.id));
+      me.styles = styles;
+      u.style.replaceChildren(...styles.map(s => el('option', {value:s.id}, s.label)));
+      syncEditControls();
+    }).catch(() => {});
+    function applyStyle() {
+      const style = u.style.value || 'standard', patch = {scene:u.sceneOverride.value || undefined};
+      // An exported photo is not marked changed by looking at its edit, and a photo follows its folder's style.
+      if (!file.exported) patch.ai_enabled = true;
+      // Only a style picked by hand is written: an unloaded, stale or fallback value in the select is not one.
+      if (me.stylePicked && (getPhoto(file.path).style !== undefined || style !== (runOptions().style || 'standard'))) patch.style = style;
+      updatePhoto(file.path, patch);
+      if (me.editing) { refresh(); return; }
+      startEditing(); u.frame.focus({ preventScroll: true });   // the button that had the focus is gone
+    }
+    u.applyStyle = applyStyle;
+    u.style.addEventListener('change', () => { me.stylePicked = true; if (me.editing) applyStyle(); });
+    u.run = button('Run AI Edit', () => { me.ran = true; u.run.hidden = me.editing; applyStyle(); }, {class:'primary'});
+    u.strengthSlot = el('div');   // filled with the rest of the edit
+    u.aiActions = el('div', {class:'panel'}, el('div', {class:'field'}, el('label',{htmlFor:'photo-local-style'},'Style'), u.style),
+      u.strengthSlot, u.sceneField, u.run);
+    u.editSlot = el('div');
+    const drops = store.get('browserDrops', []), drop = Array.isArray(drops) && drops.find(x => x.path === file.path);
+    u.sidebar.panel('ai').append(u.aiActions, u.editSlot);
+    u.drop = drop ? el('div', {class:'drop-source'}, el('span',null,'Browser copy ·'),
+      button('Link original', () => linkBrowserDrop(me, drop), {class:'link'})) : null;
+    u.edits = el('div', { class: 'editor-edits', role: 'group', 'aria-label': 'Edit strip' });
+    u.native = createManualPanel({
+      el, path:file.path, saveProject:persistProject,
+      onDisplay(visible) { if (v === me && u.native.active) workspace.dataset.bay = visible ? 'open' : 'opening'; },
+      getStage() {
+        const photo = getPhoto(file.path);
+        const useAI = hasLocalStage(photo);
+        if (!me.editing) me.list = loadEntries(file.path);   // a cloud arrival has not started the edit
+        return {options:useAI ? previewBody() : options(), useAI, manual:photo.manual?.sha256 || null};
+      },
+      onSaved(manual) { if (v === me) recordManualSave(file.path,manual); },
+      async onExport(result) {
+        file.exported = result.image_out; file.status = result.result?.needs_review ? 'review' : 'finished';
+        noteScene(file, result);   // the AI stage's scene; none when the photo was developed by hand alone
+        file.dirty = false; file.exportedState = exportState(file.path); await persistProject(); toast('Saved ' + file.exported.split(/[/\\]/).pop());
+        if (v === me) { if (me.editing) copyState(); paintStrip(); }
+      },
+    });
+    u.manualNotice = el('div', {class:'field', hidden:true}, el('span',null,'This preview is without the Fine-tune work.'),
+      button('View with Fine-tune', () => selectSection('adjust'), {class:'link'}));
+    u.localLine = el('p', {class:'fine', hidden:true}, LOCAL_LINE);
+    u.sidebar.panel('ai').append(u.manualNotice, u.localLine);
+    u.exportCurrent = async putOff => {
+      if (u.exportButton.disabled) return;
+      u.exportButton.disabled = true;
+      try {   // answers true when it went through, for the sheet
+        if (u.native.active || getPhoto(file.path).manual) {
+          if (!u.native.active) await selectSection('adjust');
+          await u.native.exportPhoto(putOff);   // answers once the file is written, else throws
+          return true;
+        } else if (me.editing) return await save();
+        else toast('Run AI Edit or open Fine-tune first.');
+      } catch (error) { toast(error.message); }
+      finally { u.exportButton.disabled = false; }
+    };
+    // What Export would do, said first. Ctrl/Cmd+S goes straight to u.exportCurrent.
+    function exportSheet() {
+      openSheet('Export this photo', (body, close) => {
+        const photo = getPhoto(file.path), fine = u.native.active || !!photo.manual;
+        if (!fine && !me.editing) { body.append(el('p', null, 'Nothing to export yet. Run AI Edit or open Fine-tune first.')); return; }
+        // A photo developed by hand alone has no AutoEdit edit under its Fine-tune stage.
+        const what = fine && !hasLocalStage(photo) ? 'The Fine-tune stage'
+          : "AutoEdit's edit with your changes" + (fine ? ' and the Fine-tune stage' : '');
+        const current = el('p', { role: 'status' });
+        const paint = () => { current.textContent = exportWord(file); };
+        // Both exports read the preset: /run-one in its body, Fine-tune's in the options of its full-size ticket.
+        const as = el('select', { id: 'photo-export-as', on: { change: () => { state.exportPreset = as.value; folderSettingsChanged();
+          if (file.exportedState) file.dirty = file.exportedState !== exportState(file.path);   // chosen back: current again
+          paint(); paintStrip(); } } },
+          el('option', { value: '' }, 'Default'));
+        const asField = el('div', { class: 'field', hidden: true }, el('label', { htmlFor: 'photo-export-as' }, 'Export as'), as);
+        getSchema().then(sc => {
+          const choices = (sc.settings || []).find(s => s.key === 'export')?.choices;
+          if (!choices) return;
+          as.append(...choices.map(n => el('option', { value: n }, nice(n))));
+          as.value = state.exportPreset; asField.hidden = false;
+        }).catch(e => toast('Settings could not be read: ' + e.message));
+        const waiting = el('p', { class: 'fine', role: 'status', hidden: true }, 'Fine-tune is still opening. The export follows when it is ready.');
+        const send = button('Export', async () => {
+          send.disabled = true;
+          const done = await u.exportCurrent(() => { waiting.hidden = false; });
+          send.disabled = false; waiting.hidden = true;
+          if (!done || body.isConnected === false) return;
+          close();
+          const note = document.getElementById('toast'); if (note) document.body?.append(note);   // "Saved …" went into the sheet
+        }, { class: 'primary' });
+        paint();
+        body.append(el('p', null, what), asField,
+          el('p', { class: 'fine' }, 'Format, size and metadata are in Settings › Output. ',
+            button('Open Settings', () => openSettings(), { class: 'link' })),
+          el('p', { class: 'fine' }, 'Goes to AutoEdit Exports in this folder. ',
+            file.exported ? button('Show export', () => runTool('reveal', { path: file.exported }).catch(e => toast(e.message)), { class: 'link' }) : null),
+          current,
+          photo.manual ? el('p', { class: 'fine' }, 'This photo has Fine-tune work, so it exports from here and not in a folder run.') : '',
+          send, waiting);
       });
-      u.manualNotice = el('div', {class:'field', hidden:true}, el('span',null,'Previewing the local edit'),
-        button('View with manual adjustments', () => selectSection('adjust'), {class:'link'}));
-      u.sidebar.panel('ai').append(u.manualNotice);
-      u.exportCurrent = async () => {
-        if (u.exportButton.disabled) return;
-        u.exportButton.disabled = true;
-        try {
-          if (u.native.active || getPhoto(file.path).manual) {
-            if (!u.native.active) await selectSection('adjust');
-            await u.native.exportPhoto();
-          } else if (me.editing && hasLocalStage(getPhoto(file.path))) await save();
-          else toast('Choose Adjust to develop this photo or run AI Edit.');
-        } catch (error) { toast(error.message); }
-        finally { u.exportButton.disabled = false; }
-      };
-
     }
-    const side = editor ? u.sidebar.aside : el('aside', { class: 'side pv-side', hidden: true, 'aria-label': 'Edit this photo' });
-    const workspace = el('div', { class: editor ? 'pv unified-editor' : 'pv is-viewing' },
-      u.sidebar?.rail,
-      el('div', { class: 'pv-main' }, el('div', { class: 'pv-stage' }, u.busy, u.canvas, u.opening, u.native?.frame, u.native?.status), compareTools(startEditing), under, u.strip = filmstrip()), side);
-    if (editor) {
-      u.strip.id = 'editor-folder-photos';
-      u.strip.hidden = true;
-      if (state.files.length > 1) {
-        const photos = button('Photos', () => {
-          u.strip.hidden = !u.strip.hidden;
-          photos.setAttribute('aria-expanded', String(!u.strip.hidden));
-          if (!u.strip.hidden) {
-            const selected = u.strip.querySelector('[aria-current=true]');
-            selected?.scrollIntoView({block:'nearest',inline:'nearest'});
-            selected?.focus({preventScroll:true});
-          }
-        }, {class:'editor-section-tab editor-photos-toggle', 'aria-expanded':'false',
-          'aria-controls':u.strip.id, title:'Photos in this folder'});
-        u.sidebar.rail.append(photos);
-      }
+    // Light, Crop and Looks are filled when the edit shows.
+    // With cloud refine on, only Run AI Edit starts the edit, so these three wait for it too.
+    for (const id of ['light', 'crop', 'looks', ...(sends(options()) ? ['isolate', 'learn', 'gemini'] : [])]) u.sidebar.panel(id).append(el('p', { class: 'fine' }, 'Run AI Edit first to use these.'));
+    // The Fine-tune bay: LightCraft is a separate editor, with its own edge and one way out.
+    const own = ' · its own editor, with its own panels and colours';
+    u.bayName = el('span', null, 'LightCraft' + own);
+    u.bayFirst = el('li', { hidden: true });
+    const bay = el('div', { class: 'editor-bay' },
+      el('div', { class: 'editor-bay-head' }, u.bayName, button('Done, back to AutoEdit', async () => {
+        await selectSection('ai'); if (v === me && u.sidebar.active() === 'ai') u.sidebar.button('ai').focus();
+      }, { class: 'line' })),
+      el('div', { class: 'editor-bay-body' }, u.native.frame, u.native.status,
+        el('div', { class: 'editor-bay-wait' }, el('h3', null, 'While it opens'), el('ul', null,
+          el('li', null, 'LightCraft keeps its own panels and colours. They cannot be restyled or closed.'),
+          el('li', null, 'Its brushes and spot tools need a mouse or trackpad.'),
+          el('li', null, 'Undo works across AutoEdit and Fine-tune.'),
+          el('li', null, 'It has its own crop, the crop in Fine-tune. The Crop tool is separate.'),
+          el('li', null, 'A photo with Fine-tune work exports only from Photo.'),
+          u.bayFirst))));
+    // The inspector while the bay opens. Filled on each visit, after rule C has had its say.
+    function paintBay() {
+      const photo = getPhoto(file.path), o = options();
+      const local = !u.localLine.hidden || sends(o);
+      u.sidebar.panel('adjust').replaceChildren(el('h3', null, "This photo's stages"),
+        el('ol', { class: 'editor-stages' }, el('li', null, 'Original'),
+          hasLocalStage(photo) ? el('li', null, 'AutoEdit', local ? el('small', { class: 'fine' }, LOCAL_LINE) : null) : null,
+          el('li', null, 'Fine-tune · ' + (photo.manual ? 'saved' : 'new'))),
+        el('p', { class: 'fine' }, 'Opens in about 9 to 12 seconds.'),
+        el('p', { class: 'fine' }, "AutoEdit's safety checks do not cover this stage."));
+      api('/editor/status').then(s => {
+        if (v !== me || !s.version) return;
+        u.bayName.textContent = 'LightCraft ' + s.version + own;
+        u.bayFirst.hidden = s.ready !== false;
+        u.bayFirst.textContent = 'The first time, AutoEdit offers a verified download of the editor' +
+          (s.download_mb ? ', about ' + s.download_mb + ' MB' : '') + '. After that it works offline.';
+      }).catch(() => {});
     }
+    // The DOM order is the Tab order, in a wide window: rail, stage toolbar, photo, inspector, Say bar, filmstrip. editor.css places them.
+    const workspace = el('div', { class: 'pv unified-editor' }, u.sidebar.rail, compareTools(),
+      el('div', { class: 'pv-stage' }, u.busy, u.canvas, u.opening, bay),
+      u.sidebar.aside, under, u.edits, u.strip = filmstrip());
     root.append(workspace);
+    // Narrow, the inspector and the rail show last (editor.css), so they come last in the Tab order too.
+    me.narrow = window.matchMedia('(max-width: 719px)');
+    me.place = () => {
+      if (me.narrow.matches) workspace.append(u.sidebar.aside, u.sidebar.rail);
+      else { workspace.prepend(u.sidebar.rail); workspace.insertBefore(u.sidebar.aside, under); }
+    };
+    if (me.narrow.matches) me.place();
+    me.narrow.addEventListener('change', me.place);
     let sectionRequest = 0;
+    me.select = selectSection;
     async function selectSection(id) {
       const request = ++sectionRequest;
       try {
@@ -1242,29 +1531,37 @@ export const screen = {
         if (me.leavingManual) await me.leavingManual;
         if (v !== me || request !== sectionRequest) return;
         u.sidebar.show(id);
+        if (id !== 'adjust') delete workspace.dataset.bay;
+        tellMasks();
         u.manualNotice.hidden = !getPhoto(file.path).manual;
         workspace.dataset.tool = id;
         if (id === 'adjust') {
           if (me.tools?.mode && me.tools.mode !== 'none') me.tools.setMode('none');
+          const photo = getPhoto(file.path);
+          // From a showing edit, Fine-tune starts from that edit and not from the original.
+          if (me.editing && !photo.manual && !hasLocalStage(photo)) updatePhoto(file.path, {ai_enabled:true}, {history:false});
+          paintBay();
           await u.native.activate();
           return;
         }
-        if (!me.editing && id !== 'ai') startEditing();
+        if (!me.editing && !sends(options()) && ['isolate', 'learn', 'gemini'].includes(id)) startEditing();
         if (!me.editing) return;
+        tellMasks();   // the tools may only just have been made
         if (id !== 'isolate' && me.tools.mode !== 'none') me.tools.setMode('none');
         const view = id === 'learn' ? 'how' : 'edit';
         if (me.view !== view) setView(view); else refresh();
         if (id === 'isolate') me.tools.openObjects();
-        if (id === 'learn') { u.panels.how.hidden = false; if (me.how) paintHow(); once('how'); }
+        if (id === 'looks') u.showTab(u.lookTab);
+        if (view === 'how') { if (me.how) paintHow(); once('how'); }
       } catch (error) { if (v === me) toast(error.message); }
     }
     function startEditing() {
       if (v !== me || me.editing) return;
-      me.editing = true; me.list = loadEntries(file.path);
-      me.tools = createPhotoTools({ path: file.path, frame: u.frame, displayImage: u.after, request: previewBody, alive: () => v === me, refresh: schedulePreview,
+      me.editing = true; me.list = loadEntries(file.path); me.ai = !!getPhoto(file.path).ai_enabled;
+      me.tools = createPhotoTools({ path: file.path, frame: u.frame, displayImage: u.after, request: previewBody, alive: () => v === me, refresh: schedulePreview, onMasks: toggleMasks,
         onMode: (mode, unframed) => {
           me.marking = mode === 'mark'; me.picking = mode === 'neutral';
-          if (mode !== 'none' && me.split) { me.split = false; showing(); }
+          if (mode !== 'none' && (me.split || me.latch)) { me.split = me.latch = false; showing(); }
           u.mark.setAttribute('aria-pressed', String(me.marking)); if (u.grey) u.grey.setAttribute('aria-pressed', String(me.picking));
           u.frame.classList.toggle('marking', me.marking || me.picking);
           if (!me.marking) clearPending();
@@ -1272,45 +1569,53 @@ export const screen = {
         },
       });
       u.panels = { edit: editPanel(), how: howPanel(), try: tryPanel() };
-      if (editor) {
-        if (u.originalHistory) u.originalHistory.hidden = true;
-        u.sidebar.panel('learn').replaceChildren(u.panels.how, u.panels.try);
-        u.sidebar.panel('ai').append(u.panels.edit);
-      } else side.append(u.panels.edit, u.panels.how, u.panels.try);
+      u.sidebar.panel('learn').replaceChildren(u.panels.how, u.panels.try,
+        el('p', { class: 'fine' }, 'Models only choose slider values. The same safety checks apply to what they choose.'));
+      u.editSlot.append(u.panels.edit);
       under.prepend(me.tools.sourceNote);
-      u.editActions.append(me.tools.detailButton());
-      u.begin.hidden = true; u.orig.hidden = u.editActions.hidden = under.hidden = false;
-      if (!editor) side.hidden = false;
-      workspace.classList.remove('is-viewing');
+      const full = me.tools.detailButton(); full.textContent = 'Full resolution…';
+      u.toolbar.append(full);
+      u.run.hidden = true; u.views.hidden = u.masks.hidden = under.hidden = false;
       u.frame.setAttribute('aria-label', 'Photo preview. Hold B for the original. With Mark on, Enter places an oval.');
-      drawChips(); showing(); paintNeutral(); copyState(); syncEditControls(); me.tools.sync();
-      if (!editor) u.frame.focus({ preventScroll: true }); refresh();
+      drawChips(); showing(); paintNeutral(); copyState(); syncEditControls(); me.tools.sync(); paintStrip();
+      refresh();
     }
     u.before.addEventListener('load', () => { u.opening.hidden = true; });
     u.before.addEventListener('error', () => {
-      if (v !== me || !editor) return;
+      if (v !== me) return;
       u.opening.hidden = false; u.opening.textContent = 'Could not open this preview.';
       api('/editor/import', {path:file.path}).catch(error => { if (v === me) u.opening.textContent = error.message; });
     });
-    wireFrame(); setThumbs(); showing();
+    wireFrame(); setThumbs(); showing(); paintStrip();
     const active = u.strip.querySelector('[aria-current=true]'); if (active) u.strip.scrollLeft = active.offsetLeft - u.strip.offsetLeft - u.strip.clientWidth / 2 + active.clientWidth / 2;
     me.unsubscribe = subscribeProject(event => {
-      if (v !== me || !me.editing || !me.tools || !['change', 'undo', 'redo', 'load'].includes(event.type) || (event.path && event.path !== me.file.path)) return;
-      if (editor && event.type === 'undo' && !getPhoto(file.path).ai_enabled && !canUndo(file.path)) {
-        go('photo', {index}); return;
-      }
+      if (v !== me || (event.path && event.path !== me.file.path)) return;
+      u.undo.disabled = !canUndo(file.path); u.redo.disabled = !canRedo(file.path);
+      if (!me.editing || !me.tools || !['change', 'undo', 'redo', 'load'].includes(event.type)) { paintStrip(); return; }
+      const ai = !!getPhoto(file.path).ai_enabled, removed = me.ai && !ai; me.ai = ai;
+      if (event.type === 'undo' && removed) { go('photo', {index}); return; }   // back to the plain view
       me.draftSliders = null; me.list = loadEntries(me.file.path); if (event.type !== 'load') me.file.dirty = true;
-      syncEditControls(); drawChips(); paintNeutral(); copyState(); me.tools.sync();
-      u.saved.textContent = 'Changes ready. Save to update the exported photo.'; schedulePreview();
+      syncEditControls(); drawChips(); paintNeutral(); copyState(); me.tools.sync(); paintStrip();
+      u.saved.textContent = 'Changes ready. Export again to update the saved copy.'; schedulePreview();
     });
     u.after.addEventListener('load', () => { if (v === me) { fit(); if (me.tools) { me.tools.imageReady(); paintNeutral(); } } });
     me.ro = new ResizeObserver(fit); me.ro.observe(u.canvas);
     me.settingsKey = JSON.stringify(runOptions());
-    me.sheetClose = () => {
+    me.sheetClose = e => {   // also a change in the Looks tab's folder rows
       if (v !== me) return;
+      paintStrip();
+      if (e?.type !== 'change') u.paintFolderRows?.();   // Settings may have changed them
       if (!me.editing) { setThumbs(); return; }
+      u.review.hidden = !store.get('labels', false);
       me.tools.sync(); const key = JSON.stringify(runOptions());
-      if (key !== me.settingsKey) { me.settingsKey = key; syncEditControls(); paintNeutral(); copyState(); schedulePreview(); }
+      if (key === me.settingsKey) return;
+      // Cloud refine turned on here is an arrival: it waits for Run AI Edit. Turned off, there is nothing to wait for.
+      const was = sends(JSON.parse(me.settingsKey)), now = sends(runOptions());
+      if (was !== now) { me.ran = false; u.run.hidden = true; }
+      me.settingsKey = key; syncEditControls(); paintNeutral(); copyState(); schedulePreview();
+      if (u.sidebar.active() === 'looks' && u.lookTab === 'looks') {   // the gallery says "with your adjustments"
+        clearTimeout(me.looksTimer); me.looksTimer = setTimeout(() => { if (v === me) u.freshLooks(); }, 400);
+      }
     };
     document.getElementById('sheet').addEventListener('close', me.sheetClose);
     me.up = e => { if (e.key.toLowerCase() === 'b') setHold(false); };
@@ -1318,17 +1623,17 @@ export const screen = {
     document.addEventListener('keyup', me.up); window.addEventListener('blur', me.blur);
     // A photo that waits for a look opens on its edit and the reason, as the Review queue steps through them.
     const existing = getPhoto(file.path);
-    if ((editor && hasLocalStage(existing)) || state.reviewQueue || file.recipeReview || ['review', 'failed'].includes(file.status)) {
-      if (editor) workspace.dataset.tool = 'adjust';
-      startEditing();
-    }
-    if (editor) selectSection(tool || 'adjust');
+    const arrival = tool || (existing.manual ? 'adjust' : 'ai');
+    u.sidebar.show(arrival); workspace.dataset.tool = arrival;   // before the edit starts: Fine-tune renders no preview
+    // Browsing must not send or bill: a preview that would use the cloud waits for the click.
+    if (!sends(options()) && (hasLocalStage(existing) || state.reviewQueue || file.recipeReview || ['review', 'failed'].includes(file.status))) startEditing();
+    selectSection(arrival);
   },
   beforeLeave() { return v?.leavingManual || (v?.u.native?.active ? v.u.native.leave() : null); },
-  focus() { if (v && !v.primary) v.u.frame.focus({ preventScroll: true }); },
+  focus() { if (v && v.u.sidebar.active() !== 'adjust') v.u.frame.focus({ preventScroll: true }); },
   unmount() {
     if (!v) return;
-    clearTimeout(v.previewTimer); clearInterval(v.busyTimer);
+    clearTimeout(v.previewTimer); clearTimeout(v.looksTimer); clearInterval(v.busyTimer);
     for (const f of Object.values(v.flights)) if (f.controller) f.controller.abort();
     v.originalAbort?.abort();
     if (v.lookController) v.lookController.abort();
@@ -1336,27 +1641,28 @@ export const screen = {
     if (v.tools) v.tools.dispose();
     document.getElementById('sheet').removeEventListener('close', v.sheetClose);
     if (v.ro) v.ro.disconnect();
+    v.narrow?.removeEventListener('change', v.place);
     document.removeEventListener('keyup', v.up); window.removeEventListener('blur', v.blur);
     v = null;
   },
   key(e) {
     if (!v || !v.u.say) return false;
-    if (v.primary && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
       e.preventDefault(); v.u.exportCurrent(); return true;
     }
     if (!v.editing) {
       if (e.metaKey || e.ctrlKey || e.altKey || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return false;
       neighbour(e.key === 'ArrowRight' ? 1 : -1); return true;
     }
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return true; }
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !(e.target.matches('textarea, input[type=text], input[type=search], [contenteditable]'))) { e.preventDefault(); historyMove(e.shiftKey); return true; }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !(e.target.matches('textarea, input[type=text], input[type=search], [contenteditable]'))) { e.preventDefault(); travel(e.shiftKey); return true; }
     if (e.metaKey || e.ctrlKey || e.altKey) return false;
     if (e.key === 'Escape') {
       if (v.pending) { clearPending(); v.u.ghost.hidden = true; }
       else if (v.marking) setMarking(false);
       else if (v.picking) setPicking(false);
       else if (v.tools && v.tools.mode !== 'none') v.tools.setMode('none');
-      else if (v.view !== 'edit') setView('edit');
+      else if (v.view === 'try') leavePractice();
+      else if (v.view === 'how') v.select('ai');
       else return false;
       return true;
     }
