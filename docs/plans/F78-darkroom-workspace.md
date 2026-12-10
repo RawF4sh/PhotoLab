@@ -1,7 +1,7 @@
 # F78. Safelight: one darkroom workspace
 
-Status: proposal 2026-12-09, waiting for the owner's approval of the direction. Size L. Nothing in the
-app changes before that approval. The prototype lives on a private design canvas outside this
+Status: direction approved by the owner 2026-12-10. Size L. The build is planned as tickets in
+[F78-tickets](F78-tickets/); no app code has changed yet. The prototype lives on a private design canvas outside this
 repository; this file is its written record.
 
 ## Goal
@@ -17,8 +17,9 @@ runs on openly licensed photos (see [Photos and data](#photos-and-data)).
 
 ## What the owner decides
 
-1. **The direction.** Approve Safelight (the palette, the type, the rule that amber means "your
-   hand") and the three-level stack below, or send it back with what to change.
+1. **The direction. Approved 2026-12-10:** Safelight (the palette, the type, the rule that amber
+   means "your hand") and the three-level stack below. Decisions 2 to 8 are still open; the tickets
+   take the proposal written here and name the decision they rest on.
 2. **Explain's step count.** Explain shows the steps the run recorded for the photo (11 for the
    photo drawn), not the seven stages of "How an edit is made". Proposal: keep the recorded steps;
    the count differs per photo.
@@ -48,8 +49,9 @@ Four rules, drawn on the visual-system board.
    their typed changes, the primary action. What AutoEdit decided on its own stays neutral.
 3. **Explain where it acts.** A decision shows on the region it touched, in the step that made it
    and in the control that holds it, not in a report.
-4. **Local unless you say.** Everything runs on this computer. The one cloud tool wears a cloud,
-   names what it sends and sends nothing until you allow it.
+4. **Local unless you say.** Everything runs on this computer unless the user allows one of two
+   options: cloud refine (Settings, their own key) or Ask Gemini. Each wears a cloud, names what it
+   sends and sends nothing until allowed.
 
 ### Tokens
 
@@ -101,7 +103,8 @@ caught it.
   **Recipes**, your own saved settings, applied by hand or by their conditions.
 
 The top bar is the same on every level: where you are, Folder | Photo, Undo, Redo, the "On this Mac"
-provenance pill ("On this computer" on Windows and Linux), Share and Export….
+provenance pill ("On this computer" on Windows and Linux; "Cloud refine on" while that setting is
+on), Share and Export….
 
 ## The five screens
 
@@ -122,13 +125,14 @@ provenance pill ("On this computer" on Windows and Linux), Share and Export….
    selected region's brightness before and after, what AutoEdit did there, the user's change to it,
    seven region controls, and selection brushes that never widen a found region.
 5. **Looks, styles and recipes.** Fifteen looks rendered by AutoEdit on this photo, the chosen one
-   full size with a comparison against Natural; the styles with Auto strength and Match a
-   reference; a recipe with a scene and measurement tests that shows its value on this photo.
+   full size; the styles with Auto strength and Match a reference; a recipe with a scene and
+   measurement tests.
 
 ## Explainability
 
 - **Your changes are entries, not chat.** Each typed sentence shows the control and value it became,
-  what was found, a switch, an amount and remove. One sentence makes one bounded change.
+  what was found, and remove. Entries from a recipe or from Gemini also have a switch and an Amount.
+  One sentence makes one bounded change.
 - **Missing stays missing.** A name that was not found is listed as not in this photo, and a change
   for it is shown as not applied. No mask is invented.
 - **The edit strip** under the photo: AutoEdit's recorded steps as bars sized by how much each moved
@@ -138,7 +142,8 @@ provenance pill ("On this computer" on Windows and Linux), Share and Export….
 - **Explain** compares a step with the step before. The Region edits step outlines the regions it
   changed (sky, trees and snow in this run), lists each one's own adjustments and names the regions
   that had none. Every step says what was held back, even when nothing was. Try it yourself puts
-  practice controls beside AutoEdit's version; a try is never saved or exported.
+  practice controls beside AutoEdit's version; a try is never exported, and "Apply practice edit"
+  keeps one.
 
 ## LightCraft (Fine-tune)
 
@@ -209,7 +214,7 @@ graphite; the identity rests on those interactions.
 user's values all looked alike; review now has its own colour and shape. The roof's legend colour sat
 next to the accent and moved out of its hue band. The scene's confidence moved into the section
 header. Open: the Looks thumbnails of quiet looks (Natural, Natural clean, Punchy) still look alike
-at gallery size; the full-size preview and the comparison with Natural carry the choice.
+at gallery size; the full-size preview carries the choice.
 
 **Density.** Fixed: grey sentences that only explained a control are gone from the inspectors; lines
 that state a limit or a fact stay. Status marks appear only for exceptions, so 23 identical green
@@ -229,12 +234,174 @@ audited: keyboard order across the whole shell, and screen-reader names for the 
 How it was checked: each screen was rendered with a local stand-in for the canvas runtime and
 headless Chrome at 1440 × 900 and 375 px, and every state's logic was run in Node.
 
-## After approval
+## Build plan
 
-Not planned yet. The app's interface is the web app under `web/static/app/`, so the work is markup,
-styles and some script, screen by screen behind the existing engine and API. The order would follow
-the stack: the shell and the tokens, then Photo, then Folder and Projects, then Looks; one spec with
-tickets per step, each keeping every capability in the feature map.
+Sixteen tickets in [F78-tickets](F78-tickets/), each one Builder's sitting. That is more than a
+dozen because Photo alone holds eight tools, and two tickets (fonts and the preview rule) stand
+outside the line. The app can ship after every ticket: the old screens stay until ticket 14 removes them, and no ticket touches a
+protected area. The [feature map](#appendix-feature-to-screen-map) stays the list of what must keep a
+place, and a ticket that moves something out of view names where it goes.
+
+| # | Ticket | Tier | Status | After |
+|---|---|---|---|---|
+| 01 | [The Safelight tokens](F78-tickets/01-tokens.md) | Builder, medium | ready-for-agent | |
+| 02 | [Amber is your hand](F78-tickets/02-amber-is-your-hand.md): the accent, status shapes, region colours, the surround, hidden help | Builder, medium | ready-for-agent | 01 |
+| 03 | [One top bar on every level](F78-tickets/03-top-bar.md) | Builder, medium | ready-for-agent | 02 |
+| 04 | [Photo: one layout, one tool rail, one stage](F78-tickets/04-photo-one-layout.md) | Builder, high | ready-for-agent | 03 |
+| 05 | [Photo: the Export… sheet](F78-tickets/05-photo-export-sheet.md) | Builder, medium | ready-for-agent | 04 |
+| 06 | [Photo: the AI Edit, Light, Crop and Ask Gemini panels](F78-tickets/06-photo-ai-edit-light-crop-gemini.md) | Builder, medium | ready-for-agent | 05 |
+| 07 | [Photo: Regions](F78-tickets/07-photo-regions.md) | Builder, medium | ready-for-agent | 06 |
+| 08 | [Photo: Explain and the edit strip](F78-tickets/08-photo-explain-and-strip.md) | Builder, medium | ready-for-agent | 07 |
+| 09 | [Photo: the Fine-tune bay](F78-tickets/09-photo-fine-tune-bay.md) | Builder, medium | ready-for-agent | 08 |
+| 10 | [Photo: Looks, Styles and Recipes](F78-tickets/10-photo-looks-styles-recipes.md) | Builder, medium | ready-for-agent | 09 |
+| 11 | [Folder: the grid, filters, ticks and the status line](F78-tickets/11-folder-grid.md) | Builder, medium | ready-for-agent | 10 |
+| 12 | [Folder: the inspector](F78-tickets/12-folder-inspector.md), and three more fields from the sidecar | Builder, medium | ready-for-agent | 11 |
+| 13 | [Projects](F78-tickets/13-projects.md) | Builder, medium | ready-for-agent | 12 and 16 |
+| 14 | ["Edit a folder automatically…" is a sheet, and the old screens go](F78-tickets/14-automatic-sheet.md) | Builder, high | ready-for-agent | 13 |
+| 15 | [Fonts](F78-tickets/15-fonts.md): Instrument Sans and Geist Mono inside the app | Builder, medium | needs-info (decision 21) | 01 |
+| 16 | [Photo follows Settings for what a preview may use](F78-tickets/16-photo-follows-settings.md) | Builder, medium | ready-for-agent | 04, before 13 |
+
+A Checker (Opus, high) reviews each diff against its ticket: 04, 12, 14 and 16 one by one, the others
+in small groups.
+
+### The order, and why
+
+- **The shell first (01 to 03).** Colours, the meaning of the accent and one top bar reach every
+  screen at once and move nothing, so the app already looks like Safelight while its screens are still
+  the old ones.
+- **Photo next (04 to 10).** It is where the work is and where two screens become one. The risky merge
+  (04) comes early, while both old ways in still exist to compare against. Looks is built here because
+  it opens from Photo's rail.
+- **Then Folder (11, 12) and Projects (13).** Projects needs Folder's summary of a run, and it removes
+  the two start screens, so it follows them.
+- **The sheet and the removals last (14).** Automatic edit's result view can go only when Folder shows
+  everything it showed.
+- **Two tickets stand outside the line.** 15 can run at any time after 01 once the owner says yes. 16
+  can run at any time after 04, and 13 waits for it.
+- **One Builder at a time, 01 to 14 in number order.** The tickets share `photo.js`, `folder.js` and
+  `main.js`, and the test suite loads its tests lazily: an edit under `src/` or `tests/` while a suite
+  runs gives false failures.
+- **The build starts on a new branch that the owner cuts.** The current branch holds three commits
+  that are not on main, and this plan and its tickets are not committed yet.
+
+### Proving a ticket
+
+Every ticket ends with the same checks, beside its own.
+
+- `PYTHONPATH=src python tests/run_all.py` and `PYTHONPATH=src .venv/bin/python tests/run_all.py` are
+  green and the tests stay pytest-collectable. Nothing under `src/` or `tests/` is touched while a
+  suite runs. A script test builds the screens against a small stand-in for the page: a ticket that
+  calls something new on a tested path extends the stand-in in the same change.
+- `autoedit run ./test-corpus ./out --backend stub` completes with sidecars and a manifest.
+- `python scripts/check_public_repo.py` passes, and `APP_GUIDE.md` and `CHANGELOG.md` say what changed.
+- In the running app: start the launch configuration `review-verify`; set `finder` to `"stub"` in the
+  JSON under the localStorage key `autoedit.app.v1` and reload; copy `test-corpus` to a scratch folder
+  outside the repository and open the copy from the console with `window.autoedit.loadFolderPath(…)`,
+  so no export lands in the tree. Look at 1440 × 900 and at 375 px wide, with the colour scheme dark
+  and light. When a picture and the page's text disagree, read the text.
+- Never press a control that opens a file dialog on the owner's screen: Open photo…, Open folder…,
+  Choose photo, Choose folder, Choose reference…, Choose…, Import…, Import recipe, or any other.
+- No download, no SAM 3, no git write. The session gives the owner the commit block.
+
+### Light mode in the meantime
+
+Safelight is drawn dark only (decision 7), and the app follows the system's setting (decision 10). So
+on a computer set to light the new layout shows in today's light colours: white panels, the photo on
+mid grey, and today's blue as the accent, under the same rule that it marks only what the user set.
+Every new token gets a light value in ticket 01, the region colours and the status shapes are the
+same in both themes, and every ticket checks its screens in light as well as dark. The Fine-tune host
+page stays dark in both, as it is today.
+
+### What changes outside the interface's files
+
+- Ticket 12: `GET /api/v1/why` returns three more fields read from the sidecar that is already there
+  (`confidence`, `regions`, `missing`), and one help sentence in `configs/settings.toml` names the
+  0.15 EV limit.
+- Ticket 14: three messages the server writes for the user say "Photo" in place of "Photo editor".
+- Ticket 15: the app's own route serves the font files, and its content policy gains
+  `font-src 'self'`.
+- Ticket 08 asks an existing option of the preview route for small step pictures. No route is added
+  and the engine is untouched: the same request gives the same pixels as today.
+
+### Risks
+
+1. **The Photo merge (04).** About forty places in one file of some 1,400 lines tell the two photo
+   screens apart, the script tests lock many labels, and four rules decide what Run AI Edit writes and
+   what Fine-tune and Export… act on. A wrong rule shows as a preview that does not match its export.
+2. **The handover from the sheet to Folder, and the removals (14).** Four test files are rewritten;
+   the sheet's run used its own style, so each photo must open as that run edited it without every
+   photo being given values of its own; a reload must find the run again.
+3. **Habits and promises the drawings change.** What a tick means and what a click on a tile does
+   (decisions 11 and 12), the photo's surround (decision 9), and what a preview may send (decision
+   13). Each can be answered the other way at the cost of one ticket.
+4. **A chain through one file.** Seven tickets in a row change `photo.js`. A ticket that fails its
+   check twice goes back for a new design, as the routing rules say, and the chain waits for it.
+5. **Safelight is not seen on a computer set to light** until the light variant exists.
+
+### Decisions the reading raised
+
+Decisions 2 to 8 keep their proposals, and each ticket names the ones it rests on. These are new.
+The routing rules put a spec's open decisions before the owner ahead of the build; what follows each
+one is the default its ticket takes if the owner lets it stand. Decision 13 had none and was answered on
+2026-12-10. Decision 21 has none: its ticket waits for the answer.
+
+9. **The photo's surround.** The token table puts the photo on `#18191B`; the feature map says the
+   photo stays on mid grey with the dark surround as an option. Default: the theme's `#18191B` under
+   dark; Settings › Photo surround offers Theme, Mid grey (`#777777`) and Dark (`#0B0B0C`); the light
+   theme keeps mid grey. Ticket 02.
+10. **Light or dark.** Default: the app keeps following the system, so a computer set to light gets
+    the interim light theme and not Safelight. The other choice is Safelight always, until the light
+    variant exists. Ticket 01.
+11. **What a tick means.** Today a folder opens with every photo ticked, so every tile would carry a
+    tick. Default: a folder opens with none ticked; "Edit N photos" takes the ticked photos, or the
+    whole folder when none is ticked; a saved project with every photo ticked opens with none; Set
+    scene, Recipes and Plan need ticks. Ticket 11.
+12. **A click on a tile.** Today it opens the photo. Default: it selects the photo and fills the
+    inspector; a click on the selected tile, a double click or "Open as a photo" opens it. Ticket 12.
+13. **What a Photo preview may use. Answered 2026-12-10: Photo follows Settings.** Guided photo
+    follows Settings today and Photo editor forces every preview to stay on the computer; one screen
+    needed one rule. With cloud refine on, a preview now sends the small thumbnail and the numbers
+    from every way into Photo, and the pill reads "☁ Cloud refine on". The server makes Fine-tune's
+    starting picture and its export on this computer with the rules alone, so a preview can differ
+    from what Fine-tune starts from, and ticket 04 says so on screen. Ticket 16.
+14. **The AutoEdit stage in the one Photo.** The two screens start an edit differently. Default: the
+    four rules of ticket 04. An edit shows at once for a photo that has one, is in the review queue or
+    failed; Run AI Edit starts it and writes a style into the photo only when it differs from the
+    folder's; Fine-tune entered from a showing edit starts from that edit, as this computer's rules
+    make it; Export… exports the Fine-tune stage if there is one, else the edit that is showing.
+15. **A typed change.** Explainability gives every one of "Your changes" a switch and an amount. A
+    typed sentence or a mark has neither today. Default: it shows what it did and where, and can be
+    removed; recipe and suggested entries keep their switch and Amount. Ticket 06.
+16. **A try can be kept.** A try is never exported, but "Apply practice edit" saves one today. Default: the button stays, and Explain says so. Ticket 08.
+17. **Projects after a restart.** The server forgets which folders were approved when it restarts, so
+    a card cannot show pictures until its folder is chosen again. Default: the card keeps its name
+    and counts from a saved summary and offers "Choose folder again". Remembering approvals across
+    restarts would move a security boundary and is not planned. Ticket 13.
+18. **Consistency in Folder.** First drawn as a switch, "Even out brightness first". Folder has no
+    such switch today: its runs always even out. Default: the inspector shows the Settings › Batch choice
+    and the 0.15 EV limit, and no switch. A job already accepts the option and a project file can
+    hold it, so the switch is one tick box in ticket 12 if the owner wants it.
+19. **The top bar.** Drawn without Tools and the gear, and with Undo, Redo and Export… on every level.
+    Default: Tools and the gear stay (Share and Tools once a folder is open); Undo, Redo and Export…
+    are on Photo; Folder exports through "Edit N photos" and keeps its one undo, for Set scene, in the
+    status line. The pill reads "☁ Cloud refine on" while Settings have it on, because "On this Mac"
+    would not be true of a folder run then. Tickets 03 and 04.
+20. **Drawn, but nothing produces it.** (The canvas stopped drawing the Natural comparison, the
+    recipe value, the "Last run" line and the exports list on 2026-12-10.) Left out until there is data: a comparison with Natural at
+    stage size; a recipe test's value on this photo; "N of 12 finished" for Your style; "Last run: N
+    evened together"; a list of exports and links to the tools on Projects; a run's time after a
+    reload; an export choice and "Change…" in the automatic sheet; and one control for the stage's
+    100% and Fine-tune's "Inspect at 100%", which the bay covers. Each ticket lists what it leaves out.
+21. **Fonts. No default: ticket 15 waits.** Instrument Sans and Geist Mono are not in the app, and the
+    app loads nothing from the network. Shipping them needs a download into the repository, their
+    licence texts, a route and a policy source for font files, and a place in the wheel and the
+    installers. Until the owner says yes the app uses the system's fonts, and every ticket is checked
+    with them.
+
+Two things the build corrects without a decision. "Show setting descriptions" is not stored today and
+reaches only the Settings sheet, so the rule that it brings hidden help back did not hold: ticket 02
+stores it and applies it on every screen. Folder has no Style control today (the style is in Settings
+› Look): ticket 12 adds the select and binds it to that same setting.
 
 ## Photos and data
 
@@ -294,7 +461,7 @@ starts "Proposed:" is a place the owner decides (decision 8).
 | Look, Strength for the whole folder | Folder › Side panel | Folder › folder inspector › look | shown |
 | Kind of photo | Folder › Side panel | Proposed: Folder › folder inspector, beside style | not drawn |
 | What to change in every photo (one sentence) | Folder › Side panel | Proposed: Folder › folder inspector, a text field | not drawn |
-| Export as (preset: format, size, name, subfolder) | Folder › Side panel | Folder › folder inspector › export preset; Projects › sheet › export preset | shown |
+| Export as (preset: format, size, name, subfolder) | Folder › Side panel | Folder › folder inspector › export preset; the automatic sheet takes it from Settings › Output | shown |
 | Edit N photos | Folder › Side panel | Folder › folder inspector › Edit N photos | shown |
 | Find ("snow lake") | Folder › Choosing photos | Folder › Find | shown |
 | Tick boxes; Shift-click a range; picks survive paging | Folder › Choosing photos | Folder › grid tick boxes, Tick all in view, "N ticked" and Clear; Shift-click ticks a range | shown |
@@ -419,7 +586,7 @@ starts "Proposed:" is a place the owner decides (decision 8).
 | Good and Not good buttons (ratings for training) | Guided photo › Ratings for training; Learning › Review labels | Proposed: Photo › Explain, shown only when the Settings option is on | not drawn |
 | Review labels with tags (too dark, too blue, banding, good style) | Learning › Review labels | Proposed: Photo › Explain, beside Good and Not good | not drawn |
 | The sidecar "why" notes | How an edit is made › The sidecar | Folder › selected photo inspector; Photo › Explain | shown |
-| Style from your edits (history, suggest) | Learning › Style from your edits | Unchanged: command line only | not drawn |
+| Style from your edits (history, suggest) | Learning › Style from your edits | Settings › Output › history (unchanged); `style suggest` stays command line | not drawn |
 | Calibrate (vote on pairs) | Learning › Calibrate | Tools › Calibrate (unchanged) | named |
 | Dataset builder, Aesthetic critic, Recipe predictor | Learning; Tools › Training | Tools › Training (unchanged); recipe predictor stays in Settings › Edit engine | named |
 
@@ -445,7 +612,7 @@ starts "Proposed:" is a place the owner decides (decision 8).
 | Export / Save this photo (full size, with sidecar) | Photo editor › Export; Guided photo › Save this photo (merged) | Photo › top bar › Export… | shown |
 | Sidecar .autoedit.json beside every export | How an edit is made › The sidecar | Folder and Photo exports; read in the "why" notes | named |
 | Photo with manual adjustments must be exported from the photo editor | Photo editor › Export | Proposed: Photo › Export… and a flag on that photo in Folder | not drawn |
-| Export presets | Folder › Side panel; Settings › Output | Folder › folder inspector › export preset; Projects › sheet | shown |
+| Export presets | Folder › Side panel; Settings › Output | Folder › folder inspector › export preset; Settings › Output | shown |
 | Output formats (JPEG, 16-bit TIFF, WebP, PNG) | Platforms and requirements | Proposed: Photo › Export… and Settings › Output | named |
 | Export metadata (keep, shareable, none) | Privacy and safety › Export metadata | Settings › Output (unchanged) | named |
 | Never writes an export over its source photo | Command line | Unchanged | not drawn |
@@ -466,6 +633,7 @@ starts "Proposed:" is a place the owner decides (decision 8).
 | Settings sheet and its groups | Settings | Settings (gear) in the top bar (unchanged content) | named |
 | Appearance dark surround; Show setting descriptions | Settings | Settings (unchanged); Show setting descriptions brings back the help text Safelight hides by default; Proposed: a light variant after approval (decision 7) | named |
 | Batch › Consistency | Settings | Settings; also in Folder › folder inspector › consistency | shown |
+| Batch › Same white balance, Colour report | Settings | Settings (unchanged); Folder inspector points there | named |
 | Save photo ratings for training | Settings | Settings (unchanged); turns on Good and Not good | named |
 | Object selection setup (packages, licence, model; sizes) | Settings › Object selection setup | Settings (unchanged); readiness card Proposed on Projects | named |
 | Keyboard shortcuts (? shows the list) | Keyboard shortcuts | Reached from the top bar (unchanged); keys such as M, B, Ctrl/Cmd+S map to Mark, Original, Export | named |
