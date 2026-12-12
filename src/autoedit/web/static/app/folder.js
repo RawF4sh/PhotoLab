@@ -24,11 +24,18 @@ let batchSettings = new Map();
 
 function stopStream() { if (stream) { stream.close(); stream = null; } }
 export const running = () => !!state.job && (state.job.status === 'running' || state.job.status === 'paused');
+// Projects can open its automatic sheet while Folder is still waiting for /jobs.
+let refreshAutomatic;
+export function onBatchChange(refresh) { refreshAutomatic = refresh; }
 // A batch asked for and not yet answered by /jobs keeps its folder open (state.starting), so its answer lands in the
 // folder it started in. Each request frees only its own mark: an older one never frees a newer one.
 function reserve(dir) {
   const mine = state.starting = { dir };
-  return () => { if (state.starting === mine) state.starting = null; };
+  return () => {
+    if (state.starting !== mine) return;
+    state.starting = null;
+    refreshAutomatic?.();
+  };
 }
 // Consent is the Settings pair, as the "On this computer" mark reads it: unticked, the rules decide
 // and the request says so, since the server's AUTOEDIT_ALLOW_CLOUD would otherwise send.
@@ -44,7 +51,7 @@ function keepReceipt(receipt) {
     else sessionStorage.removeItem(RECEIPT);
   } catch (_) { /* The current page can still track the export. */ }
 }
-// Each folder's finished sheet run, by job id only: its AI lines, export folder and how photos open
+// Each folder's latest finished run, by job id only: its counts, export folder and how photos open
 // come back from the server's job. ponytail: lasts as long as that job and this window; into the project if not enough.
 const FINISHED = 'autoedit.automatic.finished';
 function finishedRuns() {
@@ -106,11 +113,17 @@ export async function loadFolderPath(path, { photo } = {}) {
       const done = new Map(lists[0].map(p => [stemOf(baseName(p)), p]));
       const listed = new Set(lists.flat().map(folderAndName));
       // The export the project knows, while it is there, over another file of the same name: an older TIFF sorts after a JPEG.
-      state.files.forEach(f => { const p = f.exported && listed.has(folderAndName(f.exported)) ? f.exported : done.get(stemOf(f.name)); if (!p || f.rev) return;   // a run of this page knows better
+      state.files.forEach(f => {
+        // A pair has one stem but two sources. Only the project's source-specific
+        // record can tell us which one made an export with that name.
+        const paired = f.companion || (f.isRaw && f.thumb !== f.path);
+        const p = paired || (f.exported && listed.has(folderAndName(f.exported))) ? f.exported : done.get(stemOf(f.name));
+        if (!p || f.rev) return;   // a run of this page knows better
         if (!f.status) f.status = 'finished';
         // Another file than the project knew, also one of the same name in a subfolder: its scene is not known (F68).
         if (folderAndName(f.exported || '') !== folderAndName(p)) { noteScene(f); delete f.exportedState; }
-        f.exported = p; });
+        f.exported = p;
+      });
       scheduleProjectSave(); paintAll();
     }).catch(() => { /* the grid keeps what the project knows */ })
       .then(() => { if (state.dir === path) { view.listed = true; noteSummary(); } });
@@ -328,6 +341,7 @@ function summarize(s, sheet) {
 }
 
 function applySnap(s) {
+  const wasRunning = running();
   state.job = { id: s.id, status: s.status };
   const byPath = new Map(state.files.map(file => [file.path, file])), sheet = sheetRun(s.out_dir);
   for (const item of s.items || []) {
@@ -348,8 +362,9 @@ function applySnap(s) {
     applyBatchItem(file, item, submitted, signature, sheet);
   }
   summarize(s, sheet);
-  keepFinished(state.dir, sheet && !running() ? s.id : null);   // any other run replaces the folder's record
+  keepFinished(state.dir, !running() ? s.id : null);
   if (!running()) { stopStream(); noteSummary(); if (pendingReceipt()?.id === s.id) keepReceipt(null); }
+  if (wasRunning !== running()) refreshAutomatic?.();
   scheduleProjectSave();
   paintAll();
 }
@@ -365,7 +380,7 @@ function startStream(id) {
       if (!running() || state.job.id !== id) return;
       api('/jobs/' + encodeURIComponent(id)).then(applySnap).catch(error => {
         if (!running() || state.job.id !== id) return;
-        if (error.status === 404) { state.job = null; keepReceipt(null); view.note = LOST; view.kind = 'bad'; }
+        if (error.status === 404) { state.job = null; keepReceipt(null); view.note = LOST; view.kind = 'bad'; refreshAutomatic?.(); }
         else view.note = 'Reconnecting to the export…';
         paintAll();
       }).finally(() => setTimeout(poll, 2000));
@@ -383,7 +398,7 @@ export function followJob(snapshot, started = 0) {
   if (running()) startStream(snapshot.id);
 }
 
-// A folder opened again shows its finished sheet run. The project already holds exports, statuses and
+// A folder opened again shows its finished run. The project already holds exports, statuses and
 // scenes, so only what it does not hold is put back, and only on the photos whose export is still the run's.
 async function restoreRun(dir) {
   const id = finishedRuns()[dir];
@@ -392,12 +407,12 @@ async function restoreRun(dir) {
   try { s = await api('/jobs/' + encodeURIComponent(id)); }
   catch (error) { if (error.status === 404) keepFinished(dir, null); return; }
   if (state.dir !== dir || state.job || view.note || finishedRuns()[dir] !== id) return;
-  const byPath = new Map(state.files.map(file => [file.path, file]));
+  const byPath = new Map(state.files.map(file => [file.path, file])), sheet = sheetRun(s.out_dir);
   for (const item of s.items || []) {
     const file = byPath.get(item.src);
-    if (file && item.out && folderAndName(file.exported || '') === folderAndName(item.out)) keepRun(file, item, true);
+    if (file && item.out && folderAndName(file.exported || '') === folderAndName(item.out)) keepRun(file, item, sheet);
   }
-  if (s.status === 'done') summarize(s, true); else view.out = s.out_dir || '';   // a stopped run leaves the line to Finish it
+  if (s.status === 'done') summarize(s, sheet); else view.out = s.out_dir || '';   // a stopped run leaves the line to Finish it
   paintAll();
 }
 

@@ -173,9 +173,17 @@ async function open(saved, job, listed = [], presets = './presets.js', session =
   assert.equal(kept('a.jpg').opensAs.style, 'auto');
   assert.equal(again.note(), 'Done: 5 photos in AutoEdit Exports › Automatic 2026 ab · AI adjusted · 2 / Used local fallback · 1');
   assert.equal(again.view.find(e => String(e.className).startsWith('statusline')).title ?? '', outDir);
-  // A folder run replaces the record.
+  // A regular run replaces the automatic receipt. Reopening restores its own counts
+  // and Show exports without applying the automatic run's style to these exports.
   await again.button('Edit 5 photos').click();
-  assert.equal([...session.kept.values()].join(), '{}');
+  await again.project.persistProject();
+  const latest = again.posts.filter(p => p[0] === '/project').at(-1)[1].project;
+  const regular = folderRun({ files: names.map(at) });
+  const reopened = await open(latest, () => regular, ['x.jpg'], './presets.js', session);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reopened.note(), 'Done: 5 photos in AutoEdit Exports');
+  assert.equal(reopened.view.find(e => String(e.className).startsWith('statusline')).title, top);
+  assert(reopened.state.files.every(f => !f.opensAs));
   // A folder run afterwards drops what was kept.
   await page.button('Edit 5 photos').click();
   assert.deepEqual(page.state.files.filter(f => !f.companion).map(f => [f.opensAs, f.aiStatus]), names.map(() => [undefined, undefined]));

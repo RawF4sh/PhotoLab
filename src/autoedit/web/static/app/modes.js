@@ -1,6 +1,6 @@
 // Projects, and the "Edit a folder automatically" sheet. Its run uses the same local pipeline as Run AI Edit on Photo.
 import { el, api, go, state, setBar, baseName, joinPath, thumbUrl, toast, openSheet, closeSheet } from './main.js';
-import { openFolderDialog, openPhotoDialog, openSample, loadFolderPath, folderOpening, recents, running, followJob, forgetResume } from './folder.js';
+import { openFolderDialog, openPhotoDialog, openSample, loadFolderPath, folderOpening, recents, running, followJob, forgetResume, onBatchChange } from './folder.js';
 import { openSettings } from './settings.js';
 import { readinessCard } from './workflow.js';
 import { runTool } from './tools.js';
@@ -280,6 +280,7 @@ function paint() {
 }
 
 export function openAutomatic() {
+  onBatchChange(paint);
   pending = ''; error = '';
   openSheet('Edit a folder automatically', body => { panel = el('div', { class: 'automatic-sheet' }); body.append(panel); });
   const files = state.files.filter(f => !f.companion).map(({ path, thumb }) => ({ path, thumb }));

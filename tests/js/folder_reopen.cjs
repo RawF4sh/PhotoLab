@@ -41,7 +41,7 @@ class Element {
   }
 }
 
-async function fixture({ hash = '#/start', session = {}, gone = false, ended = false } = {}) {
+async function fixture({ hash = '#/start', session = {}, gone = false, ended = false, listed = [] } = {}) {
   const events = {};
   let lastJob;
   const folderPath = '/photos/saved-shoot', photoPath = folderPath + '/second.jpg';
@@ -91,7 +91,7 @@ async function fixture({ hash = '#/start', session = {}, gone = false, ended = f
         return answer(200, { ...lastJob, status: 'done', processed: lastJob.total, done: lastJob.total, review: 0, failed: 0,
           items: lastJob.items.map((i, n) => ({ ...i, status: 'finished', out: lastJob.out_dir + '/' + n + '.jpg', ...scenes })) });
       }
-      if (route.pathname.endsWith('/list')) return answer(200, []);
+      if (route.pathname.endsWith('/list')) return answer(200, listed);
       if (route.pathname.endsWith('/editor/status')) return answer(200, { ready: false, version: '1', download_mb: 40 });
       if (route.pathname.endsWith('/batches')) return answer(200, { batches: [] });
       throw new Error('Unexpected request: ' + url);
@@ -187,6 +187,22 @@ async function fixture({ hash = '#/start', session = {}, gone = false, ended = f
   assert(inBar('Cloud refine on'));
 
   // F78: an explicitly opened companion JPEG has its own row; a finished run writes the folder's summary.
+  for (const fromRaw of [true, false]) {
+    const pair = await fixture({ listed: ['first.jpg'] });
+    const raw = pair.folderPath + '/first.dng', jpeg = pair.folderPath + '/first.jpg';
+    const out = pair.folderPath + '/AutoEdit Exports/first.jpg';
+    pair.saved.files[fromRaw ? raw : jpeg] = { out, status: 'finished' };
+    pair.pick(pair.folderPath);
+    await pair.folder.loadFolderPath(pair.folderPath, { photo: jpeg });
+    await pair.button('Choose folder').click(); await settle();
+    const outputOf = path => pair.main.state.files.find(f => f.path === path).exported;
+    assert.equal(outputOf(raw), fromRaw ? out : undefined, 'the RAW has only its own export');
+    assert.equal(outputOf(jpeg), fromRaw ? undefined : out, 'the JPEG has only its own export');
+    await pair.folder.loadFolderPath(pair.folderPath); await settle();
+    await pair.folder.loadFolderPath(pair.folderPath, { photo: jpeg }); await settle();
+    assert.equal(outputOf(jpeg), fromRaw ? undefined : out, 'opening the folder keeps the companion export separate');
+  }
+
   const own = await fixture();
   let finish;
   own.context.EventSource = class { addEventListener(name, fn) { if (name === 'done') finish = fn; } close() {} };

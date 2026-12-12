@@ -52,7 +52,7 @@ const vm = require('node:vm');
   await module.link(name => {
     if (name === './scenes.js') return new vm.SourceTextModule(fs.readFileSync(path.resolve(__dirname, '../../src/autoedit/web/static/app/scenes.js'), 'utf8'), { context });
     // The sheet opens the chosen folder before it runs, then hands the job to Folder.
-    const given = name === './main.js' ? exports : { runTool() {}, openSettings() {}, readinessCard() {}, openFolderDialog() { dialogs++; }, openPhotoDialog() {}, openSample() {}, recents: () => recent, running: () => false, forgetResume() {},
+    const given = name === './main.js' ? exports : { runTool() {}, openSettings() {}, readinessCard() {}, openFolderDialog() { dialogs++; }, openPhotoDialog() {}, openSample() {}, recents: () => recent, running: () => false, onBatchChange() {}, forgetResume() {},
       loadFolderPath: async dir => { loaded.push(dir); state.dir = dir; return true; }, folderOpening: () => false, followJob: snapshot => followed.push(snapshot.id) };
     return new vm.SyntheticModule(Object.keys(given), function () {
       for (const [key, value] of Object.entries(given)) this.setExport(key, value);

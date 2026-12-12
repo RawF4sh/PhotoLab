@@ -166,7 +166,10 @@ def test_gemini_fixed_https_endpoint_header_and_response_size():
             return self.response
         def close(self):
             self.closed = True
-    with patch.object(gemini.http.client, "HTTPSConnection", Connection):
+    # A coarse clock can give the same tick after connect. Adding 30 then
+    # subtracting 2.002 rounds up to 30.000000000000004 on that tick.
+    with patch.object(gemini.http.client, "HTTPSConnection", Connection), \
+            patch.object(gemini.time, "monotonic", return_value=2.002):
         _raises(gemini.Unavailable, lambda: gemini._transport(b"{}", "test-key"), "invalid_response")
         assert made[0].closed
         with patch.object(Response, "status", 302):

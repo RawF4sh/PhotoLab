@@ -64,6 +64,17 @@ async function check() {
     await part.link(() => {}); await part.evaluate();
     routes['./'+name+'.js'] = part.namespace;
   }
+  // A region can cover several separate objects, with its centroid in empty space.
+  const pin = alpha => {
+    const pixels = Uint8ClampedArray.from(alpha.flatMap(a => [0, 0, 0, a]));
+    return routes['./scenes.js'].regionPin(pixels, alpha.length, 1);
+  };
+  assert.equal(pin([0, 0]), null);
+  assert.equal(pin([255, 255, 255])[0], .5);
+  const split = [255, 255, 0, 0, 0, 255, 255];
+  const [x, y] = pin(split);
+  assert.equal(split[Math.floor(x * split.length)], 255, 'the pin sits on one of the objects');
+  assert.equal(y, .5);
   await module.link(name => new vm.SyntheticModule(Object.keys(routes[name]), function () {
     for (const [key, value] of Object.entries(routes[name])) this.setExport(key, value);
   }, { context }));
@@ -409,31 +420,57 @@ async function check() {
   assert.equal(previews().length, 1);
   screen.unmount(); delete folder.decider; delete folder.allow_cloud;
   // F78 ticket 16: both links follow Settings; only Run AI Edit starts a cloud edit, and a local photo stays local.
-  // The old #/edit/N link is rewritten to #/photo/N by the router, so Photo only ever mounts by index: folder_scenes.cjs
-  // drives that rewrite. One case here, not two that would run the same mount twice.
-  const cloudy = b => b.decider === 'llm' || b.allow_cloud === true;
-  {
-  const arrive = async (settings, own) => {
-    delete folder.decider; delete folder.allow_cloud; Object.assign(folder, settings);
-    activePhoto = own; requests.length = 0;
-    screen.mount(root, { index: 1 }); await settle(); await flush();
+  // Link the real router to the Photo module above. Its API and runOptions still use our
+  // recorded requests and settings. Return to Projects between links so no old mount can pass.
+  const bar = el('header');
+  doc.createElement = el;
+  doc.querySelector = selector => ({ '#view': root, '#bar': bar, '#sheet': sheet })[selector];
+  context.location.hash = '#/start';
+  context.history = { replaceState: (_state, _title, hash) => { context.location.hash = hash; } };
+  const shell = {
+    './folder.js': { openFolderDialog: noop, loadFolderPath: noop, loadPhotoPath: noop, dropped: noop,
+      folder: { mount: noop }, noteSummary: noop, pendingReceipt: noop, followReceipt: noop },
+    './modes.js': { home: { mount: noop } },
+    './settings.js': { openSettings: noop, applySurround: noop, applyHelp: noop },
+    './project.js': { rememberPhoto: noop }, './share.js': { openShare: noop },
   };
-  await arrive({}, {ai_enabled:true});
-  assert(previews().length && !previews().some(cloudy), 'default settings stay local');
-  screen.unmount();
-  await arrive({decider:'llm', allow_cloud:true}, {ai_enabled:true, local_only:true});
-  assert(previews().length && previews().every(b => b.decider === 'rules' && b.allow_cloud === false));
-  screen.unmount();
-  await arrive({decider:'llm', allow_cloud:true}, {ai_enabled:true});
-  for (const name of ['Regions', 'Explain', '☁ Ask\u00a0Gemini', 'Looks']) { await button(name).fire('click'); await flush(); }
-  assert.equal(requests.filter(([r]) => r === '/preview' || r === '/variants').length, 0, 'no tool starts a cloud edit');
-  await button('AI Edit').fire('click'); await button('Run AI Edit').fire('click'); await flush();
-  assert.equal(previews().length, 1);
-  assert(previews()[0].decider === 'llm' && previews()[0].allow_cloud === true);
-  await button('Masks').fire('click'); await flush();
-  assert.equal(previews().length, 1, 'masks come with the edit');
-  await button('Masks').fire('click');
-  screen.unmount();
+  const router = new vm.SourceTextModule(fs.readFileSync(path.resolve(__dirname, '../../src/autoedit/web/static/app/main.js'), 'utf8'), { context });
+  await router.link(name => name === './photo.js' ? module : new vm.SyntheticModule(Object.keys(shell[name]), function () {
+    for (const [key, value] of Object.entries(shell[name])) this.setExport(key, value);
+  }, { context }));
+  await router.evaluate();
+  Object.assign(router.namespace.state, { dir: '/photos', files, settings: folder });
+  const navigate = async hash => {
+    context.location.hash = hash;
+    await context.window.fire('hashchange'); await settle(); await flush();
+  };
+  const cloudy = b => b.decider === 'llm' || b.allow_cloud === true;
+  for (const hash of ['#/edit/1', '#/photo/1']) {
+    const arrive = async (settings, own) => {
+      delete folder.decider; delete folder.allow_cloud; Object.assign(folder, settings);
+      activePhoto = own; requests.length = 0;
+      assert.equal(root.children.length, 0);
+      await navigate(hash);
+      assert.equal(context.location.hash, '#/photo/1', hash);
+      const frame = inside(root).find(n => n.class === 'pv-frame');
+      assert.equal(frame?.children[0].src, files[1].path, hash + ' mounts the requested photo');
+    };
+    await arrive({}, {ai_enabled:true});
+    assert(previews().length && !previews().some(cloudy), 'default settings stay local');
+    await navigate('#/start');
+    await arrive({decider:'llm', allow_cloud:true}, {ai_enabled:true, local_only:true});
+    assert(previews().length && previews().every(b => b.decider === 'rules' && b.allow_cloud === false));
+    await navigate('#/start');
+    await arrive({decider:'llm', allow_cloud:true}, {ai_enabled:true});
+    for (const name of ['Regions', 'Explain', '☁ Ask\u00a0Gemini', 'Looks']) { await button(name).fire('click'); await flush(); }
+    assert.equal(requests.filter(([r]) => r === '/preview' || r === '/variants').length, 0, 'no tool starts a cloud edit');
+    await button('AI Edit').fire('click'); await button('Run AI Edit').fire('click'); await flush();
+    assert.equal(previews().length, 1);
+    assert(previews()[0].decider === 'llm' && previews()[0].allow_cloud === true);
+    await button('Masks').fire('click'); await flush();
+    assert.equal(previews().length, 1, 'masks come with the edit');
+    await button('Masks').fire('click');
+    await navigate('#/start');
   }
   // Consent is the pair: LLM without "Allow cloud refine" says rules, so the server's own switch cannot send.
   delete folder.allow_cloud; folder.decider = 'llm'; activePhoto = {ai_enabled:true}; requests.length = 0;

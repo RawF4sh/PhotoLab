@@ -97,6 +97,11 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- A region pin stays inside the selection even when several separate objects share one mask.
+- Opening a paired JPEG no longer gives it the RAW's export, or vice versa. Reopening a project
+  after **Edit N photos** brings back the finished counts and **Show exports** in the same session.
+- The automatic folder sheet becomes available again when a pending batch cannot start or finishes.
+- Gemini's connection timeout stays within its budget even when two clock readings are identical.
 - The Windows installer's `.sha256` ends its line in LF, as the other two do, so `sha256sum -c`
   and `shasum -c` read it on every system. Python wrote it with CR LF on Windows.
 

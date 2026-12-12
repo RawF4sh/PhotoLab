@@ -409,12 +409,29 @@ async function open(saved, job, listed = [], presets = './presets.js') {
   assert.ok(!opening.state.job, 'nothing runs unwatched');
   // Links from before F78 (#/edit/N) and the current ones (#/photo/N) both reach Photo, on the same photo.
   const route = async hash => {
+    held.mounts.length = 0;
     held.context.location.hash = hash; held.events.hashchange(); await new Promise(resolve => setImmediate(resolve));
+    assert.equal(held.mounts.length, 1, hash + ' must mount Photo once');
     return [held.context.location.hash, held.mounts.at(-1).index];
   };
   await held.folder.loadFolderPath(dir);
   assert.deepEqual(await route('#/edit/1'), ['#/photo/1', 1], 'the old hash is rewritten and mounts Photo');
   assert.deepEqual(await route('#/photo/1'), ['#/photo/1', 1]);
+  // Open Automatic while Folder still awaits /jobs. A refusal must release the
+  // open sheet too, even when its style and unfinished-run queries already settled.
+  const refused = await open(null, job);
+  let rejectStart;
+  jobGate = new Promise((_, reject) => { rejectStart = reject; });
+  const failedStart = refused.button('Edit 5 photos').click();
+  await new Promise(resolve => setImmediate(resolve));
+  refused.context.location.hash = '#/start'; await refused.events.hashchange();
+  await refused.button('Edit a folder automatically…').click();
+  await new Promise(resolve => setImmediate(resolve));
+  const run = () => refused.button('Run AI Edit & export', refused.sheet);
+  assert.equal(run().disabled, true);
+  rejectStart(Error('cannot start')); jobGate = null; await failedStart;
+  assert.ok(!refused.state.starting);
+  assert.ok(!run().disabled, 'the sheet recovers without closing and reopening it');
   // Cloud refine needs both settings: Edit method LLM alone, with the server's environment allowing it, stays on this computer.
   const cloud = await open(null, job);
   cloud.state.settings.decider = 'llm';

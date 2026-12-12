@@ -76,6 +76,34 @@ export function regionColors(names) {
   return Object.fromEntries([...new Set(names)].map(n => [n, 'var(--region-' + (REGION.get(n) || pool[next++ % pool.length]) + ')']));
 }
 
+// Keep the centroid when it lies on the mask. For a gap between objects or a
+// hole, use the nearest centre of a horizontal span inside the outline.
+export function regionPin(pixels, width, height) {
+  let sum = 0, x = 0, y = 0, peak = 0;
+  for (let i = 3; i < pixels.length; i += 4) {
+    const a = pixels[i]; if (!a) continue;
+    const at = (i - 3) / 4;
+    sum += a; x += a * (at % width + .5); y += a * (Math.floor(at / width) + .5);
+    peak = Math.max(peak, a);
+  }
+  if (!sum) return null;
+  x /= sum; y /= sum;
+  const inside = (col, row) => pixels[(row * width + col) * 4 + 3] >= Math.min(128, peak);
+  if (inside(Math.floor(x), Math.floor(y))) return [x / width, y / height];
+  let best = Infinity, pin;
+  for (let row = 0; row < height; row++) {
+    for (let col = 0; col < width; col++) {
+      if (!inside(col, row)) continue;
+      const start = col;
+      while (col < width && inside(col, row)) col++;
+      const mid = (start + col) / 2;
+      const distance = (mid - x) ** 2 + (row + .5 - y) ** 2;
+      if (distance < best) { best = distance; pin = [mid / width, (row + .5) / height]; }
+    }
+  }
+  return pin;
+}
+
 // The name a person reads for an engine op, wherever adjustments are listed.
 const OP_NAMES = { temp: 'Temperature', shadows_ev: 'Shadow lift', burn_ev: 'Burn', curve: 'Tone curve', highlight_rolloff: 'Highlight roll-off',
   hsl_skin_sat: 'Skin saturation', hsl_green_sat: 'Green saturation', hsl_green_lum: 'Green luminance', hsl_blue_sat: 'Blue saturation',

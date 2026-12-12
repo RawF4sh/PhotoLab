@@ -474,6 +474,8 @@ and the result of a run. Above the grid:
   JPEG opened beside its RAW, which you tick by hand); **N ticked** and **Clear**
   appear while any is ticked. A tick box shows when you point at or tab to a tile. A new folder has
   none ticked, and a saved folder with every photo ticked opens with none.
+  AutoEdit tracks the RAW and the JPEG separately. Exporting one leaves the other unexported
+  unless it has its own export recorded in the project.
 - **All**, **Needs review**, **Failed** filter the grid. **Review next** opens the first flagged or
   failed photo and steps through them; **Review queue ×** shows all photos again.
 - **Original | Edited** shows each photo or its export, once something is exported.
@@ -499,8 +501,9 @@ for this photo alone.
 
 - **Edit N photos**: edits the ticked photos, or all of them when none is ticked. Progress, Pause
   and Cancel sit in the status line, which afterwards gives the counts, the time the run took and
-  **Show exports**. A
-  stopped run resumes. Photos that failed or need a look are listed, and one bad photo never stops the rest.
+  **Show exports**. Reload the window and reopen the project to see the latest completed run's
+  counts and **Show exports** again while the app still has the run. A stopped run resumes.
+  Photos that failed or need a look are listed, and one bad photo never stops the rest.
   Under every style it first evens those photos out: each moves a little toward the photos
   like it (Settings › Batch › **Consistency**), so an export can differ a little from the same
   photo edited alone. If AutoEdit closes during a batch, open the same folder again: the app says how
@@ -570,8 +573,10 @@ Ask Gemini wait for it.
   - A typed sentence that the built-in word list cannot read goes, as text, to the cloud sentence
     reader, unless **Let cloud refine read instructions** is unticked or **Understand free text on
     this computer** is set to local.
-  - **Export…**, once **Run AI Edit** has run: a fresh cloud decision, so the file may differ from the preview. **Copy to
-    similar…** is refused for a photo exported this way.
+  - **Export…** asks for a fresh cloud decision once **Run AI Edit** has run, so the file may
+    differ from the preview. To use **Copy to similar…** from a cloud export, clear **Match
+    exposure to this photo** and choose locally exported recipients. Matching exposure would
+    require another cloud decision on the source.
 
   **Looks** pictures, **Try it yourself**, **Full resolution…** and Fine-tune use this computer's
   rules. A photo with an applied Gemini suggestion stays local.
@@ -590,7 +595,8 @@ Ask Gemini wait for it.
   picks one on the picture. The list has each found region with its colour and coverage, and a name
   that was looked for and not found reads "not in this photo": nothing is drawn for it. The selected
   region stays lit and outlined while the rest of the frame dims, and each found region has a pin on
-  the photo. **Show all** (the same as **Masks**) outlines every region; **Mask only** shows the
+  the photo. If the centre falls in a gap between objects, the pin moves onto one of them.
+  **Show all** (the same as **Masks**) outlines every region. **Mask only** shows the
   selection alone. For the selected region you see its brightness before and after, what AutoEdit
   did there, your own sentences about it and the same seven controls as the whole photo. **Add to
   selection** and **Subtract** correct it on the uncropped source frame, with each stroke undoable.

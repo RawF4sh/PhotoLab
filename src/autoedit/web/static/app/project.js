@@ -131,6 +131,12 @@ function snapshot() {
       ...(f.sceneUsed ? { sceneUsed: f.sceneUsed } : {}), ...(f.sceneHow ? { sceneHow: f.sceneHow } : {}),
       ...(typeof f.autoSimple === 'boolean' ? { autoSimple: f.autoSimple } : {}),
     }]));
+    // A companion is only a separate tile when explicitly opened. Keep its
+    // export associated with the JPEG while the folder shows the RAW alone.
+    for (const f of state.files) {
+      if (f.isRaw && f.thumb !== f.path && project.files[f.thumb]?.out && !result.files[f.thumb])
+        result.files[f.thumb] = project.files[f.thumb];
+    }
     const match = location.hash.match(/^#\/(?:photo|edit)\/(\d+)/);
     if (match) result.last_index = Number(match[1]);
   }

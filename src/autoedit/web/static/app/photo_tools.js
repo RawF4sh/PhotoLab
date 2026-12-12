@@ -2,7 +2,7 @@
 import { el, api, state, nice, openSheet, toast } from './main.js';
 import { getPhoto, updatePhoto } from './project.js';
 import { changesPanel, checkStepCapacity, selectedChanges } from './edit_steps.js';
-import { opName, regionColors } from './scenes.js';
+import { opName, regionColors, regionPin } from './scenes.js';
 import { assistantOptions, openSettings, setAssistantConsent, setAssistantKey } from './settings.js';
 
 const IMAGE = /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/;
@@ -246,12 +246,7 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
       const canvas = document.createElement('canvas'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
       const context = canvas.getContext('2d', { willReadFrequently: true }); context.drawImage(image, 0, 0);
       const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
-      let sum = 0, x = 0, y = 0;
-      for (let i = 3; i < pixels.length; i += 4) {
-        const a = pixels[i]; if (!a) continue;
-        const at = (i - 3) / 4; sum += a; x += a * (at % canvas.width + .5); y += a * (Math.floor(at / canvas.width) + .5);
-      }
-      const mask = { width: canvas.width, height: canvas.height, pixels, image, center: sum ? [x / sum / canvas.width, y / sum / canvas.height] : null };
+      const mask = { width: canvas.width, height: canvas.height, pixels, image, center: regionPin(pixels, canvas.width, canvas.height) };
       mask.contour = trace(mask);
       return mask;
     } catch (_) { return null; /* The keyboard list remains available when a mask image cannot be decoded. */ }

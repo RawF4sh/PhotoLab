@@ -45,7 +45,7 @@ const vm = require('node:vm');
   const module = new vm.SourceTextModule(read('modes.js'), { context });
   await module.link(name => {
     if (name === './scenes.js') return new vm.SourceTextModule(read('scenes.js'), { context });
-    const given = name === './main.js' ? exports : { runTool() {}, openSettings() {}, readinessCard() {}, openFolderDialog() {}, openPhotoDialog() {}, openSample() {}, recents: () => [], running: () => false,
+    const given = name === './main.js' ? exports : { runTool() {}, openSettings() {}, readinessCard() {}, openFolderDialog() {}, openPhotoDialog() {}, openSample() {}, recents: () => [], running: () => false, onBatchChange() {},
       loadFolderPath: async dir => { state.dir = dir; return true; }, folderOpening: () => false, followJob: s => followed.push(s), forgetResume: out => forgotten.push(out) };
     return new vm.SyntheticModule(Object.keys(given), function () {
       for (const [key, value] of Object.entries(given)) this.setExport(key, value);
