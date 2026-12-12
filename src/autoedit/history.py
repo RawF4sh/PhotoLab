@@ -28,6 +28,8 @@ _TARGET = looks_mod._TARGET     # global, place:NAME, or a concept name
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 _TYPED, _MADE = ("run", "photo"), ("applied", "clamped")   # scope "look" is the look's own habit
 _SAID: set[str] = set()
+_WINDOWS = sys.platform == "win32"
+_LOCK_AT = 1 << 30          # a byte past any history, so the lock never blocks a reader
 
 
 def line(result, cfg, day: str) -> dict:
@@ -77,6 +79,12 @@ def _warn(msg: str) -> None:
         print(f"history: not written ({msg})", file=sys.stderr)
 
 
+def _lock(fd: int, on: bool) -> None:
+    import msvcrt
+    os.lseek(fd, _LOCK_AT, os.SEEK_SET)
+    msvcrt.locking(fd, msvcrt.LK_LOCK if on else msvcrt.LK_UNLCK, 1)
+
+
 def record(result, cfg, day: str | None = None) -> None:
     """Append one line for an exported photo. Never raises: a history that cannot be
     written must not fail an export."""
@@ -89,9 +97,16 @@ def record(result, cfg, day: str | None = None) -> None:
         path = os.path.join(where, FILE)
         fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         try:
-            # ponytail: one short write is not mixed with another process's on a local disk;
-            # a lock file is the way out if a network drive ever matters
-            os.write(fd, (json.dumps(row, separators=(",", ":")) + "\n").encode("ascii"))
+            data = (json.dumps(row, separators=(",", ":")) + "\n").encode("ascii")
+            # ponytail: POSIX appends one short write whole on a local disk. Windows seeks and
+            # then writes, so two workers can overwrite each other: lock around it there.
+            if _WINDOWS:
+                _lock(fd, True)
+            try:
+                os.write(fd, data)
+            finally:
+                if _WINDOWS:
+                    _lock(fd, False)
             big = os.fstat(fd).st_size > MAX_BYTES
         finally:
             os.close(fd)

@@ -191,6 +191,36 @@ def test_every_export_writes_a_line(tmp_path):
     assert len(_rows(prof)) == 19
 
 
+def test_windows_append_is_locked_around_the_write(tmp_path):
+    import sys
+    from unittest.mock import patch
+
+    prof = _profile(tmp_path)
+    result, cfg, _ = _result(tmp_path, history=True, profile_dir=prof)
+    calls = []
+    write = os.write
+
+    def locking(fd, mode, size):
+        # msvcrt locks from the current position. The append moves that position.
+        calls.append((mode, fd, os.lseek(fd, 0, os.SEEK_CUR), size))
+
+    def append(fd, data):
+        calls.append(("write", fd))
+        return write(fd, data)
+
+    fake = SimpleNamespace(LK_LOCK=1, LK_UNLCK=0, locking=locking)
+    with patch.dict(sys.modules, msvcrt=fake), patch.object(history, "_WINDOWS", True), \
+            patch.object(os, "write", append):
+        history.record(result, cfg)
+        history.record(result, cfg)
+
+    assert len(calls) == 6
+    for i in (0, 3):
+        fd = calls[i][1]
+        assert calls[i:i + 3] == [(1, fd, history._LOCK_AT, 1), ("write", fd), (0, fd, history._LOCK_AT, 1)]
+    assert len(_rows(prof)) == 2
+
+
 def test_a_photo_exported_again_counts_once(tmp_path):
     prof = _profile(tmp_path)
     one = str(tmp_path / "one.jpg")

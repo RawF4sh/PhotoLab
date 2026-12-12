@@ -97,6 +97,7 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- On Windows, two render workers can no longer overwrite each other's line in the edit history.
 - When SAM 3 finds none of the requested objects, Regions suggests trying another name or
   drawing an oval. Setup advice stays with the demo finder.
 - A region pin stays inside the selection even when several separate objects share one mask.
