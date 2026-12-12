@@ -1,9 +1,10 @@
 // The shell: helpers, shared state, hash router, sheets, toast, keys. No framework; text is never parsed as markup.
-import { screen as workspace, openFolderDialog, loadFolderPath, loadPhotoPath, dropped, folder } from './folder.js';
-import { automatic, home } from './modes.js';
+import { openFolderDialog, loadFolderPath, loadPhotoPath, dropped, folder, noteSummary, pendingReceipt, followReceipt } from './folder.js';
+import { home } from './modes.js';
 import { screen as photo } from './photo.js';
-import { openSettings, applySurround } from './settings.js';
+import { openSettings, applySurround, applyHelp } from './settings.js';
 import { rememberPhoto } from './project.js';
+import { openShare } from './share.js';
 
 export { loadPhotoPath };
 
@@ -14,7 +15,7 @@ export const store = {
 };
 
 export const state = {
-  dir: '', files: [], look: '', genre: '', strength: null, runText: '', exportPreset: '', folderSliders: {},
+  dir: '', files: [], look: '', genre: '', strength: null, runText: '', exportPreset: '', folderSliders: {}, lastPhoto: 0,
   finder: store.get('finder', 'auto'), settings: store.get('settings', {}), job: null,
 };
 
@@ -22,6 +23,13 @@ export const state = {
 // remove any legacy credential fields instead of carrying them into another workspace.
 state.settings = Object.fromEntries(Object.entries(state.settings || {}).filter(([key]) => !/key|secret|token|password|credential/i.test(key)));
 store.set('settings', state.settings);
+
+// The photos to act on (F78): the ticked ones, or every photo when none is ticked. A companion JPEG
+// opened beside its RAW is no second photo of the folder.
+export const actOn = () => {
+  const ticked = state.files.filter(f => f.checked);
+  return ticked.length ? ticked : state.files.filter(f => !f.companion);
+};
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -98,14 +106,49 @@ const screens = {};
 let current = null;
 export function register(name, s) { screens[name] = s; }
 
-export function setBar(...nodes) { $('#bar').replaceChildren(...nodes.flat().filter(Boolean)); }
+// The whole bar, in reading order: where you are, Folder | Photo, the screen's own nodes, the pill, Share, Tools, Settings.
+export function setBar(...nodes) {
+  const own = nodes.flat().filter(Boolean), title = own.find(n => /\btitle\b/.test(n.className));
+  title?.setAttribute('aria-current', 'page');
+  const parent = current === photo || (current && current === screens.tools) ? ['Folder', 'folder'] : current === home ? null : ['Projects', 'start'];   // where Esc goes
+  const back = parent && backButton(...parent);
+  if (back) back.className = 'back';
+  const crumb = (label, target, cls) => el('button', { type: 'button', class: cls, on: { click: () => go(target) } }, label);
+  const level = (label, glyph, screen, action) => el('button', { type: 'button', 'aria-label': label, 'aria-pressed': String(current === screen), on: { click: action } }, ...short(label, glyph));
+  paintPill();
+  $('#bar').replaceChildren(...[
+    el('nav', { 'aria-label': 'Where you are' },
+      current === home ? null : crumb('Projects', 'start', 'crumb'),   // on the start screen the title is the root
+      current !== home && current !== folder && state.dir ? crumb(baseName(state.dir), 'folder', 'crumb folder-name mono') : null,
+      back, title),
+    state.dir ? el('div', { class: 'levels', role: 'group', 'aria-label': 'Level' },
+      level('Folder', '▦', folder, () => go('folder')),
+      level('Photo', '▣', photo, () => go('photo', { index: state.lastPhoto || 0 }))) : null,
+    el('span', { class: 'grow' }),
+    ...own.filter(n => n !== title),
+    pill,
+    state.dir ? el('button', { type: 'button', 'aria-label': 'Share', on: { click: openShare } }, ...short('Share', '↗')) : null,
+    state.dir ? el('button', { type: 'button', 'aria-label': 'Tools', on: { click: () => go('tools') } }, ...short('Tools', '⚒')) : null,
+    gearButton(),
+  ].filter(Boolean));
+}
+// A narrow bar shows the glyph in place of the words, to save room.
+const short = (label, glyph) => [el('span', { class: 'wide' }, label), el('span', { class: 'tight', 'aria-hidden': 'true' }, glyph)];
+const pill = el('span');
+function paintPill() {
+  const cloud = state.settings.decider === 'llm' && state.settings.allow_cloud;
+  const here = /Mac/.test(globalThis.navigator?.platform || '') ? 'On this Mac' : 'On this computer';
+  pill.replaceChildren(cloud
+    ? el('button', { type: 'button', class: 'pill', title: 'Cloud refine is on. Open Settings.', 'aria-label': 'Cloud refine on', on: { click: () => openSettings() } }, ...short('☁ Cloud refine on', '☁'))
+    : el('span', { class: 'pill', role: 'img', 'aria-label': here, title: 'Edits run on this computer.' }, ...short(here, '⌂')));
+}
+$('#sheet').addEventListener('close', paintPill);
 export const backButton = (label, target) =>
   el('button', { type: 'button', 'aria-label': 'Back to ' + label, on: { click: () => go(target) } }, '‹ ' + label);
 export const gearButton = () =>
   el('button', { type: 'button', title: 'Settings', 'aria-label': 'Settings', on: { click: openSettings } }, '⚙');
 
 export function go(name, params) {
-  if (name === 'photo' && state.editorMode) name = 'edit';
   const h = '#/' + name + (params && params.index !== undefined ? '/' + params.index : '');
   if (location.hash === h) render(); else location.hash = h;
 }
@@ -113,6 +156,9 @@ export function go(name, params) {
 let navigation = 0, mountedHash = '';
 async function render() {
   const request = ++navigation;
+  // Links from before F78 still land somewhere.
+  const now = location.hash.replace(/^#\/edit\//, '#/photo/').replace(/^#\/automatic$/, '#/start');
+  if (now !== location.hash) history.replaceState(null, '', now);
   const flush = current?.beforeLeave?.();
   if (flush) {
     try { await flush; }
@@ -125,21 +171,21 @@ async function render() {
   mountedHash = location.hash;
   const [, name = 'start', idx] = location.hash.split('/');
   let target = screens[name] ? name : 'start';
-  if (!['start', 'automatic', 'workspace', 'editor'].includes(target) && !state.dir)
-    target = target === 'edit' ? 'editor' : 'start';
+  if (target !== 'start' && !state.dir) target = 'start';
   if (current && current.unmount) current.unmount();
   const root = $('#view'); root.replaceChildren(); setBar();
   current = screens[target];
-  if (target === 'editor' || target === 'edit') state.editorMode = true;
-  else if (['start', 'workspace', 'photo'].includes(target)) state.editorMode = false;
-  if (target === 'edit' || target === 'photo') {
+  if (target === 'photo') {
     const index = Number(idx) || 0;
     rememberPhoto(index);
-    if (target === 'edit' && state.files[index]) {
+    if (state.files[index]) {
+      state.lastPhoto = index;
+      noteSummary(true);
       try { sessionStorage.setItem('autoedit.editor.last', JSON.stringify({index,path:state.files[index].path})); } catch (_) {}
     }
   }
-  current.mount(root, { editor: !!state.editorMode, index: idx === undefined ? 0 : Number(idx) || 0 });
+  if (target === 'start') noteSummary();   // Photo may have exported, and the last photo moved
+  current.mount(root, { index: idx === undefined ? 0 : Number(idx) || 0 });
   if (current.focus) current.focus();
   document.title = 'AutoEdit';
 }
@@ -151,7 +197,7 @@ function showKeys() {
       ['Esc', 'Back, or cancel a mark'], ['B (hold)', 'Show the original'], ['M', 'Mark an oval'],
       ['Enter on the photo (Mark on)', 'Place an oval: arrows move it, Shift + arrows resize'],
       ['Shift + click a checkbox', 'Select a range of photos'], ['Arrows while cropping', 'Move the crop, or hold Shift to resize it'],
-      ['Ctrl/Cmd + S', 'Save this photo'], ['Ctrl/Cmd + Enter', 'Edit the checked photos'], ['?', 'This list']]
+      ['Ctrl/Cmd + S', 'Export this photo'], ['Ctrl/Cmd + Enter', 'Edit the ticked photos, or all when none is ticked (not while one photo is shown)'], ['?', 'This list']]
       .flatMap(([k, v]) => [el('kbd', null, k), el('span', null, v)]))));
 }
 const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox';
@@ -159,43 +205,60 @@ const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.targ
 document.addEventListener('keydown', e => {
   if ($('#sheet').open) return;   // a sheet handles Esc itself
   const mod = e.metaKey || e.ctrlKey;
-  if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); if (current === automatic) automatic.openFolder(); else openFolderDialog(); return; }
+  if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); openFolderDialog(); return; }
   if (current && current.key && current.key(e)) return;
   if (typing(e)) { if (e.key === 'Escape') e.target.blur(); return; }
   if (e.key === '?') showKeys();
   else if (e.key === 'Escape') {
-    if (location.hash.startsWith('#/edit/') || location.hash.startsWith('#/photo') || location.hash === '#/tools') go('folder'); else if (location.hash === '#/folder') go(state.editorMode ? 'editor' : 'workspace');
-    else if (['#/workspace', '#/editor', '#/automatic'].includes(location.hash)) go('start');
+    if (location.hash.startsWith('#/photo') || location.hash === '#/tools') go('folder');
+    else if (location.hash === '#/folder') go('start');
   }
 });
 
 /* ---- start ----------------------------------------------------------------------------------- */
 register('start', home);
-register('workspace', workspace);
-register('editor', workspace);
-register('edit', photo);
-register('automatic', automatic);
 register('folder', folder);
 register('photo', photo);
 window.addEventListener('hashchange', render);
-const editorFileDrop = event => !event.defaultPrevented && location.hash !== '#/automatic' &&
+const editorFileDrop = event => !event.defaultPrevented &&
   Array.from(event.dataTransfer?.types || []).includes('Files');
 window.addEventListener('dragover', event => { if (editorFileDrop(event)) event.preventDefault(); });
 window.addEventListener('drop', event => { if (editorFileDrop(event)) dropped(event); });
 window.autoedit = { loadFolderPath, go, state };
 applySurround();
+applyHelp();
 render();
-if (location.hash === '#/workspace' || location.hash === '#/editor') {
-  try {
-    const path = sessionStorage.getItem('autoedit.guided.open');
-    sessionStorage.removeItem('autoedit.guided.open');
-    if (path) loadPhotoPath(path).catch(error => toast(error.message));
-  } catch (_) { /* The ordinary folder and file pickers are also available. */ }
-}
+// Read before anything moves: what this page was loaded on.
+const arrived = location.hash.split('/')[1] || 'start', arrivedAt = Number(location.hash.split('/')[2]);
 
-if (location.hash.startsWith('#/edit/') && !state.dir) {
+// The photo this page was on, which may be a JPEG beside its RAW that the folder lists as one tile.
+function lastPhoto() {
+  if (arrived !== 'photo') return undefined;
   try {
     const last = JSON.parse(sessionStorage.getItem('autoedit.editor.last') || 'null');
-    if (last?.index === Number(location.hash.split('/')[2]) && typeof last.path === 'string') loadPhotoPath(last.path).catch(error => toast(error.message));
-  } catch (_) { /* The picker remains available in a new browser session. */ }
+    return last?.index === arrivedAt && typeof last.path === 'string' ? last.path : undefined;
+  } catch (_) { return undefined; }
 }
+
+function handoffs(followed) {
+  // The old start hashes, workspace and editor, lead to Projects as any unknown name does.
+  if (['start', 'workspace', 'editor'].includes(arrived)) {
+    try {
+      const path = sessionStorage.getItem('autoedit.guided.open');
+      sessionStorage.removeItem('autoedit.guided.open');
+      if (path) loadPhotoPath(path).catch(error => toast(error.message));
+    } catch (_) { /* The ordinary folder and file pickers are also available. */ }
+  }
+  if (arrived === 'photo') {
+    try {
+      const last = JSON.parse(sessionStorage.getItem('autoedit.editor.last') || 'null');
+      if (last?.index !== arrivedAt || typeof last.path !== 'string') return;
+      const index = followed ? state.files.findIndex(f => f.path === last.path) : -1;
+      if (index >= 0) go('photo', { index });
+      else if (!state.dir) loadPhotoPath(last.path).catch(error => toast(error.message));
+    } catch (_) { /* The picker remains available in a new browser session. */ }
+  }
+}
+const receipt = pendingReceipt();
+if (receipt) followReceipt(receipt, { photo: lastPhoto() }).then(handoffs, error => toast(error.message));
+else handoffs(false);

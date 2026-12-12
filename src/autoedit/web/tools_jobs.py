@@ -274,7 +274,7 @@ def style_save(p, configs_dir, profile, log):
     else:
         pairs = _finished_pairs(folder, profile)
         if not pairs:
-            raise ValueError("No photo of this folder was finished in Photo editor: change a photo there, save it, "
+            raise ValueError("No photo of this folder was finished in Photo: change a photo there, save it, "
                              "then come back. Or choose a folder of finished photos.")
     # Simple as the app renders it, with the app's resident region finder; previews wait meanwhile.
     cfg = service.make_cfg({"backend": _text(p, "backend"), "local_only": True}, configs_dir, profile)

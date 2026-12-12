@@ -1,116 +1,191 @@
-// Automatic's result: a tile per export, Before swaps in the original, Why asks the sidecar once, names open Photo editor.
+// Folder shows the automatic sheet's run: no photo gets values of its own, each row keeps how to open it,
+// and the AI counts and reasons show. Same stand-in page as folder_scenes.cjs.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const app = path.resolve(__dirname, '../../src/autoedit/web/static/app');
+
+class Element {
+  constructor(tag) {
+    this.tagName = tag.toUpperCase(); this.children = []; this.events = {}; this.dataset = {};
+    this.style = {}; this.classList = { add() {}, remove() {}, toggle() {} }; this.open = false;
+  }
+  append(...children) {
+    for (const child of children) {
+      if (typeof child === 'object') {
+        if (child.parentNode) child.parentNode.children = child.parentNode.children.filter(x => x !== child);
+        child.parentNode = this;
+      }
+      this.children.push(child);
+    }
+  }
+  replaceChildren(...children) {
+    for (const child of this.children) if (typeof child === 'object') child.parentNode = null;
+    this.children = []; this.append(...children);
+  }
+  get textContent() { return this.children.map(c => typeof c === 'object' ? c.textContent : String(c)).join(''); }
+  set textContent(value) { this.replaceChildren(value); }
+  get options() { return this.children.filter(c => c.tagName === 'OPTION'); }
+  get isConnected() { return this.tagName === 'BODY' || !!this.parentNode?.isConnected; }
+  addEventListener(event, fn) { this.events[event] = fn; }
+  setAttribute(key, value) { this[key] = value; }
+  showModal() { this.open = true; }
+  close() { this.open = false; }
+  focus() { Element.focused = this; }
+  scrollIntoView() {}
+  async click() { if (!this.disabled) return this.events.click?.({ currentTarget: this, target: this }); }
+  choose(value) { this.value = value; return this.events.change?.({ currentTarget: this, target: this }); }
+  find(fn) {
+    if (fn(this)) return this;
+    for (const child of this.children) {
+      const hit = typeof child === 'object' && child.find(fn);
+      if (hit) return hit;
+    }
+  }
+}
+
+const dir = '/photos/shoot', names = ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'e.jpg'];
+const at = name => dir + '/' + name;
+
+function storage() {
+  const kept = new Map();
+  return { getItem: key => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value), removeItem: key => kept.delete(key), kept };
+}
+
+// `listed`: the files of the exports folder, or a function of the folder asked for.
+async function open(saved, job, listed = [], presets = './presets.js', session = storage()) {
+  const posts = [], events = {};
+  const body = new Element('body');
+  for (const id of ['bar', 'view', 'sheet', 'toast']) { const element = new Element('div'); element.id = id; body.append(element); }
+  const document = { body, documentElement: new Element('html'), createElement: tag => new Element(tag), addEventListener() {},
+    querySelector: selector => body.find(element => element.id === selector.slice(1)) };
+  const answer = json => ({ ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(json)) });
+  const context = vm.createContext({ document, window: { addEventListener: (event, fn) => { events[event] = fn; } },
+    location: { hash: '#/start' }, localStorage: { getItem: () => null, setItem() {} },
+    sessionStorage: session,
+    setTimeout: () => 0, clearTimeout() {}, console,
+    EventSource: class { addEventListener() {} close() {} },
+    fetch: async (url, opts = {}) => {
+      const route = new URL(url, 'http://localhost').pathname.replace('/api/v1', '');
+      if (opts.method === 'POST') posts.push([route, JSON.parse(opts.body)]);
+      if (route === '/groups') return answer(names.map(pixel => ({ pixel })));
+      if (route === '/project') return answer(opts.method === 'POST' ? { saved: true } : { project: saved || null });
+      if (route === '/jobs') return answer(job(JSON.parse(opts.body)));
+      if (route === '/batches') return answer({ batches: [] });
+      if (route === '/edit-presets') return answer({ presets: [{ id: 'r', name: 'Warm', settings: {} }], measures: {} });
+      if (route === '/settings/schema') return answer({ settings: [], groups: [] });
+      if (route === '/local-styles') return answer({ styles: [{ id: 'standard', label: 'Simple' }, { id: 'auto', label: 'Auto' }] });
+      if (route === '/why') return answer({ lines: ['sky: luma 0.56 → 0.69'], confidence: 0.82, review_reason: '',
+        regions: [{ name: 'sky', coverage: 0.4, lum: 0.56, lum_after: 0.69 }], missing: ['skin'] });
+      if (route.startsWith('/jobs/')) return answer(job());
+      if (route !== '/list') return answer([]);   // /genres
+      return answer(typeof listed === 'function' ? listed(new URL(url, 'http://localhost').searchParams.get('dir')) : listed);
+    },
+  });
+  const node = () => new Element('div');
+  const stubs = {
+    './recipe_application.js': { recipePatch: () => null },
+    './photo.js': { screen: { mount() {} }, loadEntries: () => [], textOf: () => '', marksOf: () => [], hideRequest: () => null },
+    './tools.js': { runTool: async () => ({}) }, './share.js': { openShare() {}, exportsDir: () => dir + '/AutoEdit Exports' },
+    ...(presets ? { './presets.js': { openPhotoPresets() {} } } : {}), './workflow.js': { readinessCard: node, setupSteps: node },
+  };
+  const modules = new Map();
+  function moduleFor(name) {
+    if (!modules.has(name)) {
+      const stub = stubs[name];
+      modules.set(name, stub ? new vm.SyntheticModule(Object.keys(stub), function () {
+        for (const [key, value] of Object.entries(stub)) this.setExport(key, value);
+      }, { context }) : new vm.SourceTextModule(fs.readFileSync(path.join(app, name), 'utf8'), { context, identifier: name }));
+    }
+    return modules.get(name);
+  }
+  const main = moduleFor('./main.js'); await main.link(moduleFor); await main.evaluate();
+  const folder = moduleFor('./folder.js').namespace, project = moduleFor('./project.js').namespace;
+  await folder.loadFolderPath(dir);
+  events.hashchange();                         // the stand-in location fires no event of its own
+  await new Promise(resolve => setImmediate(resolve));
+  const view = document.querySelector('#view'), sheet = document.querySelector('#sheet');
+  const button = (label, root = view) => root.find(e => e.tagName === 'BUTTON' && e.textContent === label);
+  const grid = () => view.find(e => e.tagName === 'UL' && e.className === 'grid').children;
+  const esc = () => folder.folder.key({ key: 'Escape', target: { tagName: 'BODY' } });
+  return { state: main.namespace.state, folder, project, posts, view, sheet, button, esc, context,
+    // The scene sentence is in the inspector: select each tile, read it, then Esc.
+    tiles: () => grid().map(li => {
+      const name = li.find(e => e.className === 'cell-file').textContent;
+      li.find(e => e.tagName === 'BUTTON').click();
+      const line = view.find(e => e.className === 'inspect-scene').textContent;
+      esc();
+      return name + '|' + line + '|' + (line ? 'shown' : 'hidden');
+    }),
+    tile: name => grid().map(li => li.find(e => e.tagName === 'BUTTON')).find(b => b.textContent.startsWith(name)),
+    select: id => view.find(e => e.id === id), note: () => view.find(e => String(e.className).startsWith('statusline')).children[0].textContent };
+}
 
 (async () => {
-  const calls = [], opened = [];
-  let nextJob;
-  function el(tag, attrs, ...kids) {
-    const node = { tag, children: kids.flat().filter(Boolean),
-      append(...next) { this.children.push(...next); }, replaceChildren(...next) { this.children = next; } };
-    for (const [key, value] of Object.entries(attrs || {})) {
-      if (key === 'on') Object.assign(node, value); else node[key] = value;
-    }
-    return node;
-  }
-  function find(node, matches) {
-    if (!node || typeof node !== 'object') return null;
-    if (typeof matches === 'string' ? node.tag === 'button' && node.children.includes(matches) : matches(node)) return node;
-    for (const child of node.children || []) { const hit = find(child, matches); if (hit) return hit; }
-    return null;
-  }
-  function findAll(node, matches, out = []) {
-    if (!node || typeof node !== 'object') return out;
-    if (matches(node)) out.push(node);
-    for (const child of node.children || []) findAll(child, matches, out);
-    return out;
-  }
-  const state = { finder: 'stub', settings: {}, look: 'punchy', strength: 1, runText: '', exportPreset: 'web' };
-  async function api(url, body) {
-    calls.push([url, body]);
-    if (url === '/local-styles') return { styles: [{ id: 'standard', label: 'Simple' }] };
-    if (url === '/sample') return { dir: '/photos' };
-    if (url.startsWith('/groups')) return [{ pixel: 'a.jpg' }];
-    if (url === '/jobs') return nextJob;
-    if (url.startsWith('/why?path=')) {
-      const out = decodeURIComponent(url.slice('/why?path='.length));
-      return out === '/out/p0.jpg'
-        ? { lines: ['sky: luma 0.56 → 0.69'], review: true, review_reason: 'sky unsure', scene: 'landscape' }
-        : { lines: [], review: false, review_reason: '', scene: '' };
-    }
-    throw new Error('Unexpected request ' + url);
-  }
-  const exports = { el, api, state, go() {}, toast() {}, setBar() {}, backButton: () => 'back', gearButton: () => 'settings',
-    baseName: p => p.split('/').pop(), joinPath: (a, b) => a.replace(/\/$/, '') + '/' + b, thumbUrl: p => p };
-  const folder = { loadPhotoPath: async p => { opened.push(p); return true; } };
-  const project = { getPhotoValues: () => ({}), updatePhoto: (...a) => { opened.push(['update', ...a]); }, persistProject: async () => {} };
-  const context = vm.createContext({ setTimeout: () => 0, clearTimeout() {},
-    crypto: { getRandomValues: values => values }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} } });
-  const read = f => fs.readFileSync(path.resolve(__dirname, '../../src/autoedit/web/static/app/' + f), 'utf8');
-  const module = new vm.SourceTextModule(read('modes.js'), { context, importModuleDynamically: async name => {
-    const given = name === './folder.js' ? folder : project;
-    const m = new vm.SyntheticModule(Object.keys(given), function () {
-      for (const [key, value] of Object.entries(given)) this.setExport(key, value);
-    }, { context });
-    await m.link(() => {}); await m.evaluate(); return m;
-  } });
-  await module.link(name => {
-    if (name === './scenes.js') return new vm.SourceTextModule(read('scenes.js'), { context });
-    const given = name === './main.js' ? exports : { runTool() {} };
-    return new vm.SyntheticModule(Object.keys(given), function () {
-      for (const [key, value] of Object.entries(given)) this.setExport(key, value);
-    }, { context });
-  });
-  await module.evaluate();
-
-  const root = el('main');
-  module.namespace.automatic.mount(root);
+  const outDir = dir + '/AutoEdit Exports/Automatic 2026 ab';
+  const shoot = { scene: 'landscape', median: {}, intensity: .8, scene_override: null };
+  const item = (name, more) => ({ src: at(name), name, status: 'finished', out: outDir + '/' + name, scene: 'landscape', scene_how: 'direct', ...more });
+  const snapshot = { id: 'auto1', status: 'done', total: 5, processed: 5, done: 5, review: 0, failed: 0, out_dir: outDir, items: [
+    item('a.jpg', { auto_simple: false, auto_shoot: shoot, reopen: { reference: '' }, ai_status: 'applied' }),
+    item('b.jpg', { auto_simple: false, auto_shoot: shoot, ai_status: 'applied' }),
+    item('c.jpg', { style: 'mine', ai_status: 'fallback', ai_reason: 'Session budget reached.' }),
+    item('d.jpg', {}),
+    { src: dir + '/a2.jpg', name: 'a2.jpg', status: 'finished', out: outDir + '/a2.jpg' },
+  ] };
+  const own = { sliders: { exposure: .25 } };
+  const folderRun = sent => ({ id: 'job', status: 'done', total: sent.files.length, processed: sent.files.length, done: sent.files.length, review: 0, failed: 0,
+    out_dir: dir + '/AutoEdit Exports', items: sent.files.map(src => ({ src, name: src.split('/').pop(), status: 'finished', out: dir + '/AutoEdit Exports/x.jpg' })) });
+  const page = await open({ version: 1, folder: {}, photos: { [at('b.jpg')]: own }, files: {}, last_index: 0 }, folderRun);
+  page.folder.followJob(snapshot);
+  const row = name => page.state.files.find(f => f.name === name);
+  const values = name => JSON.stringify(page.project.getPhotoValues(at(name)));
+  assert.equal(values('a.jpg'), '{}', 'no photo gets values of its own from the run');
+  assert.equal(values('b.jpg'), JSON.stringify(own), 'a photo with its own values keeps them');
+  assert.equal(JSON.stringify(row('a.jpg').opensAs), JSON.stringify({ style: 'auto', ai_enabled: true, look: '', reference: '', intensity: .8, base: { auto_shoot: shoot } }));
+  assert.equal(JSON.stringify(row('c.jpg').opensAs), JSON.stringify({ style: 'mine', ai_enabled: true }));
+  assert.equal(row('d.jpg').opensAs, undefined);
+  assert.equal(row('a.jpg').dirty, false); assert.equal(row('b.jpg').dirty, true, 'its own values are not in that export');
+  assert.equal(row('a2.jpg').companion, true, 'a source that is no tile of the folder gets a row');
+  assert.equal(page.note(), 'Done: 5 photos in AutoEdit Exports › Automatic 2026 ab · AI adjusted · 2 / Used local fallback · 1');
+  await page.tile('c.jpg').click();
+  assert.equal(page.view.find(e => e.className === 'inspect-ai').textContent, 'Used local fallback. Session budget reached.');
+  page.esc();
+  // The same run read again changes nothing that was done since.
+  row('a.jpg').dirty = true; delete row('a.jpg').opensAs;
+  page.folder.followJob(snapshot);
+  assert.deepEqual([row('a.jpg').dirty, row('a.jpg').opensAs], [true, undefined]);
+  // After a reload the saved project and the finished run's record bring the run back; the newer export wins
+  // over the older one of the same name at the top of AutoEdit Exports.
+  const session = storage(), top = dir + '/AutoEdit Exports';
+  const first = await open(null, folderRun, [], './presets.js', session);
+  first.folder.followJob(snapshot);
+  await first.project.persistProject();
+  const saved = first.posts.filter(p => p[0] === '/project').at(-1)[1].project;
+  assert.doesNotMatch([...session.kept.values()].join(), /key|consent|ai_edit/, 'the record is a folder and a job id');
+  const listed = asked => asked === top || asked === outDir ? names : [];
+  const again = await open(saved, sent => sent ? folderRun(sent) : snapshot, listed, './presets.js', session);
   await new Promise(resolve => setImmediate(resolve));
-  await find(root, 'Try a sample set').click();
-  const items = Array.from({ length: 14 }, (_, i) => ({ name: `p${i}.jpg`, src: `/photos/p${i}.jpg`, out: `/out/p${i}.jpg` }));
-  items[1].auto_shoot = { intensity: 1, scene_override: '' };
-  nextJob = { id: 'job1', status: 'done', processed: 14, done: 14, review: 0, total: 14, out_dir: '/out', items };
-  await find(root, 'Run AI Edit & export').click();
-  const tiles = () => findAll(root, n => n.class === 'automatic-compare');
-  const whys = () => calls.filter(([url]) => url.startsWith('/why?path='));
-  const text = node => typeof node === 'string' ? node : (node.children || []).map(text).join('');
-
-  // 1. Twelve tiles, then all.
-  assert.equal(tiles().length, 12);
-  await find(root, 'Show all 14 photos').click();
-  assert.equal(tiles().length, 14);
-  assert(!find(root, 'Show all 14 photos'));
-
-  // 2. Before shows the original and back.
-  const img = () => find(tiles()[0], n => n.tag === 'img');
-  assert.equal(img().src, '/out/p0.jpg');
-  await find(tiles()[0], 'Before').click();
-  assert.equal(img().src, '/photos/p0.jpg');
-  assert.equal(find(tiles()[0], 'Before')['aria-pressed'], 'true');
-  await find(tiles()[0], 'Before').click();
-  assert.equal(img().src, '/out/p0.jpg');
-
-  // 3. Why asks once; review reason first.
-  const open = find(tiles()[0], 'Why').click();
-  assert(find(tiles()[0], n => n.class === 'automatic-why'), 'a list shows while it loads');
-  await open;
-  const lis = () => findAll(tiles()[0], n => n.tag === 'li').map(text);
-  assert.deepEqual(lis(), ['Marked for review: sky unsure', 'sky: luma 0.56 → 0.69']);
-  assert.equal(whys().length, 1);
-  await find(tiles()[0], 'Why').click();
-  assert(!find(tiles()[0], n => n.class === 'automatic-why'));
-  await find(tiles()[0], 'Why').click();
-  assert.equal(whys().length, 1, 'a second open does not ask again');
-  await find(tiles()[2], 'Why').click();
-  assert.deepEqual(findAll(tiles()[2], n => n.tag === 'li').map(text), ['No change was noted.']);
-
-  // 4. A Simple item opens as it is; an Auto item goes through reopenGroup.
-  await find(tiles()[0], 'p0.jpg').click();
-  assert.deepEqual(opened, ['/photos/p0.jpg']);
-  assert(!opened.some(o => Array.isArray(o)), 'a Simple photo keeps its saved values');
-  await find(tiles()[1], 'p1.jpg').click();
-  assert(opened.some(o => Array.isArray(o) && o[1] === '/photos/p1.jpg' && o[2].style === 'auto'));
-  console.log('Automatic result tiles, Before, Why and opening pass.');
+  const kept = name => again.state.files.find(f => f.name === name);
+  assert.equal(kept('a.jpg').exported, outDir + '/a.jpg');
+  assert.equal(kept('a.jpg').sceneUsed, 'landscape');
+  assert.equal(kept('a.jpg').aiStatus, 'applied');
+  assert.equal(kept('a.jpg').opensAs.style, 'auto');
+  assert.equal(again.note(), 'Done: 5 photos in AutoEdit Exports › Automatic 2026 ab · AI adjusted · 2 / Used local fallback · 1');
+  assert.equal(again.view.find(e => String(e.className).startsWith('statusline')).title ?? '', outDir);
+  // A regular run replaces the automatic receipt. Reopening restores its own counts
+  // and Show exports without applying the automatic run's style to these exports.
+  await again.button('Edit 5 photos').click();
+  await again.project.persistProject();
+  const latest = again.posts.filter(p => p[0] === '/project').at(-1)[1].project;
+  const regular = folderRun({ files: names.map(at) });
+  const reopened = await open(latest, () => regular, ['x.jpg'], './presets.js', session);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reopened.note(), 'Done: 5 photos in AutoEdit Exports');
+  assert.equal(reopened.view.find(e => String(e.className).startsWith('statusline')).title, top);
+  assert(reopened.state.files.every(f => !f.opensAs));
+  // A folder run afterwards drops what was kept.
+  await page.button('Edit 5 photos').click();
+  assert.deepEqual(page.state.files.filter(f => !f.companion).map(f => [f.opensAs, f.aiStatus]), names.map(() => [undefined, undefined]));
+  console.log('Folder follows the automatic run: values, rows, AI counts and reasons pass.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

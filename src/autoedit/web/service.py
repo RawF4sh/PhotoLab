@@ -156,7 +156,33 @@ def why(export_path: str) -> dict:
     return {"lines": why_lines(doc.get("notes") or []),
             "review": bool(doc.get("needs_review")),
             "review_reason": str(doc.get("review_reason") or ""),
-            "scene": str(doc.get("scene") or "")}
+            "scene": str(doc.get("scene") or ""),
+            **_why_regions(doc)}
+
+
+def _why_regions(doc: dict, cap: int = 32) -> dict:
+    """The sidecar's confidence and regions, as recorded. It is a file on disk, so every value is
+    checked: what is not a finite number becomes None, and an entry of the wrong type is skipped."""
+    def number(value):
+        ok = isinstance(value, (int, float)) and not isinstance(value, bool) and -1e300 < value < 1e300
+        return float(value) if ok else None
+
+    def entries(key):
+        found = doc.get(key)
+        return [e for e in found if isinstance(e, dict) and isinstance(e.get("name"), str)] \
+            if isinstance(found, list) else []
+
+    before = {e["name"]: number(e.get("lum")) for e in entries("region_stats")}
+    after = {e["name"]: number(e.get("lum")) for e in entries("post_region_stats")}
+    concepts = entries("concepts")
+    confidence = number(doc.get("confidence"))
+    return {
+        "confidence": confidence if confidence is not None and 0 <= confidence <= 1 else None,
+        "regions": [{"name": c["name"][:80], "coverage": number(c.get("coverage")),
+                     "lum": before.get(c["name"]), "lum_after": after.get(c["name"])}
+                    for c in concepts if c.get("present") is True][:cap],
+        "missing": [c["name"][:80] for c in concepts if c.get("present") is False][:cap],
+    }
 
 
 def ensure_allowed(*candidate_paths: str | None) -> None:

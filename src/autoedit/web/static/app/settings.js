@@ -29,7 +29,12 @@ function assistantSection() {
     el('button', { type: 'button', class: 'link', on: { click: () => { assistantSession.api_key = ''; assistantSession.allow_cloud = false; key.value = ''; enabled.checked = false; } } }, 'Clear key and turn off'));
 }
 
-export function applySurround() { document.documentElement.classList.toggle('dark-surround', !!store.get('dark', false)); }
+// '' follows the theme. The old "Dark surround" tick box stored `dark: true`.
+const surround = () => store.get('surround', store.get('dark', false) ? 'dark' : '');
+export function applySurround() {
+  for (const name of ['grey', 'dark']) document.documentElement.classList.toggle(name + '-surround', surround() === name);
+}
+export function applyHelp() { document.documentElement.classList.toggle('show-help', !!store.get('help', false)); }
 
 // Everything a job or preview needs: changed settings, the finder, then the Folder panel's choices.
 export function runOptions() {
@@ -42,16 +47,16 @@ export function runOptions() {
   return o;
 }
 
-function keep(s, v) {   // hold a value only while it differs from the engine's default
+export function keep(s, v) {   // hold a value only while it differs from the engine's default
   const same = v === '' || v === null || (Number.isNaN(v)) || v === s.default || (s.type === 'bool' && !v && !s.default);
   if (same) delete state.settings[s.key]; else state.settings[s.key] = v;
   store.set('settings', state.settings); folderSettingsChanged();
 }
 
-function control(s) {
+function control(s, prefix = '') {
   const cur = state.settings[s.key];
   const val = cur === undefined ? s.default : cur;
-  const id = 'set_' + s.key;
+  const id = prefix + 'set_' + s.key;
   if (s.type === 'bool') {
     return el('input', { type: 'checkbox', id, checked: !!val, on: { change: e => keep(s, e.target.checked) } });
   }
@@ -79,17 +84,17 @@ function control(s) {
   const input = el('input', { type: 'text', id, value: val || '', on: { change: e => keep(s, e.target.value.trim()) } });
   if (!PICK[s.key]) return input;
   const choose = el('button', { type: 'button', class: 'line', on: { click: async () => {
-    try { const r = await api('/pick?kind=' + PICK[s.key], {}); if (r.path) { input.value = r.path; keep(s, r.path); } } catch (e) { toast(e.message); }
+    try { const r = await api('/pick?kind=' + PICK[s.key], {}); if (r.path) { input.value = r.path; input.dispatchEvent(new Event('change', { bubbles: true })); } } catch (e) { toast(e.message); }
   } } }, 'Choose…');
   return el('span', { class: 'ctl' }, input, choose);
 }
 
-function row(s) {
-  const field = control(s);
-  const helpId = 'help_' + s.key;
+export function row(s, prefix = '') {   // a prefix keeps the ids apart: Photo's Looks tab shows rows under the sheet
+  const field = control(s, prefix);
+  const helpId = prefix + 'help_' + s.key;
   if (s.help) (field.id ? field : field.querySelector('input')).setAttribute('aria-describedby', helpId);
-  return el('div', { class: 'srow' }, el('label', { htmlFor: 'set_' + s.key }, s.label), field,
-    s.help ? el('span', { id: helpId, class: 'help', hidden: s.key !== 'hide_method' }, s.help) : null);
+  return el('div', { class: 'srow' }, el('label', { htmlFor: prefix + 'set_' + s.key }, s.label), field,
+    s.help ? el('span', { id: helpId, class: s.key === 'hide_method' ? 'help' : 'help hint' }, s.help) : null);
 }
 
 const FINDER = { auto: 'Auto (SAM 3 when it is installed)', sam3: 'SAM 3', stub: 'Stub (no model)' };
@@ -103,13 +108,16 @@ function finderSection(by) {
     setupSteps());
 }
 
-function appearanceSection(descriptions) {
+function appearanceSection() {
+  const stage = el('select', { id: 'surround', on: { change: e => { store.set('surround', e.target.value); applySurround(); } } },
+    ...[['', 'Theme'], ['grey', 'Mid grey'], ['dark', 'Dark']].map(([value, name]) => el('option', { value }, name)));
+  stage.value = surround();
   return el('section', null, el('h3', null, 'Appearance'),
-    el('label', null, el('input', { type: 'checkbox', checked: !!store.get('dark', false),
-      on: { change: e => { store.set('dark', e.target.checked); applySurround(); } } }), ' Dark surround'),
+    el('label', { htmlFor: 'surround' }, 'Photo surround'), stage,
     el('label', null, el('input', { type: 'checkbox', checked: !!store.get('labels', false),
       on: { change: e => store.set('labels', e.target.checked) } }), ' Save photo ratings for training'),
-    el('label', null, descriptions, ' Show setting descriptions'));
+    el('label', null, el('input', { type: 'checkbox', checked: !!store.get('help', false),
+      on: { change: e => { store.set('help', e.target.checked); applyHelp(); } } }), ' Show setting descriptions'));
 }
 
 // The local instruction reader (a small model on this computer), in plain words.
@@ -138,8 +146,7 @@ export async function openSettings(section) {
   try { sc = await getSchema(); } catch (e) { toast('Settings could not be read: ' + e.message); return; }
   const by = Object.fromEntries((sc.settings || []).map(s => [s.key, s]));
   openSheet('Settings', (body, close) => {
-    const descriptions = el('input', { type: 'checkbox' });
-    body.append(appearanceSection(descriptions), assistantSection());
+    body.append(appearanceSection(), assistantSection());
     const summary = el('summary', null, 'Object selection setup');
     const setup = el('details', { class: 'settings-section', open: section === 'setup' }, summary, finderSection(by));
     body.append(setup);
@@ -151,13 +158,9 @@ export async function openSettings(section) {
       body.append(el('details', { class: 'settings-section' }, el('summary', null, g.label),
         GROUP_NOTE[g.key] ? el('small', null, GROUP_NOTE[g.key]) : null,
         g.key === 'llm' ? readerLine() : null,
-        ...rows.filter(s => !s.advanced).map(row),
-        adv.length ? el('details', null, el('summary', null, 'More'), ...adv.map(row)) : null));
+        ...rows.filter(s => !s.advanced).map(s => row(s)),
+        adv.length ? el('details', null, el('summary', null, 'More'), ...adv.map(s => row(s))) : null));
     }
-    const optionalHelp = body.querySelectorAll('.srow .help[hidden]');
-    descriptions.addEventListener('change', () => {
-      for (const hint of optionalHelp) hint.hidden = !descriptions.checked;
-    });
     body.append(el('section', null,
       el('button', { type: 'button', class: 'line', on: { click: () => {
         state.settings = {}; assistantSession.api_key = ''; assistantSession.allow_cloud = false;

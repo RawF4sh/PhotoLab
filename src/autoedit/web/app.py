@@ -12,7 +12,7 @@ from . import aesthetic_jobs, curate_jobs, jobs, service, tools_jobs
 
 
 # F49: the minimal interface loads its own module files, never inline code.
-APP_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+APP_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "
            "connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 
@@ -102,11 +102,16 @@ def create_app(configs_dir: str | None = None, local_only: bool = True, profile:
 
     @app.get("/app/{name}", include_in_schema=False)
     def app_file(name: str):
-        if (not re.fullmatch(r"[a-z][a-z0-9_]*\.(js|css)", name)
+        if (not re.fullmatch(r"[a-z][a-z0-9_]*\.(js|css|woff2)", name)
                 or not os.path.isfile(os.path.join(static_dir, "app", name))):
             return _err(404, "not_found", name)
-        kind = "text/javascript" if name.endswith(".js") else "text/css"
-        return Response(_page(os.path.join("app", name)), media_type=kind + "; charset=utf-8",
+        if name.endswith(".woff2"):
+            with open(os.path.join(static_dir, "app", name), "rb") as fh:
+                body, kind = fh.read(), "font/woff2"
+        else:
+            body = _page(os.path.join("app", name))
+            kind = ("text/javascript" if name.endswith(".js") else "text/css") + "; charset=utf-8"
+        return Response(body, media_type=kind,
                         headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"})
 
     @api.get("/local-styles")

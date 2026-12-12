@@ -589,7 +589,7 @@ def test_the_app_saves_a_style_from_photos_finished_in_photo_editor(tmp_path):
         tools_jobs.start("style_save", {"name": "mine", "folder": folder, "finished": str(tmp_path)}, None, profile)
     with pytest.raises(ValueError):
         tools_jobs.start("style_save", {"folder": folder}, None, profile)
-    with pytest.raises(ValueError, match="finished in Photo editor"):
+    with pytest.raises(ValueError, match="finished in Photo:"):
         os.makedirs(os.path.join(folder, "none"))
         tools_jobs.style_save({"name": "mine", "folder": os.path.join(folder, "none")}, None, profile, lines.append)
     assert tools_jobs.style_delete({"name": "mine"}, None, profile, lines.append) == {"deleted": "mine"}

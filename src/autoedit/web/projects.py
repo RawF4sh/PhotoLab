@@ -265,7 +265,7 @@ def manual_sources(folder, profile=None):
 
 def require_automatic_export(path, manual):
     if os.path.realpath(path) in manual:
-        raise ValueError("Finish in Photo editor to include the saved manual adjustments.")
+        raise ValueError("Finish in Photo to include the saved manual adjustments.")
 
 
 def _photo_paths(folder, project, *, canonical):

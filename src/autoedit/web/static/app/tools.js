@@ -1,6 +1,6 @@
 // The Tools screen (#/tools) and the helpers every tool form uses: runTool, reveal, showResult.
 // Forms come from small tables below; Looks, Your style and Calibrate are the three that need their own code.
-import { el, api, state, register, setBar, backButton, gearButton, toast, joinPath, nice } from './main.js';
+import { el, api, state, register, setBar, toast, joinPath, nice, actOn } from './main.js';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 export const fileManager = /Win/i.test(navigator.platform || '') ? 'Explorer' : 'Finder';
@@ -107,7 +107,7 @@ const subsetForm = () => form({ primary: 'Choose photos',
     return pollJob('/curate/jobs/' + j.id, onLog);
   } });
 
-function looksNode() {
+export function looksNode() {
   const list = el('div', { class: 'tlist' }), note = el('div', { class: 'tout' });
   const act = async (tool, body, onDone) => {
     note.textContent = 'Working…';
@@ -122,7 +122,7 @@ function looksNode() {
         ...[['Export', () => act('looks_export', { name: l.name, out: joinPath(state.dir, l.name + '.aelook') })],
           ['LUT', () => act('looks_lut', { name: l.name, out: joinPath(state.dir, l.name + '.cube') })],
           ['Card', () => act('looks_card', { name: l.name, out: joinPath(state.dir, 'AutoEdit Looks'),
-            photos: state.files.filter(f => f.checked).slice(0, 4).map(f => f.path) })],
+            photos: actOn().slice(0, 4).map(f => f.path) })],
           ...(l.origin === 'profile' ? [['Delete', () => { if (confirm('Delete the look "' + l.name + '"?')) act('looks_delete', { name: l.name }, load); }]] : [])]
           .map(([t, fn]) => el('button', { type: 'button', class: 'link', on: { click: fn } }, t)))));
     } catch (e) { list.textContent = e.message; }
@@ -156,7 +156,7 @@ function savedStylesNode() {
       { key: 'label', label: 'Shown as', type: 'text' },
       dirField('folder', 'Originals'),
       { key: 'finished', label: 'Finished photos', type: 'folder',
-        hint: 'Leave empty to use the photos of that folder you finished in Photo editor.' }],
+        hint: 'Leave empty to use the photos of that folder you finished in Photo.' }],
     then: (v, r) => { load(); return el('ul', null, ...((r.report || {}).lines || []).map(line => el('li', null, line))); } }), list);
 }
 
@@ -230,7 +230,7 @@ const TOOLS = [
 
 export const screen = {
   mount(root) {
-    setBar(backButton('Folder', 'folder'), el('span', { class: 'title grow' }, 'Tools'), gearButton());
+    setBar(el('span', { class: 'title' }, 'Tools'));
     root.append(el('div', { class: 'toolscreen' }, ...TOOLS.map(([title, build]) => {
       const body = el('div', { class: 'tbody', hidden: true });
       const head = el('button', { type: 'button', class: 'trow', 'aria-expanded': 'false', on: { click: () => {

@@ -40,9 +40,51 @@ def test_why_route_reads_the_sidecar(tmp_path):
         body = got.json()
         assert body["lines"] == ["sky: luma 0.56 → 0.69"] and body["review"] is True
         assert body["review_reason"] == "sky unsure" and body["scene"] == "landscape"
+        assert body["confidence"] is None and body["regions"] == [] and body["missing"] == []
         assert client.get("/api/v1/why", params={"path": str(bare)}).status_code == 404
         assert client.get("/api/v1/why", params={"path": str(other / "c.jpg")}).status_code == 403
         (mine / "b.autoedit.json").write_text("[]", encoding="utf-8")     # JSON, but not a sidecar
         assert client.get("/api/v1/why", params={"path": str(bare)}).status_code == 400
     finally:
         service._ALLOWED_ROOTS.clear()
+
+
+def _why(tmp_path, doc):
+    (tmp_path / "a.autoedit.json").write_text(json.dumps(doc), encoding="utf-8")
+    service._ALLOWED_ROOTS.clear()
+    os.environ.pop("AUTOEDIT_ALLOW_ANY_PATH", None)
+    service.approve_root(str(tmp_path))
+    try:
+        return service.why(str(tmp_path / "a.jpg"))
+    finally:
+        service._ALLOWED_ROOTS.clear()
+
+
+def test_why_returns_confidence_and_regions(tmp_path):
+    got = _why(tmp_path, {
+        "notes": ["sky: x"], "scene": "landscape", "confidence": 0.82,
+        "concepts": [{"name": "sky", "present": True, "coverage": 0.4},
+                     {"name": "water", "present": True, "coverage": 0.1},
+                     {"name": "skin", "present": False, "coverage": 0.0}],
+        "region_stats": [{"name": "sky", "lum": 0.56}],
+        "post_region_stats": [{"name": "sky", "lum": 0.69}]})
+    assert got["lines"] == ["sky: x"] and got["review"] is False and got["review_reason"] == ""
+    assert got["scene"] == "landscape" and got["confidence"] == 0.82 and got["missing"] == ["skin"]
+    assert got["regions"] == [{"name": "sky", "coverage": 0.4, "lum": 0.56, "lum_after": 0.69},
+                              {"name": "water", "coverage": 0.1, "lum": None, "lum_after": None}]
+
+
+def test_why_checks_junk_in_the_new_keys(tmp_path):
+    got = _why(tmp_path, {
+        "confidence": 7,
+        "concepts": ["sky", None, {"name": 3, "present": True}, {"name": "x", "present": "yes"},
+                     {"name": "n" * 200, "present": True, "coverage": float("nan")},
+                     {"name": "big", "present": True, "coverage": 10 ** 400}]
+        + [{"name": f"m{i}", "present": False} for i in range(40)],
+        "region_stats": {"name": "big"},
+        "post_region_stats": [{"name": "big", "lum": True}]})
+    assert got["confidence"] is None
+    assert got["regions"] == [{"name": "n" * 80, "coverage": None, "lum": None, "lum_after": None},
+                              {"name": "big", "coverage": None, "lum": None, "lum_after": None}]
+    assert got["missing"] == [f"m{i}" for i in range(32)]
+    assert _why(tmp_path, {"confidence": "high", "concepts": 5})["regions"] == []

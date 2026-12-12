@@ -1,6 +1,7 @@
 // Bounded, named contributions to the normal manual controls.
 import { el, nice, toast } from './main.js';
 import { getPhoto, updatePhoto } from './project.js';
+import { opName } from './scenes.js';
 
 export const MAX_EDIT_STEPS = 24;
 
@@ -33,7 +34,7 @@ const percent = value => Math.round(100 * value) + '%';
 function adjustments(step) {
   const describe = (name, ops) => Object.entries(ops).map(([op, offset]) => {
     const value = Number((offset * step.amount).toFixed(4));
-    return name + ' · ' + nice(op) + ' ' + (value > 0 ? '+' : '') + value + (op === 'exposure' ? ' EV' : '');
+    return name + ' · ' + opName(op) + ' ' + (value > 0 ? '+' : '') + value + (op === 'exposure' ? ' EV' : '');
   });
   return [...describe('Whole photo', step.global),
     ...Object.entries(step.regions).flatMap(([name, ops]) => describe(nice(name), ops))].join(', ');
@@ -43,8 +44,7 @@ function adjustments(step) {
 export function changesPanel(path) {
   const list = el('ul', { class: 'editor-step-list' });
   const limits = el('p', { class: 'fine', role: 'status', hidden: true });
-  const panel = el('section', { class: 'field', hidden: true, 'aria-label': 'Changes' },
-    el('h3', null, 'Changes'), list, limits);
+  const panel = el('section', { class: 'field', hidden: true, 'aria-label': 'Changes' }, list, limits);
   const rows = new Map();
   function modify(id, patch) {
     const photo = getPhoto(path), current = photo.edit_steps || [];
@@ -59,7 +59,8 @@ export function changesPanel(path) {
     const missing = el('p', { class: 'fine', hidden: true });
     const amount = el('input', { type: 'range', min: 0, max: 2, step: .05 });
     const value = el('output', { class: 'num' });
-    const paint = () => { value.textContent = percent(+amount.value); amount.setAttribute('aria-valuetext', value.textContent); };
+    const paint = () => { value.textContent = percent(+amount.value); amount.setAttribute('aria-valuetext', value.textContent);
+      for (const n of [amount, value]) n.classList.toggle('yours', +amount.value !== 1); };
     amount.addEventListener('input', paint);
     amount.addEventListener('change', () => modify(id, { amount: +amount.value }));
     const remove = el('button', { type: 'button', class: 'link', on: { click: () => modify(id, null) } }, 'Remove');
@@ -94,7 +95,7 @@ export function changesPanel(path) {
     const clamped = preview?.editor?.clamped || [];
     limits.hidden = !clamped.length;
     limits.textContent = clamped.map(item => (item.target === 'global' ? 'Whole photo' : nice(item.target)) +
-      ' · ' + nice(item.op) + ' is at its limit (' + item.value + ').').join(' ');
+      ' · ' + opName(item.op) + ' is at its limit (' + item.value + ').').join(' ');
   }
   return { panel, sync };
 }

@@ -1,11 +1,9 @@
 # F69. Installers
 
-Status: built without a build, 2026-12-04, in an unattended run (see "Decisions taken without
-the owner" and "Result" at the end). The product code, the launcher, the contents check, the build
-script, the spec file, the Windows installer's script, the workflow and 15 tests are in the tree,
-green on both Pythons. Nothing was frozen: the build tool was not installed (D2), so PyInstaller,
-the three wrappers and the job have not run, and section 2 names what the first real build has to
-prove. The release job does not call the installers yet. Size L. Plan entry:
+Status: released in 0.3.0 (2026-12-09). Built without a build on 2026-12-04, in an unattended
+run (see "Decisions taken without the owner" and "Result" at the end); first built by the job on
+pull request 1 (2026-12-08); the release job builds the three and attaches them. Open: O2, D3,
+O4, and Apple's programme before the README offers the `.dmg` to everyone (D1). Size L. Plan entry:
 [FEATURE_PLAN.md](../FEATURE_PLAN.md), section F69.
 
 ## Goal
@@ -1921,3 +1919,17 @@ until it is signed; on a Mac the README points to pipx.
 **Open, in order:** the merge of pull request 1, then the owner's tag `v0.3.0`; O2, on which the
 README's steps for testers rest; D3 and O4; Apple's programme before the README offers the `.dmg`
 to everyone (D1).
+
+## The first release (2026-12-09)
+
+The owner merged pull request 1 and pushed the tag `v0.3.0`. Every leg of the release job passed,
+the packages leg included, and the release page carries the three files with their `.sha256`: a
+`.dmg` of 42.1 MB, a Windows installer of 34.5 MB and an AppImage of 264.7 MB. Each `.sha256`
+names the hash GitHub gives for its file. The Windows one ends its line in CR LF, as Python
+writes text on Windows, and `shasum -c` and `sha256sum -c` on this Mac then look for a file whose
+name ends in CR. `installer/build.py` writes LF on every system from the next release, and on the
+owner's yes the 0.3.0 page's file was replaced the same day by a copy with LF and the same hash.
+
+**Open, in order:** O2, on which the README's steps for testers rest: the `.dmg`, downloaded
+from the release page in a browser; D3 and O4; Apple's programme before the README offers the
+`.dmg` to everyone (D1).

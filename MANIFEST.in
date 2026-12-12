@@ -1,6 +1,6 @@
 include LICENSE README.md SECURITY.md
 recursive-include src/autoedit/configs *.toml
-recursive-include src/autoedit/web/static *.html *.css *.js
+recursive-include src/autoedit/web/static *.html *.css *.js *.woff2 *.txt
 prune .tmp
 prune .claude
 prune .codex

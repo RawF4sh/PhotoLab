@@ -176,10 +176,11 @@ def check_proposal(proposal, bounds, names):
 def _transport(payload, key):
     """One HTTPS POST to Google. No redirects, URL credentials, proxies, retries or files API."""
     connection = http.client.HTTPSConnection(HOST, timeout=TIMEOUT)
-    deadline = time.monotonic() + TIMEOUT
+    started = time.monotonic()
 
     def remaining():
-        left = deadline - time.monotonic()
+        # Subtract elapsed time first so a repeated clock tick gives exactly TIMEOUT.
+        left = TIMEOUT - (time.monotonic() - started)
         if left <= 0:
             raise TimeoutError("request deadline")
         if connection.sock is not None:

@@ -1,4 +1,4 @@
-"""Automatic follows the Settings sheet, and the Photo editor asks before it downloads its editor and reports its exports."""
+"""The automatic sheet follows Settings and Folder its run; Fine-tune asks before it downloads its editor and reports its exports."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -14,7 +14,7 @@ def _run(name):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_automatic_sends_the_settings_and_no_guided_folder_choice():
+def test_automatic_sheet_sends_the_settings_and_no_folder_choice():
     _run("automatic_settings.cjs")
 
 
@@ -45,9 +45,13 @@ def test_the_scene_choices_are_the_engines():
     assert offered[0] == "" and sorted(offered[1:]) == sorted(engine), (offered, engine)
 
 
-def test_automatic_result_compares_explains_and_opens():
+def test_folder_shows_an_automatic_run_as_the_sheet_edited_it():
     _run("automatic_result.cjs")
 
 
-def test_automatic_offers_to_finish_an_unfinished_export():
+def test_automatic_sheet_offers_to_finish_an_unfinished_export():
     _run("batch_resume.cjs")
+
+
+def test_fine_tune_export_records_the_stage_it_was_opened_with():
+    _run("editor_manual.cjs")

@@ -1,14 +1,6 @@
 import { el, toast } from './main.js';
 import { runTool } from './tools.js';
 
-export function workflowSteps(active = 'open') {
-  const steps = [['open', 'Open'], ['improve', 'Improve'], ['adjust', 'Adjust'], ['export', 'Export']];
-  return el('ol', { class: 'workflow-steps', 'aria-label': 'Editing workflow' }, ...steps.map(([key, title], index) =>
-    el('li', { class: key === active ? 'current' : '', 'aria-current': key === active ? 'step' : undefined },
-      el('span', { class: 'step-number', 'aria-hidden': 'true' }, String(index + 1)),
-      el('strong', null, title))));
-}
-
 // Selection setup: the three steps to SAM 3, read from models_status. The status is read again when a job ends.
 // A job outlives the sheet: it lives here, so a list built again shows it as running.
 let job = null;       // { kind: 'install' | 'download', line, hadToken }, never the token itself
