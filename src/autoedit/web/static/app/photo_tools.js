@@ -49,6 +49,7 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
   }
   const colorsOf = () => regionColors([...(answer?.mask_overlays || []), ...objects.filter(o => o.found !== false)].map(o => o.name));
   const foundObjects = () => objects.filter(o => o.found !== false);
+  const usingStub = () => (answer?.result?.audit?.run_config?.backend || state.finder) === 'stub';
   // A mask's outline is found once, when it is decoded, in the mask's own pixels, and scaled to the frame each time it is drawn.
   function trace({ pixels, width: w, height: h }) {
     const points = [], inside = (x, y) => pixels[(clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1)) * 4 + 3] > 127;
@@ -194,7 +195,9 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
     if (selected && chosen?.found === false) note(nice(selected) + ' was not found. Try another name or draw an oval selection.');
     else if (selected && chosen?.found !== false && chosen) note(nice(selected) + ' selected. Adjust it or refine its outline.');
     else if (finding) note('Finding ' + finding + ' in this photo…');
-    else if (!objects.some(o => o.found !== false)) note('No objects were found. Automatic object selection needs the region finder; whole-photo controls and oval marks still work.');
+    else if (!objects.some(o => o.found !== false)) note(usingStub()
+      ? 'No demo regions were found. Set up object selection or draw an oval selection.'
+      : 'No matching objects were found. Try another name or draw an oval selection.');
     else note('Choose a detected object below, or select it on the uncropped photo.');
   }
   // The selected region, from the answer on screen. `masks` is what was rendered there, the user's own changes included.
@@ -281,7 +284,7 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
       if (!objects.some(o => o.name === finding)) objects.push({ name: finding, label: finding, found: false });
       finding = '';
     }
-    const stub = (j.result?.audit?.run_config?.backend || state.finder) === 'stub';
+    const stub = usingStub();
     ui.objectModeNote.hidden = ui.setup.hidden = !stub; ui.objectModeNote.textContent = stub ? 'These are approximate demo regions. Precise object outlines need the local model.' : '';
     regionControls(); paintObjectList(); sync();
     decodeObjects(objects, ++decodeGeneration);

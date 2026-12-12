@@ -716,6 +716,13 @@ async function check() {
   activePhoto = {};
   const made = tools.namespace.createPhotoTools({ path: '/p.jpg', frame: el('div'), displayImage: el('img'), request: () => ({}),
     alive: () => true, onMode: noop, refresh: noop, onMasks: noop });
+  // A working region finder can return no matches for its default concepts.
+  const emptyRegions = backend => {
+    made.acceptPreview({ result: { audit: { run_config: { backend } } }, objects: [{ name: 'sky', found: false }] });
+    return inside(made.panels[1]).find(n => n.role === 'status').textContent;
+  };
+  assert.match(emptyRegions('sam3'), /try another name/i);
+  assert.match(emptyRegions('stub'), /demo/i);
   const panel = made.panels[3], parts = () => inside(panel);
   const missing = () => parts().find(n => n.tag === 'p' && (String(n.textContent).startsWith('To ask') || String(n.children[0]).startsWith('To ask')));
   const key = parts().find(n => n.id === 'gemini-session-key'), tick = parts().find(n => n.type === 'checkbox');

@@ -97,6 +97,8 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- When SAM 3 finds none of the requested objects, Regions suggests trying another name or
+  drawing an oval. Setup advice stays with the demo finder.
 - A region pin stays inside the selection even when several separate objects share one mask.
 - Opening a paired JPEG no longer gives it the RAW's export, or vice versa. Reopening a project
   after **Edit N photos** brings back the finished counts and **Show exports** in the same session.
