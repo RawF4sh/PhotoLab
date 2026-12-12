@@ -1,7 +1,7 @@
 # F78. Safelight: one darkroom workspace
 
 Status: direction approved by the owner 2026-12-10. Size L. The build is planned as tickets in
-[F78-tickets](F78-tickets/); 15 of 16 tickets are done. The prototype lives on a private design canvas outside this
+[F78-tickets](F78-tickets/); 16 of 16 tickets are done. The prototype lives on a private design canvas outside this
 repository; this file is its written record.
 
 ## Goal
@@ -259,7 +259,7 @@ place, and a ticket that moves something out of view names where it goes.
 | 12 | [Folder: the inspector](F78-tickets/12-folder-inspector.md), and three more fields from the sidecar | Builder, medium | done | 11 |
 | 13 | [Projects](F78-tickets/13-projects.md) | Builder, medium | done | 12 and 16 |
 | 14 | ["Edit a folder automatically…" is a sheet, and the old screens go](F78-tickets/14-automatic-sheet.md) | Builder, high | done | 13 |
-| 15 | [Fonts](F78-tickets/15-fonts.md): Instrument Sans and Geist Mono inside the app | Builder, medium | needs-info (decision 21) | 01 |
+| 15 | [Fonts](F78-tickets/15-fonts.md): Instrument Sans and Geist Mono inside the app | Builder, medium | done | 01 |
 | 16 | [Photo follows Settings for what a preview may use](F78-tickets/16-photo-follows-settings.md) | Builder, medium | done | 04, before 13 |
 
 A Checker (Opus, high) reviews each diff against its ticket: 04, 12, 14 and 16 one by one, the others
@@ -344,7 +344,7 @@ page stays dark in both, as it is today.
 Decisions 2 to 8 keep their proposals, and each ticket names the ones it rests on. These are new.
 The routing rules put a spec's open decisions before the owner ahead of the build; what follows each
 one is the default its ticket takes if the owner lets it stand. Decision 13 had none and was answered on
-2026-12-10. Decision 21 has none: its ticket waits for the answer.
+2026-12-10. Decision 21 had none and was answered yes on 2026-12-10.
 
 9. **The photo's surround.** The token table puts the photo on `#18191B`; the feature map says the
    photo stays on mid grey with the dark surround as an option. Default: the theme's `#18191B` under
@@ -393,11 +393,9 @@ one is the default its ticket takes if the owner lets it stand. Decision 13 had 
     evened together"; a list of exports and links to the tools on Projects; a run's time after a
     reload; an export choice and "Change…" in the automatic sheet; and one control for the stage's
     100% and Fine-tune's "Inspect at 100%", which the bay covers. Each ticket lists what it leaves out.
-21. **Fonts. No default: ticket 15 waits.** Instrument Sans and Geist Mono are not in the app, and the
-    app loads nothing from the network. Shipping them needs a download into the repository, their
-    licence texts, a route and a policy source for font files, and a place in the wheel and the
-    installers. Until the owner says yes the app uses the system's fonts, and every ticket is checked
-    with them.
+21. **Fonts. Answered yes 2026-12-10.** Instrument Sans and Geist Mono ship inside the app, because
+    the app loads nothing from the network: the publishers' own files, their licence texts, a route
+    and a policy source for font files, and a place in the wheel and the installers. Ticket 15.
 
 Two things the build corrects without a decision. "Show setting descriptions" is not stored today and
 reaches only the Settings sheet, so the rule that it brings hidden help back did not hold: ticket 02
@@ -411,12 +409,11 @@ stores it and applies it on every screen. Folder has no Style control today (the
 | Pressed and selected states use a neutral border, not amber | Amber means your hand; a pressed toggle is not an edit | the --text-2 pressed rules in app.css |
 | At narrow widths the bar wraps to two rows with glyphs that keep accessible names; the tool rail sticks to the bottom and the photo keeps at least 40 % of the height | The photo was about 95 px tall at 375x667 | the narrow rules in app.css and editor.css |
 | With cloud refine on, arriving on a photo (or switching it on while one is open) waits for Run AI Edit | A send and a charge need a click | the arrival wait in photo.js |
-| Photo needs both cloud settings; AUTOEDIT_ALLOW_CLOUD alone no longer sends from Photo (Folder runs unchanged) | The pill read On this computer while previews were sent | the decider line in options() in photo.js |
+| Photo needs both cloud settings; AUTOEDIT_ALLOW_CLOUD alone no longer sends from Photo or from Folder's Edit N photos | The pill read On this computer while previews were sent | the decider line in options() in photo.js |
 | A change of view without an edit renders nothing new; Explain still follows Settings and makes one call | A view is not an edit; local steps would describe a different edit | the per-framing cache in photo.js |
 | Light lists result.global_settings and Regions reads result.masks, with your own changes marked | result.adjustments holds only directed changes, which the tickets had wrong | the two lists in photo.js and photo_tools.js |
 | A RAW's companion JPEG is left out of all photos and of Tick all | Edit N must edit the photos it counts | actOn() in main.js and tickAll in folder.js |
 | The plan's defaults stand for decisions 9-12 and 14-20 | No answer was needed to build them | each is listed above with its reason |
-| Fonts were not downloaded; ticket 15 stays open | A download needs your yes | nothing to reverse |
 
 ## Photos and data
 

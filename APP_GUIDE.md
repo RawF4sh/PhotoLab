@@ -407,7 +407,7 @@ untested until 20 night photos have been through the tone gate and a blind sheet
   (on every system, Windows too); deleting that folder removes them. The app writes its log to
   `~/.cache/autoedit/app.log`.
 
-Light or dark follows the system. The photo always sits on the same mid grey. Esc and the back
+Light or dark follows the system. By default the photo's surround is near-black in the dark theme and mid grey in the light one (Settings › Appearance). Esc and the back
 arrow (top left) go back one level. The app starts on **Projects**: open a folder or a photo there,
 or edit a folder in one pass.
 
@@ -557,8 +557,10 @@ Ask Gemini wait for it.
   crops at native resolution, with framing and finishing; export resizing and lossy encoding are
   excluded.
 - Previews and export follow Settings, however the photo was opened. Cloud refine is on when **Edit
-  method** is LLM and **Allow cloud refine** is ticked; with either missing, Photo uses this
-  computer's rules. Turned on while a photo is open, it waits for **Run AI Edit**. What then sends:
+  method** is LLM and **Allow cloud refine** is ticked; with either missing, Photo and **Edit N
+  photos** in Folder use this computer's rules, also when the server's environment would allow the
+  cloud. Turned on while a photo is open, it waits for **Run AI Edit**, and until then Export runs on
+  this computer too, like the preview. What then sends:
   - **Run AI Edit** and each later change: one cloud render.
   - Opening **Explain**, or clicking a step in the edit strip: one more call, kept until the edit
     changes.
@@ -568,7 +570,7 @@ Ask Gemini wait for it.
   - A typed sentence that the built-in word list cannot read goes, as text, to the cloud sentence
     reader, unless **Let cloud refine read instructions** is unticked or **Understand free text on
     this computer** is set to local.
-  - **Export…**: a fresh cloud decision, so the file may differ from the preview. **Copy to
+  - **Export…**, once **Run AI Edit** has run: a fresh cloud decision, so the file may differ from the preview. **Copy to
     similar…** is refused for a photo exported this way.
 
   **Looks** pictures, **Try it yourself**, **Full resolution…** and Fine-tune use this computer's

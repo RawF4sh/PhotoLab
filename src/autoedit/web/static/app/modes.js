@@ -1,6 +1,6 @@
 // Projects, and the "Edit a folder automatically" sheet. Its run uses the same local pipeline as Run AI Edit on Photo.
 import { el, api, go, state, setBar, baseName, joinPath, thumbUrl, toast, openSheet, closeSheet } from './main.js';
-import { openFolderDialog, openPhotoDialog, openSample, loadFolderPath, recents, running, followJob, forgetResume } from './folder.js';
+import { openFolderDialog, openPhotoDialog, openSample, loadFolderPath, folderOpening, recents, running, followJob, forgetResume } from './folder.js';
 import { openSettings } from './settings.js';
 import { readinessCard } from './workflow.js';
 import { runTool } from './tools.js';
@@ -24,7 +24,8 @@ function projectCard(r) {
   const scenes = [...Object.entries(s?.scenes || {}).map(([scene, n]) => sceneName(scene) + ' ' + n), s?.unsure && s.unsure + ' unsure'];
   // Every card has the same buttons, so each one's name says which folder.
   const named = (label, action) => button(label, action, 'line', false, { 'aria-label': label + ': ' + r.name });
-  const open = named('Open project', () => loadFolderPath(r.path));
+  let missing = false;   // the folder cannot be read now: the button asks for it again
+  const open = named('Open project', () => missing ? openFolderDialog() : loadFolderPath(r.path));
   const more = s ? [
     typeof s.last === 'string' && s.last ? named('Continue with ' + baseName(s.last), () => loadFolderPath(r.path, { photo: s.last })) : null,
     named('Show folder', () => runTool('reveal', { path: r.path }).catch(e => toast(e.message))),
@@ -32,7 +33,7 @@ function projectCard(r) {
   // A 403 after a restart and a folder that has moved look the same from here.
   const mosaic = thumbs.length ? el('div', { class: 'mosaic' }, ...thumbs.map((path, i) => picture(path, 320, i ? undefined : () => {
     mosaic.replaceChildren(el('p', { class: 'fine' }, UNREADABLE)); mosaic.className = '';
-    open.textContent = 'Choose folder again';
+    missing = true; open.textContent = 'Choose folder again';
     open.setAttribute('aria-label', 'Choose folder again: ' + r.name);
     for (const b of more) b.hidden = true;
   }))) : null;
@@ -174,20 +175,26 @@ async function choose(kind) {
   finally { pending = ''; paint(); }
 }
 
+const OPENING = 'A folder is opening. Try again in a moment.';
 // Starts or resumes a run in the chosen folder and hands it to Folder.
 async function run(request) {
-  if (!selection || pending || running()) return;
+  if (!selection || pending || running() || state.starting) return;
+  if (folderOpening()) { toast(OPENING); return; }
   const mine = panel, entry = selection, alreadyOpen = entry.dir === state.dir;
   pending = 'Starting export…'; error = ''; paint();
+  const mark = {};
   try {
     if (!await opened(entry) || gone(mine)) return;
+    // Folder stays this folder until /jobs answers, also when the sheet is closed, or closed and opened again.
+    if (folderOpening()) { error = OPENING; return; }   // another open began meanwhile: its answer would drop this job
+    state.starting = mark;
     const started = Date.now(), snapshot = await request(entry);
     if (state.dir !== entry.dir) return;
     if (!gone(mine)) closeSheet();
     followJob(snapshot, started);
     if (alreadyOpen) go('folder');   // opening a folder goes there by itself
   } catch (err) { error = err.message; }
-  finally { pending = ''; paint(); }
+  finally { if (state.starting === mark) state.starting = null; pending = ''; paint(); }
 }
 
 const startJob = () => run(entry => {
@@ -218,7 +225,7 @@ async function forgetJob() {
 function unfinishedOffer() {
   return unfinished ? el('div', { class: 'automatic-unfinished' },
     el('p', null, 'An export of this folder stopped after ' + unfinished.done + ' of ' + photoCount(unfinished.total) + '.'),
-    el('div', { class: 'automatic-actions' }, keyed('Finish it', finishJob, 'line', !!pending || running()),
+    el('div', { class: 'automatic-actions' }, keyed('Finish it', finishJob, 'line', !!pending || running() || !!state.starting),
       keyed('Forget it', forgetJob, 'line', !!pending))) : null;
 }
 
@@ -268,7 +275,7 @@ function paint() {
     pending ? el('p', { role: 'status' }, pending) : null,
     error ? el('p', { role: 'status', class: 'automatic-message' }, error) : null,
     el('div', { class: 'automatic-actions' }, keyed('Cancel', closeSheet),
-      keyed('Run AI Edit & export', startJob, 'primary', !count || !!pending || busy))].filter(Boolean));
+      keyed('Run AI Edit & export', startJob, 'primary', !count || !!pending || busy || !!state.starting))].filter(Boolean));
   if (key) for (const node of panel.querySelectorAll('[data-key]')) if (node.getAttribute('data-key') === key) { node.focus(); break; }
 }
 

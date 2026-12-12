@@ -249,7 +249,9 @@ function setThumbs() {
       (result.source_bits ? ' · ' + result.source_bits + '-bit source' : '');
     if (!me.editing || !curAnswer()) before.src = after.src = me.original;
   }).catch(error => {
-    if (v !== me || controller.signal.aborted || (me.editing && curAnswer())) return;
+    if (controller.signal.aborted) return;
+    if (me.originalAbort === controller) me.originalKey = '';   // the current request failed: the next look tries again
+    if (v !== me || (me.editing && curAnswer())) return;
     opening.hidden = false; opening.textContent = error.message;
   });
 }
@@ -796,11 +798,21 @@ async function openSaved() {
   } catch (error) { toast('Could not open the saved copy. ' + error.message); }
 }
 // What an export was made from: the photo's edit and the run options. The same again means it is current.
-const exportState = path => JSON.stringify({ photo: getPhoto(path), run: runOptions() });
+// `preset` is the Export as choice an export was sent with, which may no longer be the current one.
+const exportState = (path, preset = state.exportPreset, local = false) => {
+  const run = local ? onComputer(runOptions()) : runOptions();
+  if (preset !== state.exportPreset) { if (preset) run.export = preset; else delete run.export; }
+  return JSON.stringify({ photo: getPhoto(path), run });
+};
 async function save() {   // only through u.exportCurrent, which holds the button while this runs
   if (!v?.editing) return;
   if (v.draftSliders) { const sliders = Object.fromEntries(Object.entries(v.draftSliders).filter(([, value]) => value)); v.draftSliders = null; updatePhoto(v.file.path, { sliders }); }
-  const me = v, b = previewBody(), u = me.u, savedState = exportState(v.file.path);
+  const me = v, u = me.u;
+  // Cloud refine switched on for this open photo waits for Run AI Edit, as its preview does: until then Export is local too.
+  // The saved state records what was sent: rules, so the file is not current once the cloud decides.
+  let b = previewBody(), local = false;
+  if (sends(b) && !me.ran) { b = onComputer(b); local = true; }
+  const savedState = exportState(v.file.path, state.exportPreset, local);
   u.saved.className = 'fine'; u.saved.textContent = 'Saving…'; u.saved.removeAttribute('title');
   try {
     const j = await api('/run-one', b), out = String(j.image_out || ''), name = out.split(/[\\/]/).pop() || 'the photo';
@@ -1090,6 +1102,8 @@ function recipesTab() {
       return { photo_settings: own.sliders ?? state.folderSliders ?? {}, region_settings: own.region_settings || {},
         edit_steps: own.edit_steps || [] };
     },
+    // A photo not yet edited starts its local preview, so it shows the recipe. A cloud preview still waits for Run AI Edit.
+    repaint: () => { if (v === me && !me.editing) u.startEditing(); },
   });
   return [box, el('p', { class: 'fine' }, 'Recipe order and Plan a mixed folder are in Folder. ',
     button('Go to Folder', () => go('folder'), { class: 'link' }))];
@@ -1264,7 +1278,7 @@ function filmstrip() {
   for (let i = start; i < end; i++) {
     const f = state.files[i], active = i === v.index;
     strip.append(button('', () => { state.reviewQueue = false; go('photo', { index: i }); }, { title: f.name + (f.recipeReview ? ' · ' + f.recipeReview : f.status === 'review' ? ' · needs review' : ''),
-      'aria-label': 'Open ' + f.name, 'aria-current': active ? 'true' : undefined, data: { status: f.status || '' } }));
+      'aria-label': 'Open ' + f.name + (f.status === 'failed' ? ', failed' : ''), 'aria-current': active ? 'true' : undefined, data: { status: f.status || '' } }));
     strip.lastChild.append(el('img', { src: thumbUrl(f.thumb, 160), alt: '', loading: 'lazy' }), el('span', null, f.name));
   }
   return strip;
@@ -1404,10 +1418,12 @@ export const screen = {
         return {options:useAI ? previewBody() : options(), useAI, manual:photo.manual?.sha256 || null};
       },
       onSaved(manual) { if (v === me) recordManualSave(file.path,manual); },
-      async onExport(result) {
+      snapshot: () => state.exportPreset,   // what the export is sent with
+      async onExport(result, sent = state.exportPreset) {
         file.exported = result.image_out; file.status = result.result?.needs_review ? 'review' : 'finished';
         noteScene(file, result);   // the AI stage's scene; none when the photo was developed by hand alone
-        file.dirty = false; file.exportedState = exportState(file.path); await persistProject(); toast('Saved ' + file.exported.split(/[/\\]/).pop());
+        // Export as may have changed while the file rendered: then it is not current for the new choice.
+        file.exportedState = exportState(file.path, sent); file.dirty = file.exportedState !== exportState(file.path); await persistProject(); toast('Saved ' + file.exported.split(/[/\\]/).pop());
         if (v === me) { if (me.editing) copyState(); paintStrip(); }
       },
     });
@@ -1440,7 +1456,9 @@ export const screen = {
         const paint = () => { current.textContent = exportWord(file); };
         // Both exports read the preset: /run-one in its body, Fine-tune's in the options of its full-size ticket.
         const as = el('select', { id: 'photo-export-as', on: { change: () => { state.exportPreset = as.value; folderSettingsChanged();
-          if (file.exportedState) file.dirty = file.exportedState !== exportState(file.path);   // chosen back: current again
+          // Every photo went out of date with the choice: each is current again when its own export matches. Other edits stay.
+          for (const f of state.files) if (f.exported && f.exportedState) f.dirty = f.exportedState !== exportState(f.path);
+          persistProject();
           paint(); paintStrip(); } } },
           el('option', { value: '' }, 'Default'));
         const asField = el('div', { class: 'field', hidden: true }, el('label', { htmlFor: 'photo-export-as' }, 'Export as'), as);
@@ -1580,6 +1598,7 @@ export const screen = {
       drawChips(); showing(); paintNeutral(); copyState(); syncEditControls(); me.tools.sync(); paintStrip();
       refresh();
     }
+    u.startEditing = startEditing;
     u.before.addEventListener('load', () => { u.opening.hidden = true; });
     u.before.addEventListener('error', () => {
       if (v !== me) return;
@@ -1605,14 +1624,16 @@ export const screen = {
       if (v !== me) return;
       paintStrip();
       if (e?.type !== 'change') u.paintFolderRows?.();   // Settings may have changed them
+      // Every close keeps the key, also while the photo is not edited: a later close compares with what Settings said last.
+      // Cloud refine turned on is an arrival: it waits for Run AI Edit. Turned off, there is nothing to wait for.
+      const key = JSON.stringify(runOptions()), was = sends(JSON.parse(me.settingsKey)), now = sends(runOptions());
+      if (was !== now) { me.ran = false; if (me.editing) u.run.hidden = true; }
+      const same = key === me.settingsKey; me.settingsKey = key;
       if (!me.editing) { setThumbs(); return; }
       u.review.hidden = !store.get('labels', false);
-      me.tools.sync(); const key = JSON.stringify(runOptions());
-      if (key === me.settingsKey) return;
-      // Cloud refine turned on here is an arrival: it waits for Run AI Edit. Turned off, there is nothing to wait for.
-      const was = sends(JSON.parse(me.settingsKey)), now = sends(runOptions());
-      if (was !== now) { me.ran = false; u.run.hidden = true; }
-      me.settingsKey = key; syncEditControls(); paintNeutral(); copyState(); schedulePreview();
+      me.tools.sync();
+      if (same) return;
+      syncEditControls(); paintNeutral(); copyState(); schedulePreview();
       if (u.sidebar.active() === 'looks' && u.lookTab === 'looks') {   // the gallery says "with your adjustments"
         clearTimeout(me.looksTimer); me.looksTimer = setTimeout(() => { if (v === me) u.freshLooks(); }, 400);
       }

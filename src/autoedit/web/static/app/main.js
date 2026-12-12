@@ -231,6 +231,15 @@ render();
 // Read before anything moves: what this page was loaded on.
 const arrived = location.hash.split('/')[1] || 'start', arrivedAt = Number(location.hash.split('/')[2]);
 
+// The photo this page was on, which may be a JPEG beside its RAW that the folder lists as one tile.
+function lastPhoto() {
+  if (arrived !== 'photo') return undefined;
+  try {
+    const last = JSON.parse(sessionStorage.getItem('autoedit.editor.last') || 'null');
+    return last?.index === arrivedAt && typeof last.path === 'string' ? last.path : undefined;
+  } catch (_) { return undefined; }
+}
+
 function handoffs(followed) {
   // The old start hashes, workspace and editor, lead to Projects as any unknown name does.
   if (['start', 'workspace', 'editor'].includes(arrived)) {
@@ -251,5 +260,5 @@ function handoffs(followed) {
   }
 }
 const receipt = pendingReceipt();
-if (receipt) followReceipt(receipt).then(handoffs, error => toast(error.message));
+if (receipt) followReceipt(receipt, { photo: lastPhoto() }).then(handoffs, error => toast(error.message));
 else handoffs(false);

@@ -212,8 +212,10 @@ provider and bills **your** key per photo — full-resolution pixels never leave
 Without consent or a key it transparently falls back to the local rules. Run `autoedit doctor`
 to see your current status.
 
-In the app, a photo's preview and export follow the folder's Settings. Cloud refine is on only when
-**Edit method** is LLM and **Allow cloud refine** is ticked. Then these send that thumbnail and those
+In the app, a photo's preview and export, and a Folder run, follow the folder's Settings. Cloud refine is on only when
+**Edit method** is LLM and **Allow cloud refine** is ticked; otherwise the rules decide, also when
+`AUTOEDIT_ALLOW_CLOUD` and a key are set. A photo opened with cloud refine already on, or after it is
+turned on, exports on this computer until **Run AI Edit** has run. Then these send that thumbnail and those
 stats: **Run AI Edit**; each later change; opening **Explain** or clicking a step (one more call);
 the first uncropped view of a cropped or rotated photo (one more call); and export, which is a fresh
 cloud decision and may differ from the preview. Typed sentences the built-in reader cannot read are
@@ -294,4 +296,6 @@ this: see the approved plan referenced in [CHANGELOG.md](CHANGELOG.md).
 
 [MIT](LICENSE) for AutoEdit's code. **SAM 3** ships under Meta's custom SAM License (not
 MIT) — its weights are fetched from Hugging Face on first use and never redistributed here;
-read Meta's license before any commercial use.
+read Meta's license before any commercial use. The interface's typefaces,
+**Instrument Sans** and **Geist Mono**, ship under the SIL Open Font License 1.1
+([texts](src/autoedit/web/static/app/fonts_license.txt)).

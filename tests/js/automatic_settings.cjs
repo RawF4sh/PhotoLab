@@ -7,11 +7,12 @@ const vm = require('node:vm');
 (async () => {
   const calls = [];
   let failCatalog = false, nextJob, sheet, closed = 0;
-  const followed = [];
+  const followed = [], loaded = [];
+  let dialogs = 0, recent = [];
   let referencePicker = async () => ({ path: null });
   function el(tag, attrs, ...kids) {
     const node = { tag, children: kids.flat().filter(Boolean),
-      append(...next) { this.children.push(...next); }, replaceChildren(...next) { this.children = next; } };
+      append(...next) { this.children.push(...next); }, setAttribute(key, value) { this[key] = value; }, replaceChildren(...next) { this.children = next; } };
     for (const [key, value] of Object.entries(attrs || {})) {
       if (key === 'on') Object.assign(node, value); else node[key] = value;
     }
@@ -44,15 +45,15 @@ const vm = require('node:vm');
     openSheet: (title, build) => { assert.equal(title, 'Edit a folder automatically'); sheet = el('div'); build(sheet, exports.closeSheet); },
     baseName: p => p.split('/').pop(),
     joinPath: (a, b) => a.replace(/\/$/, '') + '/' + b, thumbUrl: p => p };
-  const context = vm.createContext({ setTimeout: () => 0, clearTimeout() {},
+  const context = vm.createContext({ setTimeout: () => 0, clearTimeout() {}, document: { querySelector: () => ({ addEventListener() {} }) },
     crypto: { getRandomValues: values => values }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} } });
   const source = fs.readFileSync(path.resolve(__dirname, '../../src/autoedit/web/static/app/modes.js'), 'utf8');
   const module = new vm.SourceTextModule(source, { context });
   await module.link(name => {
     if (name === './scenes.js') return new vm.SourceTextModule(fs.readFileSync(path.resolve(__dirname, '../../src/autoedit/web/static/app/scenes.js'), 'utf8'), { context });
     // The sheet opens the chosen folder before it runs, then hands the job to Folder.
-    const given = name === './main.js' ? exports : { runTool() {}, openSettings() {}, readinessCard() {}, openFolderDialog() {}, openPhotoDialog() {}, openSample() {}, recents: () => [], running: () => false, forgetResume() {},
-      loadFolderPath: async dir => { state.dir = dir; return true; }, followJob: snapshot => followed.push(snapshot.id) };
+    const given = name === './main.js' ? exports : { runTool() {}, openSettings() {}, readinessCard() {}, openFolderDialog() { dialogs++; }, openPhotoDialog() {}, openSample() {}, recents: () => recent, running: () => false, forgetResume() {},
+      loadFolderPath: async dir => { loaded.push(dir); state.dir = dir; return true; }, folderOpening: () => false, followJob: snapshot => followed.push(snapshot.id) };
     return new vm.SyntheticModule(Object.keys(given), function () {
       for (const [key, value] of Object.entries(given)) this.setExport(key, value);
     }, { context });
@@ -153,5 +154,41 @@ const vm = require('node:vm');
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(find(root, n => n['aria-label'] === 'Originals').children.map(li => li.children.join('')), ['c.jpg']);
   assert.equal(calls.filter(([url]) => url.startsWith('/pick')).length, picks);
+  // A request that /jobs has not answered keeps the folder, also when the sheet is closed and opened again: a second
+  // export cannot start under it, and the answer reaches Folder when it comes.
+  await openSheetAgain();
+  await find(root, 'Try a sample set').click();
+  let answerJob; nextJob = new Promise(resolve => { answerJob = resolve; });
+  const before = calls.filter(([url]) => url === '/jobs').length, followedBefore = followed.length;
+  const starting = find(root, 'Run AI Edit & export').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(state.starting && typeof state.starting, 'object', 'the folder is reserved');
+  module.namespace.openAutomatic(); root = sheet;   // closed and opened again: the sheet's own flag is clear
+  await new Promise(resolve => setImmediate(resolve));
+  await find(root, 'Try a sample set').click();
+  assert(find(root, 'Run AI Edit & export').disabled, 'no second export while the first is unanswered');
+  await find(root, 'Run AI Edit & export').click();
+  assert.equal(calls.filter(([url]) => url === '/jobs').length, before + 1);
+  answerJob({ id: 'late', status: 'running', processed: 0, done: 0, review: 0, total: 2, items: [] }); await starting;
+  assert.deepEqual(followed.slice(followedBefore), ['late'], 'the accepted job is followed after the sheet was closed');
+  assert.equal(state.starting, null, 'the answer frees the folder');
+  nextJob = { id: 'job9', status: 'done', processed: 2, done: 2, review: 0, total: 2, items: [] };
+  await find(root, 'Run AI Edit & export').click();
+  assert.equal(followed.at(-1), 'job9', 'the next export starts');
+
+  // Projects: a card whose folder cannot be read now asks for it again through the folder picker.
+  recent = [{ name: 'lost', path: '/lost', count: 3, summary: { thumbs: ['/lost/a.jpg'] } }, { name: 'fine', path: '/fine', count: 1 }];
+  const start = el('div');
+  module.namespace.home.mount(start);
+  const cards = [];
+  (function collect(node) { if (node && node.tag === 'li' && node.class === 'project-card') cards.push(node); (node?.children || []).forEach(collect); })(start);
+  const loadedBefore = loaded.length;
+  await find(cards[1], n => n.tag === 'button' && n.children.includes('Open project')).click();
+  assert.deepEqual(loaded.slice(loadedBefore), ['/fine'], 'a normal card opens its folder');
+  find(cards[0], n => n.tag === 'img').error();
+  const again = find(cards[0], n => n.tag === 'button' && n.textContent === 'Choose folder again');
+  assert(again, 'the card says so');
+  await again.click();
+  assert.deepEqual([dialogs, loaded.length], [1, loadedBefore + 1], 'the picker opens and no folder is read');
   console.log('The automatic sheet: local styles, originals, references and the local-only job pass.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

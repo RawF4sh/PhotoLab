@@ -102,7 +102,7 @@ async function check() {
   const manualPanel = () => {
     const native = find(n => n.tag === 'iframe'), opened = [], exported = {answer: {image_out:'/out/hand.jpg'}, count: 0};
     native.contentWindow = {autoeditManual:{open:async (...args) => { opened.push(args); return {manual:activePhoto.manual || null}; }, flush:noop,
-      exportPhoto: async () => { exported.count++; return exported.answer; }}};
+      exportPhoto: async () => { exported.count++; await exported.gate; return exported.answer; }}};
     return {native, opened, exported, ready: () => native.fire('manual-ready')};
   };
   activePhoto = {};
@@ -408,30 +408,32 @@ async function check() {
   await button('Run AI Edit').fire('click'); await flush();
   assert.equal(previews().length, 1);
   screen.unmount(); delete folder.decider; delete folder.allow_cloud;
-  // F78 ticket 16: both routes follow Settings; only Run AI Edit starts a cloud edit, and a local photo stays local.
+  // F78 ticket 16: both links follow Settings; only Run AI Edit starts a cloud edit, and a local photo stays local.
+  // The old #/edit/N link is rewritten to #/photo/N by the router, so Photo only ever mounts by index: folder_scenes.cjs
+  // drives that rewrite. One case here, not two that would run the same mount twice.
   const cloudy = b => b.decider === 'llm' || b.allow_cloud === true;
-  for (const editor of [false, true]) {
-    const arrive = async (settings, own) => {
-      delete folder.decider; delete folder.allow_cloud; Object.assign(folder, settings);
-      activePhoto = own; requests.length = 0;
-      screen.mount(root, { index: 1, editor }); await settle(); await flush();
-    };
-    await arrive({}, {ai_enabled:true});
-    assert(previews().length && !previews().some(cloudy), 'default settings stay local');
-    screen.unmount();
-    await arrive({decider:'llm', allow_cloud:true}, {ai_enabled:true, local_only:true});
-    assert(previews().length && previews().every(b => b.decider === 'rules' && b.allow_cloud === false));
-    screen.unmount();
-    await arrive({decider:'llm', allow_cloud:true}, {ai_enabled:true});
-    for (const name of ['Regions', 'Explain', '☁ Ask\u00a0Gemini', 'Looks']) { await button(name).fire('click'); await flush(); }
-    assert.equal(requests.filter(([r]) => r === '/preview' || r === '/variants').length, 0, 'no tool starts a cloud edit');
-    await button('AI Edit').fire('click'); await button('Run AI Edit').fire('click'); await flush();
-    assert.equal(previews().length, 1);
-    assert(previews()[0].decider === 'llm' && previews()[0].allow_cloud === true);
-    await button('Masks').fire('click'); await flush();
-    assert.equal(previews().length, 1, 'masks come with the edit');
-    await button('Masks').fire('click');
-    screen.unmount();
+  {
+  const arrive = async (settings, own) => {
+    delete folder.decider; delete folder.allow_cloud; Object.assign(folder, settings);
+    activePhoto = own; requests.length = 0;
+    screen.mount(root, { index: 1 }); await settle(); await flush();
+  };
+  await arrive({}, {ai_enabled:true});
+  assert(previews().length && !previews().some(cloudy), 'default settings stay local');
+  screen.unmount();
+  await arrive({decider:'llm', allow_cloud:true}, {ai_enabled:true, local_only:true});
+  assert(previews().length && previews().every(b => b.decider === 'rules' && b.allow_cloud === false));
+  screen.unmount();
+  await arrive({decider:'llm', allow_cloud:true}, {ai_enabled:true});
+  for (const name of ['Regions', 'Explain', '☁ Ask\u00a0Gemini', 'Looks']) { await button(name).fire('click'); await flush(); }
+  assert.equal(requests.filter(([r]) => r === '/preview' || r === '/variants').length, 0, 'no tool starts a cloud edit');
+  await button('AI Edit').fire('click'); await button('Run AI Edit').fire('click'); await flush();
+  assert.equal(previews().length, 1);
+  assert(previews()[0].decider === 'llm' && previews()[0].allow_cloud === true);
+  await button('Masks').fire('click'); await flush();
+  assert.equal(previews().length, 1, 'masks come with the edit');
+  await button('Masks').fire('click');
+  screen.unmount();
   }
   // Consent is the pair: LLM without "Allow cloud refine" says rules, so the server's own switch cannot send.
   delete folder.allow_cloud; folder.decider = 'llm'; activePhoto = {ai_enabled:true}; requests.length = 0;
@@ -474,6 +476,84 @@ async function check() {
   assert.equal(button('Run AI Edit').hidden, true);
   screen.unmount();
   delete folder.decider; delete folder.allow_cloud;
+  // Until Run AI Edit has run since cloud refine was turned on, Export runs on this computer, like the preview.
+  const runOne = () => requests.filter(([route]) => route === '/run-one').at(-1)[1];
+  activePhoto = {}; screen.mount(root, { index: 1 }); await settle();
+  await button('Run AI Edit').fire('click'); await flush();
+  Object.assign(folder, {decider:'llm', allow_cloud:true});
+  await sheet.fire('close'); await flush();
+  await exportNow();
+  assert.deepEqual([runOne().decider, runOne().allow_cloud], ['rules', false], 'no thumbnail goes to the cloud before Run AI Edit');
+  assert.equal(files[1].dirty, true, 'a file made on this computer is not current for the cloud decision');
+  await button('Run AI Edit').fire('click'); await flush();
+  await exportNow();
+  assert.deepEqual([runOne().decider, runOne().allow_cloud], ['llm', true], 'after Run AI Edit it is the cloud decision');
+  assert.equal(files[1].dirty, false, 'and that file is current');
+  screen.unmount(); delete folder.decider; delete folder.allow_cloud;
+  // Cloud refine off then on again, closing Settings each time, on a photo that is not yet edited: the Run AI Edit
+  // clicked in between does not carry over to the cloud.
+  Object.assign(folder, {decider:'llm', allow_cloud:true});
+  activePhoto = {}; requests.length = 0; screen.mount(root, { index: 1 }); await settle();
+  delete folder.decider; delete folder.allow_cloud;
+  await sheet.fire('close'); await flush();
+  await button('Run AI Edit').fire('click'); await flush();
+  assert(previews().length && !previews().some(cloudy), 'the preview is local with cloud refine off');
+  Object.assign(folder, {decider:'llm', allow_cloud:true}); requests.length = 0;
+  await sheet.fire('close'); await flush();
+  assert.equal(previews().length, 0, 'turning it on again sends nothing');
+  assert.equal(button('Run AI Edit').hidden, false, 'it waits for a new Run AI Edit');
+  await exportNow();
+  assert.deepEqual([runOne().decider, runOne().allow_cloud], ['rules', false], 'and Export stays on this computer');
+  screen.unmount(); delete folder.decider; delete folder.allow_cloud;
+  Object.assign(files[1], { exported: undefined, dirty: undefined, exportedState: undefined });
+  // Export as: every exported photo is judged again from its own saved state, and an export that rendered under
+  // another choice is not current for the new one.
+  schema = Promise.resolve({ settings: [{ key: 'export', choices: ['web', 'print'] }] });
+  const asSelect = () => inside(opened.body).find(n => n.id === 'photo-export-as');
+  const choosePreset = async value => { asSelect().value = value; await asSelect().fire('change'); };
+  activePhoto = {}; screen.mount(root, { index: 1 }); await settle();
+  await button('Run AI Edit').fire('click'); await flush();
+  await exportNow();
+  const kept = JSON.parse(files[1].exportedState);
+  files[0].exported = '/out/first.jpg'; files[0].dirty = false;
+  files[0].exportedState = JSON.stringify({ ...kept, photo: { sliders: { exposure: 0.9 } } });   // edited after its export
+  await button('Export…').fire('click'); await settle();
+  await choosePreset('web');
+  assert.deepEqual([files[0].dirty, files[1].dirty], [true, true], 'a new choice makes every export out of date');
+  await choosePreset('');
+  assert.deepEqual([files[0].dirty, files[1].dirty], [true, false], 'chosen back: each photo is current again, unless edited since');
+  opened.closed = true;
+  // A Fine-tune export that renders while Export as changes is recorded with what it was sent with.
+  manual = manualPanel(); let release; manual.exported.gate = new Promise(resolve => { release = resolve; });
+  await button('Fine-tune').fire('click'); await manual.ready(); await settle();
+  await button('Export…').fire('click'); await settle();
+  const rendering = sheetExport().fire('click'); await settle();
+  assert.equal(manual.exported.count, 1);
+  routes['./main.js'].state.exportPreset = 'print'; files.forEach(f => { if (f.exported) f.dirty = true; });
+  release(); await rendering;
+  assert.equal(files[1].dirty, true, 'the file written for the old choice is not current for the new one');
+  assert.equal(files[1].exportedState.includes('"export":"print"'), false);
+  screen.unmount(); delete routes['./main.js'].state.exportPreset;
+  Object.assign(files[0], { exported: undefined, dirty: undefined, exportedState: undefined });
+  Object.assign(files[1], { exported: undefined, dirty: undefined, exportedState: undefined }); schema = pending;
+  // A RAW whose source preview failed asks again the next time; a failed photo says so in the filmstrip.
+  files[1].status = 'failed'; files[0].isRaw = true; activePhoto = {}; requests.length = 0;
+  const decodes = () => requests.filter(([route]) => route === '/editor/source-preview').length;
+  screen.mount(root, { index: 0 }); await settle();
+  assert.equal(decodes(), 1);
+  assert(button('Open next.jpg, failed'), 'the failed photo is named in the strip');
+  await sheet.fire('close'); await settle();
+  assert.equal(decodes(), 2, 'the failed request is made again');
+  screen.unmount(); delete files[1].status; delete files[0].isRaw;
+  // A recipe applied from Looks on a photo not yet edited starts its local preview.
+  activePhoto = {}; requests.length = 0; recipeTabs.length = 0;
+  screen.mount(root, { index: 1 }); await settle();
+  await button('Looks').fire('click'); await settle();
+  await find(n => n.id === 'looks-tab-recipes').fire('click'); await settle();
+  assert.equal(previews().length, 0);
+  recipeTabs.at(-1).repaint(); await flush();
+  assert(previews().length > 0, 'the preview shows the recipe');
+  screen.unmount();
   // F78 ticket 08: one Explain on both routes, the strip's data from the sharp pass, practice, free try and ratings.
   stepsAnswer = { editor: { sliders: [{op:'exposure', name:'Exposure', min:-1, max:1, step:0.05}] }, steps: [
     {kind:'tools', title:'Exposure', moved:4.21, tools:[{op:'exposure', value:0.3}]},

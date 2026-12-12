@@ -51,3 +51,7 @@ def test_folder_shows_an_automatic_run_as_the_sheet_edited_it():
 
 def test_automatic_sheet_offers_to_finish_an_unfinished_export():
     _run("batch_resume.cjs")
+
+
+def test_fine_tune_export_records_the_stage_it_was_opened_with():
+    _run("editor_manual.cjs")

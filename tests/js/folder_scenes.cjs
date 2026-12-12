@@ -44,27 +44,29 @@ class Element {
   }
 }
 
+let groupsGate = null;   // a promise holds /groups unanswered
+let jobGate = null;   // a promise holds /jobs unanswered
 const dir = '/photos/shoot', names = ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'e.jpg'];
 const at = name => dir + '/' + name;
 
 async function open(saved, job, listed = [], presets = './presets.js') {
-  const posts = [], events = {};
+  const posts = [], events = {}, mounts = [];
   const body = new Element('body');
   for (const id of ['bar', 'view', 'sheet', 'toast']) { const element = new Element('div'); element.id = id; body.append(element); }
   const document = { body, documentElement: new Element('html'), createElement: tag => new Element(tag), addEventListener() {},
     querySelector: selector => body.find(element => element.id === selector.slice(1)) };
   const answer = json => ({ ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(json)) });
   const context = vm.createContext({ document, window: { addEventListener: (event, fn) => { events[event] = fn; } },
-    location: { hash: '#/start' }, localStorage: { getItem: () => null, setItem() {} },
+    location: { hash: '#/start' }, history: { replaceState: (_state, _title, hash) => { context.location.hash = hash; } }, localStorage: { getItem: () => null, setItem() {} },
     sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     setTimeout: () => 0, clearTimeout() {}, console,
     EventSource: class { addEventListener() {} close() {} },
     fetch: async (url, opts = {}) => {
       const route = new URL(url, 'http://localhost').pathname.replace('/api/v1', '');
       if (opts.method === 'POST') posts.push([route, JSON.parse(opts.body)]);
-      if (route === '/groups') return answer(names.map(pixel => ({ pixel })));
+      if (route === '/groups') { if (groupsGate) await groupsGate; return answer(names.map(pixel => ({ pixel }))); }
       if (route === '/project') return answer(opts.method === 'POST' ? { saved: true } : { project: saved || null });
-      if (route === '/jobs') return answer(job(JSON.parse(opts.body)));
+      if (route === '/jobs') { if (jobGate) await jobGate; return answer(job(JSON.parse(opts.body))); }
       if (route === '/jobs/job/control') return answer(job.finish());
       if (route === '/edit-presets') return answer({ presets: [{ id: 'r', name: 'Warm', settings: {} }], measures: {} });
       if (route === '/settings/schema') return answer({ settings: [], groups: [] });
@@ -77,7 +79,7 @@ async function open(saved, job, listed = [], presets = './presets.js') {
   const node = () => new Element('div');
   const stubs = {
     './recipe_application.js': { recipePatch: () => null },
-    './photo.js': { screen: { mount() {} }, loadEntries: () => [], textOf: () => '', marksOf: () => [], hideRequest: () => null },
+    './photo.js': { screen: { mount: (_root, params) => mounts.push(params) }, loadEntries: () => [], textOf: () => '', marksOf: () => [], hideRequest: () => null },
     './tools.js': { runTool: async () => ({}) }, './share.js': { openShare() {}, exportsDir: () => dir + '/AutoEdit Exports' },
     ...(presets ? { './presets.js': { openPhotoPresets() {} } } : {}), './workflow.js': { readinessCard: node, setupSteps: node },
   };
@@ -100,7 +102,7 @@ async function open(saved, job, listed = [], presets = './presets.js') {
   const button = (label, root = view) => root.find(e => e.tagName === 'BUTTON' && e.textContent === label);
   const grid = () => view.find(e => e.tagName === 'UL' && e.className === 'grid').children;
   const esc = () => folder.folder.key({ key: 'Escape', target: { tagName: 'BODY' } });
-  return { state: main.namespace.state, folder, project, posts, view, sheet, button, esc, context,
+  return { state: main.namespace.state, folder, project, posts, mounts, events, view, sheet, button, esc, context,
     // The scene sentence is in the inspector: select each tile, read it, then Esc.
     tiles: () => grid().map(li => {
       const name = li.find(e => e.className === 'cell-file').textContent;
@@ -186,7 +188,9 @@ async function open(saved, job, listed = [], presets = './presets.js') {
   toLook = '';
   assert.deepEqual(page.tiles(), ['a.jpg|Daylight|shown', 'b.jpg|Daylight · a guess|shown', 'c.jpg|Landscape · unsure|shown',
     'd.jpg|Overcast or mist · from neighbours|shown', 'e.jpg|Landscape · unsure|shown']);
-  assert.equal(page.note(), 'Done: 5 photos in AutoEdit Exports · 1 to look at · 4 with an unsure scene · Auto used Simple for 5 photos · took 1 s');
+  // The real clock measures the run: the completion text and the duration's format are told apart.
+  assert.match(page.note(), / · took \d+ s$/);
+  assert.equal(page.note().replace(/ · took \d+ s$/, ''), 'Done: 5 photos in AutoEdit Exports · 1 to look at · 4 with an unsure scene · Auto used Simple for 5 photos');
   assert.equal(scene.parentNode.hidden, false);
   assert.deepEqual(scene.options.map(o => o.textContent), ['All scenes · 5', 'Unsure · 4', 'Daylight · 2', 'Overcast or mist · 1', 'Landscape · 2']);
   assert(page.view.find(e => e.tagName === 'BUTTON' && e['aria-label'] === 'Select b.jpg').title.includes('Simple made the edit.'));
@@ -287,6 +291,10 @@ async function open(saved, job, listed = [], presets = './presets.js') {
   await page.project.persistProject();
   assert.deepEqual(page.posts.filter(([route]) => route === '/project').at(-1)[1].project.files[at('a.jpg')],
     { checked: true, dirty: true, status: 'finished', out: dir + '/AutoEdit Exports/a.jpg', sceneUsed: 'twilight', sceneHow: 'direct', autoSimple: false });
+  // A Folder export is not Photo's: what Photo recorded for the photo's earlier export can no longer read as current.
+  late.exportedState = 'Photo made this';
+  page.folder.applyBatchItem(late, { status: 'finished', out: late.exported, scene: 'landscape', scene_how: '' });
+  assert.equal(late.exportedState, undefined, 'a Folder run drops the recorded export state');
   // The next export of that photo, under Simple, names a scene and nothing about Auto: what the one before said is gone.
   page.folder.applyBatchItem(late, { status: 'finished', out: late.exported, scene: 'landscape', scene_how: '' });
   assert.deepEqual([late.dirty, late.sceneUsed, late.sceneHow, late.autoSimple], [false, 'landscape', undefined, undefined]);
@@ -376,5 +384,45 @@ async function open(saved, job, listed = [], presets = './presets.js') {
   style.choose('standard');
   assert(!('style' in await sent()));
   assert(!('style' in one.state.settings));
+  // A batch asked for keeps its folder until /jobs answers: another folder cannot be opened under it, so its photos
+  // are never put into that one.
+  const held = await open(null, job);
+  let release; jobGate = new Promise(resolve => { release = resolve; });
+  const starting = held.button('Edit 5 photos').click();
+  await new Promise(resolve => setImmediate(resolve));
+  await held.folder.loadFolderPath('/photos/other');
+  assert.equal(held.state.dir, dir, 'the folder stays while /jobs is unanswered');
+  release(); jobGate = null; await starting;
+  assert.equal(held.state.job.id, 'job');
+  assert.deepEqual(held.state.files.map(f => f.path), names.map(at), 'no row from elsewhere');
+  await held.folder.loadFolderPath('/photos/other');
+  assert.equal(held.state.dir, '/photos/other', 'once answered, another folder opens');
+  // A folder open still in flight refuses a batch at once, instead of accepting a job that its answer would drop.
+  const opening = await open(null, job);
+  let letGo; groupsGate = new Promise(resolve => { letGo = resolve; });
+  const otherOpen = opening.folder.loadFolderPath('/photos/other');
+  await new Promise(resolve => setImmediate(resolve));
+  await opening.button('Edit 5 photos').click();
+  assert.equal(opening.posts.filter(([route]) => route === '/jobs').length, 0, 'no job starts while a folder opens');
+  assert.ok(!opening.state.starting, 'and none is reserved');
+  letGo(); groupsGate = null; await otherOpen;
+  assert.ok(!opening.state.job, 'nothing runs unwatched');
+  // Links from before F78 (#/edit/N) and the current ones (#/photo/N) both reach Photo, on the same photo.
+  const route = async hash => {
+    held.context.location.hash = hash; held.events.hashchange(); await new Promise(resolve => setImmediate(resolve));
+    return [held.context.location.hash, held.mounts.at(-1).index];
+  };
+  await held.folder.loadFolderPath(dir);
+  assert.deepEqual(await route('#/edit/1'), ['#/photo/1', 1], 'the old hash is rewritten and mounts Photo');
+  assert.deepEqual(await route('#/photo/1'), ['#/photo/1', 1]);
+  // Cloud refine needs both settings: Edit method LLM alone, with the server's environment allowing it, stays on this computer.
+  const cloud = await open(null, job);
+  cloud.state.settings.decider = 'llm';
+  await cloud.button('Edit 5 photos').click();
+  assert.deepEqual([last.decider, last.allow_cloud], ['rules', false]);
+  const consented = await open(null, job);
+  Object.assign(consented.state.settings, { decider: 'llm', allow_cloud: true });
+  await consented.button('Edit 5 photos').click();
+  assert.deepEqual([last.decider, last.allow_cloud], ['llm', true]);
   console.log('Folder scenes: tiles, filter and order, Set scene, Undo and the saved project pass.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

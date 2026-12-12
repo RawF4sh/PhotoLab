@@ -18,11 +18,21 @@ const PAGE_SIZE = 100;
 const view = { note: '', kind: '', filter: 'all', out: '', hits: null, findNote: '', ui: null, last: -1, page: 0, anchor: -1, burst: '', scene: '', undo: null, resume: null, edited: false, stamp: 0, started: 0, took: '', sel: null, form: 'folder', why: new Map(), styles: [], watching: false };   // sel: the selected photo. form: the inspector form reached last. resume: a batch an earlier run left unfinished (F74). ui: the live elements, null when the screen is away
 let stream = null;
 let opening = false;
+export const folderOpening = () => opening;
+const OPENING = 'A folder is opening. Try again in a moment.';   // a job started now would be dropped when the open lands
 let batchSettings = new Map();
 
 function stopStream() { if (stream) { stream.close(); stream = null; } }
 export const running = () => !!state.job && (state.job.status === 'running' || state.job.status === 'paused');
-
+// A batch asked for and not yet answered by /jobs keeps its folder open (state.starting), so its answer lands in the
+// folder it started in. Each request frees only its own mark: an older one never frees a newer one.
+function reserve(dir) {
+  const mine = state.starting = { dir };
+  return () => { if (state.starting === mine) state.starting = null; };
+}
+// Consent is the Settings pair, as the "On this computer" mark reads it: unticked, the rules decide
+// and the request says so, since the server's AUTOEDIT_ALLOW_CLOUD would otherwise send.
+const consented = o => o.decider === 'llm' && !o.allow_cloud ? { ...o, decider: 'rules', allow_cloud: false } : o;
 // The "Edit a folder automatically" sheet's runs: told apart by where they write, so Finish it and a reload agree.
 const sheetRun = out => /AutoEdit Exports[\\/]Automatic [^\\/]*$/.test(out || '');
 const RECEIPT = 'autoedit.automatic.job';   // so a reload finds the sheet's run again
@@ -53,8 +63,9 @@ export function pendingReceipt() {
 
 /* ---- opening a folder ------------------------------------------------------------------------ */
 export async function loadFolderPath(path, { photo } = {}) {
-  if (running()) {   // a started batch keeps its folder; ponytail: no background handle, so refuse instead of losing Pause and Cancel
-    if (path === state.dir) go('folder'); else toast('A batch is running. Cancel or finish it before opening another folder.');
+  if (running() || state.starting) {   // a started batch keeps its folder; ponytail: no background handle, so refuse instead of losing Pause and Cancel
+    if (path === state.dir) go('folder');
+    else toast(running() ? 'A batch is running. Cancel or finish it before opening another folder.' : 'A batch is starting. Try again in a moment.');
     return;
   }
   if (opening) return;
@@ -98,7 +109,7 @@ export async function loadFolderPath(path, { photo } = {}) {
       state.files.forEach(f => { const p = f.exported && listed.has(folderAndName(f.exported)) ? f.exported : done.get(stemOf(f.name)); if (!p || f.rev) return;   // a run of this page knows better
         if (!f.status) f.status = 'finished';
         // Another file than the project knew, also one of the same name in a subfolder: its scene is not known (F68).
-        if (folderAndName(f.exported || '') !== folderAndName(p)) noteScene(f);
+        if (folderAndName(f.exported || '') !== folderAndName(p)) { noteScene(f); delete f.exportedState; }
         f.exported = p; });
       scheduleProjectSave(); paintAll();
     }).catch(() => { /* the grid keeps what the project knows */ })
@@ -243,7 +254,8 @@ function keepRun(file, item, sheet) {
 // `sheet`: the sheet's run used its own style and none of the folder's or the photo's values.
 export function applyBatchItem(file, item, submitted, currentSignature, sheet) {
   if (item.out) {
-    file.exported = item.out; noteScene(file, item);   // the scene belongs to the export, also when the photo changed since
+    file.exported = item.out; delete file.exportedState;   // Photo has not written this file: it never reads as current from Photo
+    noteScene(file, item);   // the scene belongs to the export, also when the photo changed since
     keepRun(file, item, sheet);
   }
   if (!sheet && ((!submitted && file.dirty && item.auto_shoot) || (submitted && submitted.signature !== currentSignature))) {
@@ -390,14 +402,14 @@ async function restoreRun(dir) {
 }
 
 // After a reload: the folder of the sheet's run is opened again and the run followed, also when it has ended.
-export async function followReceipt({ id, dir }) {
+export async function followReceipt({ id, dir }, { photo } = {}) {
   let snapshot;
   try { snapshot = await api('/jobs/' + encodeURIComponent(id)); }
   catch (error) {
     if (error.status === 404) { keepReceipt(null); toast(LOST); } else toast(error.message);
     return false;
   }
-  if (!await loadFolderPath(dir)) return false;
+  if (!await loadFolderPath(dir, { photo })) return false;   // photo: a JPEG beside its RAW has its row before the run is followed
   followJob(snapshot);
   return true;
 }
@@ -408,12 +420,15 @@ export function forgetResume(out) {
 
 async function finishBatch() {
   const out = view.resume && view.resume.out_dir;
-  if (!out || running()) return;
+  if (!out || running() || state.starting) return;
+  if (opening) { toast(OPENING); return; }
   view.note = 'Starting…'; view.kind = ''; view.undo = null; paintAll();
+  const dir = state.dir, release = reserve(dir);
   try {
-    const started = Date.now();
-    followJob(await api('/batches/resume', { out_dir: out }), started);
-  } catch (e) { state.job = null; view.note = e.message; view.kind = 'bad'; paintAll(); }
+    const started = Date.now(), snapshot = await api('/batches/resume', { out_dir: out });
+    if (state.dir === dir) followJob(snapshot, started);   // another folder's photos never go into this one
+  } catch (e) { if (state.dir === dir) { state.job = null; view.note = e.message; view.kind = 'bad'; paintAll(); } }
+  finally { release(); }
 }
 
 async function forgetBatch() {
@@ -426,9 +441,11 @@ async function forgetBatch() {
 
 async function editPhotos() {
   const files = actOn();
-  if (!files.length || running()) return;
+  if (!files.length || running() || state.starting) return;
+  if (opening) { toast(OPENING); return; }
   startClock();
   view.note = 'Starting…'; view.kind = ''; view.undo = null; view.resume = null; paintAll();   // a new batch replaces an unfinished one's record
+  const dir = state.dir, release = reserve(dir);
   try {
     batchSettings = new Map(files.map(f => [f.path, {
       signature: photoSignature(f.path), status: f.status, error: f.error || '',
@@ -447,11 +464,12 @@ async function editPhotos() {
       ['region_settings', 'mask_refinements', 'photo_geometry', 'local_only', 'edit_steps'].forEach(key => { if (own[key] !== undefined) options[key] = own[key]; });
       if (Object.keys(options).length) photo_options[f.path] = options;
     });
-    const s = await api('/jobs', { input_dir: state.dir, files: files.map(f => f.path), ...runOptions(),
+    const s = await api('/jobs', { input_dir: dir, files: files.map(f => f.path), ...consented(runOptions()),
       ...(Object.keys(photo_edits).length ? { photo_edits } : {}), ...(Object.keys(photo_marks).length ? { photo_marks } : {}),
       ...(Object.keys(photo_hide).length ? { photo_hide } : {}), ...(Object.keys(photo_options).length ? { photo_options } : {}) });
-    applySnap(s); startStream(s.id);
-  } catch (e) { state.job = null; view.note = e.message; view.kind = 'bad'; paintAll(); }
+    if (state.dir === dir) { applySnap(s); startStream(s.id); }   // another folder's photos never go into this one
+  } catch (e) { if (state.dir === dir) { state.job = null; view.note = e.message; view.kind = 'bad'; paintAll(); } }
+  finally { release(); }
 }
 
 const control = action => state.job && api('/jobs/' + encodeURIComponent(state.job.id) + '/control', { action })
@@ -676,7 +694,7 @@ function surprise(lookSelect) {
     const run = async () => {
       more.disabled = true; grid.replaceChildren(); note.textContent = 'Rendering six looks…';
       try {
-        const o = runOptions(); delete o.edit; delete o.export;
+        const o = consented(runOptions()); delete o.edit; delete o.export;
         const j = await api('/variants', { file: first.path, surprise: true, ...o });
         note.textContent = 'Seed ' + j.seed + '. The same seed gives the same six. Click one to use it.';
         (j.looks || []).forEach(name => {
@@ -728,7 +746,10 @@ function paintPhoto(f, p) {
   const line = sceneLine(f, own.scene), why = f.exported ? whyOf(f) : null;
   p.scene.textContent = line ? line.text : '';
   p.confidence.textContent = !line?.pending && typeof why?.confidence === 'number' ? 'Confidence ' + percent(why.confidence) : '';
-  const reasons = [...new Set([f.recipeReview, why?.review_reason || (['review', 'failed'].includes(status) ? f.error : '')].filter(Boolean))];
+  // A failure's own error comes first; what an earlier export noted stays apart from it.
+  const failedNow = status === 'failed' && f.error;
+  const reasons = [...new Set([f.recipeReview, failedNow || why?.review_reason || (['review', 'failed'].includes(status) ? f.error : ''),
+    failedNow && why?.review_reason ? 'Earlier export: ' + why.review_reason : ''].filter(Boolean))];
   p.reason.textContent = reasons.join(' · ');
   p.note.textContent = !f.exported ? 'Not exported yet.' : why === undefined ? 'Reading…' : !why ? 'No notes beside this export.'
     : why.lines?.length ? '' : 'No change was noted.';

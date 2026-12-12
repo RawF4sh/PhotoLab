@@ -15,7 +15,7 @@
   --stage: #18191B;
 } }
 :root {
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --fs-s: 12px; --fs-m: 13px; --fs-l: 15px; --fs-xl: 18px;
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
   --r-s: 6px; --r-m: 10px; --ctl: 32px; --bar: 48px; --panel-w: 320px; --tile: 160px;
@@ -29,7 +29,7 @@
   --region-6: #B79AD9; /* tower */
   --region-7: #6FB8B0; /* water */
   --region-8: #E3A59A; /* skin */
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 }
 html.grey-surround { --stage: #777777; }
 html.dark-surround { --stage: #0B0B0C; }

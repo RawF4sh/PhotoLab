@@ -1,27 +1,16 @@
 # 15. Fonts: Instrument Sans and Geist Mono, shipped inside the app
 
-Status: needs-info
+Status: done
 Blocked by: 01
 Spec: [F78](../F78-darkroom-workspace.md), Direction › Tokens; Critique (the font note)
 Who: Builder (Sonnet, medium), after the owner's yes
 Rests on: decision 21 (ship the two typefaces inside the app)
 
-## Waiting for
+## The owner's answer
 
-The owner's answer to decision 21. Nothing is downloaded before it: getting the font files is a
-download into the repository, and that needs the owner's yes in so many words. Until then every other
-ticket uses the system fonts and must look right with them, and this ticket stays as it is.
-
-What the owner is asked:
-
-1. May the font files of Instrument Sans and Geist Mono be downloaded from their publishers' own
-   releases and committed? They would add a few hundred kilobytes to the repository, the wheel and
-   every installer.
-2. Both are believed to be under the SIL Open Font License 1.1. That is to be confirmed from the
-   licence file that comes with each download before anything is committed; if either is not, this
-   ticket stops and says so.
-
-Without a yes the app keeps the system fonts for good, and nothing else in the plan changes.
+Yes, on 2026-12-10, to decision 21: the two families' files may be downloaded from their publishers'
+own releases and committed. Both came with the SIL Open Font License 1.1
+(`fonts_license.txt` beside the files, which names where each was taken from).
 
 ## Goal
 
@@ -92,3 +81,5 @@ computer and with no network: the app loads nothing from outside, so the files s
 - No git writes: the owner gets a commit block.
 
 ## Comments
+
+Done 2026-12-10. The owner approved the download after seeing the files, source and sizes. Both variable files are the publishers' own, unchanged (checked against their git hashes), with the two OFL 1.1 texts beside them. Both suites and the stub batch pass; a wheel built offline holds the fonts; in the app both faces load from the app's own address, nothing else is contacted, and no label is cut off at 1440 or 375 px, dark and light. Not checked: a built installer.

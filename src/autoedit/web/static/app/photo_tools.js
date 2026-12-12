@@ -49,13 +49,17 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
   }
   const colorsOf = () => regionColors([...(answer?.mask_overlays || []), ...objects.filter(o => o.found !== false)].map(o => o.name));
   const foundObjects = () => objects.filter(o => o.found !== false);
-  // ponytail: one pass over every shown pixel per region on each repaint; cache the outlines if it ever lags.
+  // A mask's outline is found once, when it is decoded, in the mask's own pixels, and scaled to the frame each time it is drawn.
+  function trace({ pixels, width: w, height: h }) {
+    const points = [], inside = (x, y) => pixels[(clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1)) * 4 + 3] > 127;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++)
+      if (inside(x, y) && !(inside(x - 1, y) && inside(x + 1, y) && inside(x, y - 1) && inside(x, y + 1))) points.push(x, y);
+    return points;
+  }
   function outline(context, mask, color, width, height) {
-    const inside = (x, y) => mask.pixels[(Math.floor(clamp(y, 0, height - 1) * mask.height / height) * mask.width
-      + Math.floor(clamp(x, 0, width - 1) * mask.width / width)) * 4 + 3] > 127;
+    const points = mask.contour ||= trace(mask), sx = width / mask.width, sy = height / mask.height, w = Math.max(1, Math.ceil(sx)), h = Math.max(1, Math.ceil(sy));
     context.fillStyle = typeof getComputedStyle === 'function' ? getComputedStyle(frame).getPropertyValue(color.slice(4, -1)).trim() : color;
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++)
-      if (inside(x, y) && !(inside(x - 1, y) && inside(x + 1, y) && inside(x, y - 1) && inside(x, y + 1))) context.fillRect(x, y, 1, 1);
+    for (let i = 0; i < points.length; i += 2) context.fillRect(Math.floor(points[i] * sx), Math.floor(points[i + 1] * sy), w, h);
   }
   // Masks are in source coordinates: nothing is drawn over a cropped or turned picture.
   function paintSelection() {
@@ -247,7 +251,9 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
         const a = pixels[i]; if (!a) continue;
         const at = (i - 3) / 4; sum += a; x += a * (at % canvas.width + .5); y += a * (Math.floor(at / canvas.width) + .5);
       }
-      return { width: canvas.width, height: canvas.height, pixels, image, center: sum ? [x / sum / canvas.width, y / sum / canvas.height] : null };
+      const mask = { width: canvas.width, height: canvas.height, pixels, image, center: sum ? [x / sum / canvas.width, y / sum / canvas.height] : null };
+      mask.contour = trace(mask);
+      return mask;
     } catch (_) { return null; /* The keyboard list remains available when a mask image cannot be decoded. */ }
   }
   async function outlineRegions(names, overlays = []) {

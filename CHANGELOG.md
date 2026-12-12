@@ -7,6 +7,9 @@ All notable changes to this project are documented here. Format follows
 
 ### Changed
 
+- The interface is set in **Instrument Sans**, its numbers and file names in **Geist Mono**. Both
+  ship inside the app (and the installers' notices) under the SIL Open Font License 1.1; nothing is
+  loaded from the network, and the system fonts remain the fallback.
 - **Edit a folder automatically…** is a sheet on Projects, not a screen: it starts on the open
   folder, lists every original and runs the same local-only job. **Folder** follows the run, also
   after a reload, and shows its results; a photo opened afterwards starts from the run's style. The
@@ -42,8 +45,9 @@ All notable changes to this project are documented here. Format follows
   read go to the cloud sentence reader when Settings says so. An export is a fresh cloud decision and
   may differ from the preview, and **Copy to similar** is refused after it. Arriving on a photo or
   turning cloud refine on sends nothing, other changes of view send nothing, an unticked **Allow
-  cloud refine** keeps Photo local even when the server's environment allows the cloud, and Looks
-  pictures and practice always use this computer's rules. The default settings are still local.
+  cloud refine** keeps Photo and Folder's **Edit N photos** local even when the server's environment
+  allows the cloud, an export waits for **Run AI Edit** as the preview does, and Looks pictures and
+  practice always use this computer's rules. The default settings are still local.
 - On Photo, **Looks** has three tabs. **Looks** draws the six-per-page gallery in the panel (the
   look picker sheet is gone), with **Surprise me**, **Use for all N photos**, the folder's intent,
   palette, grain and LUT rows, and the look files. **Styles** has the Styles, the strength, **Match
