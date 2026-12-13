@@ -582,13 +582,66 @@ After **Run AI Edit**, use the **Edit stack** below Properties.
   **Erase** to subtract. For a mistaken selection choose **Ignore** in Regions. The stack
   offers **Restore** with the previous strokes. This affects editing only. The reveal check
   and hiding still consider the original detection.
-- Choose **+ Layer**, name it, choose the whole photo or a found mask, then move a slider.
+- Choose **+ Adjust**, name it, choose the whole photo or a found mask, then move a slider.
   **Add layer** applies the offsets at the chosen strength. Select its name to change the target,
   update the values or delete the layer. Untick it to disable it while keeping its values.
   Enabled offsets share the slider limits and travel with the project into Photo and Folder exports.
   The original stays locked. Fine-tune keeps its separate editing stage.
 - **History** shows this photo's changes. Use **Step back** or **Step forward** to move through
   them. **Properties** returns to the current controls.
+
+##### Artwork on a finished photo
+
+Choose **Artwork…** in the Edit stack or **Export… → Export and open Artwork**.
+If you already have a current export, choose **Open Artwork**. The finished AI or Fine-tune
+photo becomes a locked background. The canvas shows a local preview up to 2048 pixels across
+its longer edge. The zoom percentage describes its on-screen size relative to the export.
+An artwork copy uses the full export dimensions. No additional AI pass is required.
+
+- **Type** adds an editable title. Set its font, size, colour, alignment and weight in the dock.
+  **Place** accepts PNG, JPEG and compatible PSD files. Drag a file onto the canvas to place it.
+- **Brush** adds a stroke to the current paint layer or starts a new one. **Erase** affects
+  that paint layer alone. Choose **Sample** to pick a colour from the preview. With a title
+  selected it also changes that title. Foreground and background swatches are on the wide rail.
+- Choose a layer to rename, hide, duplicate, delete or move it in the stack. Set opacity and
+  choose Normal, Multiply, Screen, Overlay, Darken, Lighten or Difference. **Move** drags the
+  selection. **Transform** resizes from a corner and rotates from the round handle. Shift snaps
+  rotation to 15° increments. **Apply** records one change. **Cancel** leaves the layer as it was.
+- **Save** keeps live text, brush strokes and placed images in the local profile. Reopen Artwork
+  with the same export path and file contents to resume. Replacing that export starts a separate
+  document. Keep your base file if you plan to return to the layers.
+- **Export copy** writes a new file under **Artwork** beside the export. PNG combines visible
+  pixels. PSD includes hidden layers and turns each title into a raster layer. Both use 8-bit
+  sRGB. The selection outline and handles stay out of the file. Save separately to edit text later.
+
+Artwork supports up to 24 layers, 50 megapixels and 16,384 pixels per side. A saved document
+can contain up to 64 MB including encoded images. PSD placement reads 8-bit RGB v1 pixel layers
+using raw or RLE compression. Convert groups, effects, masks, type and smart objects to ordinary
+pixel layers in the source editor first. A placed PSD includes its background as an image layer.
+Use sRGB inputs for predictable colour. Very large layers may exceed the device's canvas limits.
+
+| In Artwork | Action |
+|---|---|
+| V, T, P | Move, add type, place a file |
+| B, E, [ and ] | Brush, erase, change brush size |
+| I, Alt + click with Brush | Sample a colour |
+| D, X | Reset to black and white, swap colours |
+| H, Space + drag | Hand, temporarily pan |
+| Ctrl/Cmd + click | Pick the top visible layer under a pixel |
+| Ctrl/Cmd + T, Enter, Escape | Transform, apply, cancel |
+| Arrows, Shift + arrows | Nudge 1 or 10 pixels |
+| Ctrl/Cmd + J, Ctrl/Cmd + Shift + N, Delete | Duplicate, add a paint layer, delete |
+| Ctrl/Cmd + [ or ] | Lower or raise the layer |
+| Ctrl/Cmd + 0, 1, + or − | Fit, 100%, zoom in or out |
+| Ctrl/Cmd + H | Toggle selection edges |
+| Ctrl/Cmd + Z, Ctrl/Cmd + Shift + Z | Undo or redo |
+| Ctrl/Cmd + S, Ctrl/Cmd + Shift + S | Save artwork or export a copy |
+
+Press **?** in Artwork for these keys. A browser or operating system may reserve shortcuts.
+Use the matching buttons in that case. Escape moves focus out of a text field. From the canvas,
+Escape returns to Photo after checking for unsaved changes.
+
+##### Photo controls
 
 A photo with an edit of its own, one marked for review or as failed, and every photo in the review
 queue opens on its edit; the status line gives the reason. Another photo opens on its original with
@@ -608,7 +661,7 @@ the letters in this table. The choice stays in this profile.
 | Ctrl/Cmd + O, Ctrl/Cmd + Shift + O | Open a photo, open a folder |
 | Ctrl/Cmd + S, Ctrl/Cmd + Shift + S | Save the project, open the Export sheet |
 | F, Escape | Toggle Focus, leave the inspection view or close an open panel |
-| Ctrl/Cmd + Shift + N | New adjustment layer. Use **+ Layer** if the browser reserves the keys |
+| Ctrl/Cmd + Shift + N | New adjustment layer. Use **+ Adjust** if the browser reserves the keys |
 | Z, Ctrl/Cmd + 0, Ctrl/Cmd + 1 | Toggle zoom, fit the view, show the preview at 100% |
 | H, Space + drag | Pan at 100%, temporarily pan with the zoomed photo focused |
 | Backslash, Q | Toggle the original, toggle the masks |
@@ -660,9 +713,11 @@ Use **Run AI Edit** to start editing an original. Choosing a preset leaves the c
   detail adjustments to copy. Exposure matching is optional. Other categories and the recipients'
   marks are kept. The source must be exported again after further changes before it can be copied.
 - **Regions**: **Find an object** requests a named concept such as "jacket"; **Choose in photo**
-  picks one on the picture. The list has each found region with its colour and coverage, and a name
-  that was looked for and not found reads "not in this photo": nothing is drawn for it. The selected
-  region stays lit and outlined while the rest of the frame dims, and each found region has a pin on
+  picks one on the picture. The list has each found region with its colour and coverage.
+  Expand a **no mask** row to see why a search failed. The real finder reports its score and
+  area limits before overlaps are resolved. The pin coverage describes the final selection.
+  **Try another name** selects the search text for replacement. **Find** reuses a known result.
+  **Draw oval** lets you mark the area yourself. The selected region stays lit and outlined while the rest of the frame dims, and each found region has a pin on
   the photo. If the centre falls in a gap between objects, the pin moves onto one of them.
   **Show all** (the same as **Masks**) outlines every region. **Mask only** shows the
   selection alone. For the selected region you see its brightness before and after, what AutoEdit

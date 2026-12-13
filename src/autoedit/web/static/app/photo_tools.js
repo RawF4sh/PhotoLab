@@ -13,6 +13,23 @@ const valueText = (op, value) => value === 0 ? 'No added change' : (value > 0 ? 
 
 const pct = x => { const n = (+x || 0) * 100; return (n < 10 && n !== 0 ? n.toFixed(1).replace(/\.0$/, '') : Math.round(n)) + ' %'; };
 
+// A rejected candidate is evidence about a search, never proof of what the photo contains.
+// The areas here are from before overlaps are assigned. The list and pins use the final areas.
+export function missedReason(d) {
+  if (!d) return 'No selection was returned for this name.';
+  if (d.accepted) return 'The detector found a match, but no editable area remains after overlaps and mask corrections.';
+  if (!d.coverage) return 'The detector returned no area for this name.';
+  const reasons = [];
+  const below = (name, value, cut, factor, unit) => {
+    if (!(value < cut)) return;
+    const a = (factor*value).toFixed(3), b = (factor*cut).toFixed(3);
+    reasons.push(name + (a === b ? ' just below ' : ' ' + a + unit + ' below ') + b + unit + '.');
+  };
+  below('Match score',d.score,d.min_score,1,'');
+  below('Area',d.coverage,d.min_coverage,100,'%');
+  return reasons.join(' ') || 'No selection was returned for this name.';
+}
+
 export function createPhotoTools({ path, frame, displayImage, request, alive, onMode, refresh, onMasks, onSelection }) {
   let mode = 'none', selected = '', finding = '', answer = null, definitions = [], objects = [], decoded = new Map();
   let decodeGeneration = 0, sourceReady = false, stroke = null, cropStart = null, cropDraft = null, aspect = 0;
@@ -146,13 +163,20 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
       if (!name || name.length > 120 || /[\x00-\x1f\x7f]/.test(raw) || /^(global|__proto__|constructor|prototype)$/.test(name) || /^(mark:|place:)/.test(name)) {
         note('Use a short object name such as jacket or bouquet. Global, mark and place commands are not object names.'); ui.objectName.focus(); return;
       }
+      const known = objects.find(o => o.name === name);
+      if (known) {
+        if (known.found !== false) choose(name);
+        else if (getPhoto(path).mask_refinements?.[name]?.at(-1)?.mode === 'ignore')
+          note('Restore this mask in the edit stack first.');
+        else retry(known);
+        return;
+      }
       const photo = getPhoto(path), regions = { ...(photo.region_settings || {}) };
       try { checkStepCapacity({ ...photo, region_settings: { ...regions, [name]: {} } }, photo.edit_steps || []); }
       catch (error) { note(error.message); return; }
       selected = name; finding = name; if (!Object.hasOwn(regions, name)) regions[name] = {};
       updatePhoto(path, { region_settings: regions }); setMode('select'); ui.objectName.value = name;
-      if (objects.some(o => o.name === name)) { finding = ''; paintObjectList(); }
-      else note('Finding ' + name + ' in this photo…');
+      note('Finding ' + name + ' in this photo…');
       refresh();
     } } }, el('label', { htmlFor: 'find_object' }, 'Find an object'), el('div', { class: 'editor-find-row' }, ui.objectName, el('button', { type: 'submit', class: 'line' }, 'Find')));
     ui.draw = button('Draw an oval selection', () => {
@@ -209,7 +233,14 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
       ui.regionSliders.append(el('div', { class: 'sl' }, el('div', { class: 'row' }, el('label', { htmlFor: id }, def.name || nice(def.op)), value), input));
     }
   }
+  function retry(object) {
+    ui.objectName.value = object.name;
+    ui.objectName.focus();
+    ui.objectName.select?.();
+    note(nice(object.label || object.name) + ' has no mask. Type another name, then choose Find.');
+  }
   function paintObjectList() {
+    const expanded = new Set(Array.from(ui.objectList.querySelectorAll('details[open]'), d => d.dataset.name));
     ui.objectList.replaceChildren(); rows.clear();
     const colors = colorsOf();
     for (const object of foundObjects()) {
@@ -220,8 +251,17 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
       rows.set(object.name, row); ui.objectList.append(row);
     }
     const ignored = getPhoto(path).mask_refinements || {};
-    for (const object of objects.filter(o => o.found === false && ignored[o.name]?.at(-1)?.mode !== 'ignore'))
-      ui.objectList.append(el('p', { class: 'fine' }, nice(object.label || object.name) + ' · not in this photo'));
+    for (const object of objects.filter(o => o.found === false && ignored[o.name]?.at(-1)?.mode !== 'ignore')) {
+      const name = nice(object.label || object.name);
+      const reason = usingStub() ? 'The demo finder only checks a few object names.' : missedReason(object.detection);
+      ui.objectList.append(el('details', {class:'editor-missed',data:{name:object.name},open:expanded.has(object.name)},
+        el('summary', null, name + ' · no mask'),
+        el('p',{class:'fine'},reason),
+        el('div',{class:'editor-history'},
+          button('Try another name',()=>retry(object),{class:'line','aria-label':'Try another name for '+name}),
+          button('Draw oval',()=>{setMode('mark');note('Drag across the area, then describe the change below the photo.');},
+            {class:'line','aria-label':'Draw an oval instead of '+name}))));
+    }
     const chosen = objects.find(o => o.name === selected);
     ui.draw.hidden = !((selected && chosen?.found === false) || !objects.some(o => o.found !== false));
     if (selected && chosen?.found === false) note(nice(selected) + ' was not found. Try another name or draw an oval selection.');
@@ -235,7 +275,11 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
   // The selected region, from the answer on screen. `masks` is what was rendered there, the user's own changes included.
   function paintRegionInfo() {
     ui.regionInfo.replaceChildren();
-    if (!selected || !foundObjects().some(o => o.name === selected)) return;
+    const match = foundObjects().find(o => o.name === selected);
+    if (!match) return;
+    if (!usingStub() && Number.isFinite(match.detection?.score))
+      ui.regionInfo.append(el('p', {class:'fine'}, 'Detector score ' + match.detection.score.toFixed(3)
+        + ' · Current mask ' + pct(match.coverage) + ' of the photo'));
     const result = answer?.result || {}, lum = list => (list || []).find(r => r.name === selected)?.lum;
     const before = lum(result.region_stats), after = lum(result.post_region_stats);
     if (Number.isFinite(before) && Number.isFinite(after))

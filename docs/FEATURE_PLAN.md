@@ -108,6 +108,9 @@ scenes in the app. Two need the owner: installers, and a Style from your own edi
 | F78 | Safelight: one darkroom workspace | L | built on 2026-12-10; not released; all 16 tickets are done. One project workspace (Projects, Folder, Photo) in place of Automatic edit, the Guided workspace and Photo editor, five screens drawn with real runs on openly licensed photos, a critique, and a map of every 0.3.0 capability: [spec](plans/F78-darkroom-workspace.md) |
 | F79 | Photo keyboard shortcuts | S | landed in 7353630 on 2026-12-13. Optional Photoshop-style preset with local tool key customization and search in F80. [Spec and checks](plans/F79-photo-shortcuts.md) |
 | F80 | Photo workspace and AI editing | L | approved and built locally 2026-12-13. Studio, Compare and Focus, histogram, selection correction, editable adjustment layers and history. [Spec and checks](plans/F80-photo-workspace.md) |
+| F81 | Artwork layers | L | built and checked locally 2026-12-13. Text, placed images, paint, blending and layered PSD on a current export. [Spec and checks](plans/F81-artwork.md) |
+| F82 | Understand a missed selection | S | built and checked locally 2026-12-13. Show detection evidence, reuse a known selection or try a different name. [Spec and checks](plans/F82-selection-misses.md) |
+| F83 | Direct canvas editing | M | built and checked locally 2026-12-13. Transform handles, eyedropper and layer picking. [Spec and checks](plans/F83-canvas-tools.md) |
 
 Size: S is a few files and one short spec; M is a new op or module with its tests; L is a new
 subsystem. Status values: planned, spec, building, checking, done. Two more exist since the
@@ -1254,3 +1257,9 @@ plan said:
 | F70 (2026-12-13) Count project or folder pairs before measurement and skip inactive adjustments | Avoid running inference for a set too small for any scene | `style_check` and `_style_pairs` in tools_jobs.py |
 | F79 Nine editable tool letters with M reserved. Search and reset stay local | Keep user key choices out of projects and exports | `letterTools` in studio.js and `showKeys` in main.js |
 | F80 Reloading Folder in the same tab rechecks its path with the service | Recover completed counts while keeping fresh-session permission checks | `handoffs` in main.js and `loadFolderPath` in folder.js |
+| F81 (2026-12-13) Keep artwork on a locked export, separate from AI adjustments. Use local graphic shortcuts | Preserve the base and reserve letters only inside the workspace | Artwork in Photo |
+| F81 (2026-12-13) Keep live text locally, use browser fonts and an 8-bit sRGB raster layer per title in PSD | Retain editable originals without requiring a font installation | Artwork export |
+| F82 (2026-12-13) Show active score and area limits, offer manual retries and hide demo scores | A missing mask cannot establish that the subject is absent | Regions in photo_tools.js and the preview response |
+| F83 (2026-12-13) Transform around the anchor, then record one change. Sample the local preview without handles | Preserve proportions, undo and the exported base | Artwork canvas |
+| F81 Bound layered documents at 64 MB and raster requests at 96 MB. Accept raw or RLE 8-bit RGB PSD planes | The original limit prevented reuse of a full-size test PSD | Artwork service and art_psd.js |
+| F83 Keep zoom and the two colour swatches local to an Artwork session. Use D to reset and X to swap | Leave Photo and its mask keys unchanged | Artwork tools |

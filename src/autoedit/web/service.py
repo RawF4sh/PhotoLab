@@ -638,6 +638,19 @@ def _edit(image_path: str, opts: dict, configs_dir: str | None, profile: str | N
             "problems": [*pipe.adjust_problems, *photo_problems], "marks": marks, "mark_overlays": mark_overlays}
 
 
+def _selection_info(concept, actual, meta):
+    """Describe the detector before arbitration separately from the mask on screen."""
+    from ..concepts import meta_for
+    rule = meta_for(concept.name, meta)
+    overlay = actual.get(concept.name)
+    return {"name": concept.name, "label": instructions.shown(concept.name).replace("_", " "),
+            "found": overlay is not None, "coverage": overlay["coverage"] if overlay else 0,
+            "alpha": overlay.get("alpha") if overlay else None,
+            "detection": {"score": concept.score, "min_score": rule.min_score,
+                          "coverage": concept.coverage, "min_coverage": rule.min_coverage,
+                          "accepted": concept.present}}
+
+
 def preview(image_path: str, opts: dict, configs_dir: str | None = None, max_px: int = 2560,
             profile: str | None = None) -> dict:
     """Render a single-image before/after preview + the decision sidecar.
@@ -705,9 +718,7 @@ def preview(image_path: str, opts: dict, configs_dir: str | None = None, max_px:
         "preview_edge": edge,
         "coordinate_space": "source" if opts.get("preview_unframed") or geo is None else "framed",
         "source": {"width": r["work"].width, "height": r["work"].height},
-        "objects": [{"name": c.name, "label": instructions.shown(c.name).replace("_", " "), "found": c.name in actual,
-                      "coverage": actual.get(c.name, {}).get("coverage", 0), "alpha": actual.get(c.name, {}).get("alpha")}
-                     for c in r["result"].concepts],
+        "objects": [_selection_info(c, actual, r["pipe"].meta) for c in r["result"].concepts],
         "editor": {"totals": {"global": opts.get("photo_settings") or {}, "regions": opts.get("region_settings") or {}},
                    "clamped": limited, "sliders": [{"op": op, "min": lo, "max": hi, "step": st,
                                   "value": saved_sliders.get(op, 0.0), **lessons._lines(les, "op", op)}

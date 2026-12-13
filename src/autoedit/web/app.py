@@ -52,6 +52,11 @@ def create_app(configs_dir: str | None = None, local_only: bool = True, profile:
             origin = request.headers.get("origin")
             if origin and urlparse(origin).hostname not in _LOCAL_HOSTS:
                 return JSONResponse(status_code=403, content={"error": "cross-origin request blocked", "code": "forbidden"})
+            if request.url.path.startswith("/api/v1/artwork/"):
+                from .artwork import MAX_REQUEST
+                length = request.headers.get("content-length", "")
+                if not re.fullmatch(r"[0-9]{1,9}", length) or int(length) > MAX_REQUEST:
+                    return _err(413, "too_large", "Reduce the artwork size and try again (96 MB limit).")
         return await call_next(request)
 
     def _err(status: int, code: str, message: str) -> JSONResponse:
@@ -210,6 +215,11 @@ def create_app(configs_dir: str | None = None, local_only: bool = True, profile:
             service.approve_root(folder)
             return {"dir": folder}
         return guard(go)
+
+    @api.post("/artwork/{action}")
+    def artwork_document(action: str, payload: dict = Body(...)):
+        from . import artwork
+        return guard(lambda: artwork.handle(action, payload, profile))
 
     @api.get("/thumb")
     def thumb(path: str, px: int = 360):

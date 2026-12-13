@@ -293,3 +293,22 @@ def test_ignored_mask_kept_for_share_check(tmp_path):
     with patch.object(reveal, "report", wraps=reveal.report) as check:
         model.process_one(str(path))
         assert any(r.name == "sky" and r.mask.any() for r in check.call_args.args[0])
+
+
+def test_selection_evidence_is_separate_from_the_visible_mask():
+    from autoedit.contract import DetectedConcept
+    from autoedit.web.service import _selection_info
+
+    rules = {"trees": ConceptMeta("trees", min_score=.61, min_coverage=.04)}
+    candidate = DetectedConcept(name="trees", present=False, score=.51, coverage=.16)
+    missing = _selection_info(candidate, {}, rules)
+    assert not missing["found"] and missing["coverage"] == 0 and missing["alpha"] is None
+    assert missing["detection"] == {"score": .51, "coverage": .16, "min_score": .61,
+                                    "min_coverage": .04, "accepted": False}
+    candidate.score = .72
+    candidate.present = True
+    obscured = _selection_info(candidate, {}, rules)
+    assert not obscured["found"] and obscured["detection"]["accepted"]
+    visible = _selection_info(candidate, {"trees": {"coverage": .05, "alpha": "mask"}}, rules)
+    assert visible["found"] and visible["coverage"] == .05 and visible["alpha"] == "mask"
+    assert visible["detection"]["coverage"] == .16

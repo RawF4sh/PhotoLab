@@ -1,0 +1,100 @@
+/* F81. Keep the canvas and document actions visible while the properties dock scrolls. */
+.art-actions { display:flex; align-items:center; gap:8px; min-width:0; }
+.art-workspace[open] {
+  display:grid; width:100vw; max-width:none; height:100dvh; max-height:none; margin:0;
+  border:0; border-radius:0; background:var(--chrome);
+  grid-template:"head head head" 48px "tools context side" 44px "tools stage side" minmax(0,1fr)
+    "tools foot side" auto / 68px minmax(0,1fr) 314px;
+}
+body:has(.art-workspace[open]) { overflow:hidden; }
+.art-workspace :is(header,footer,.art-context,.art-base) { display:flex; align-items:center; gap:8px; min-width:0; }
+.art-workspace header { grid-area:head; padding:0 12px; border-bottom:1px solid var(--line-2); }
+.art-workspace h1 { font-size:15px; padding-inline:8px 4px; border-left:1px solid var(--line-2); }
+.art-workspace footer { grid-area:foot; border-top:1px solid var(--line); padding:7px 14px; font-size:12px; color:var(--text-2); }
+.art-workspace footer .mono { white-space:nowrap; padding-right:12px; border-right:1px solid var(--line-2); }
+.art-state { margin-left:auto; color:var(--text-2); font-size:12px; }
+.art-file { color:var(--text-2); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.art-message { overflow-wrap:anywhere; }
+.art-message.art-error { color:var(--bad); }
+.art-rail { grid-area:tools; display:flex; flex-direction:column; padding:8px 3px; gap:4px;
+  border-right:1px solid var(--line-2); background:var(--panel); }
+.art-rail button { display:flex; flex-direction:column; justify-content:center; align-items:center;
+  gap:3px; font-size:11px; padding:6px 0; color:var(--text-2); }
+.art-workspace .studio-icon { width:17px; height:17px; flex-shrink:0; }
+.art-workspace button:has(.studio-icon) { display:flex; align-items:center; justify-content:center; padding-inline:6px; }
+.art-workspace button[aria-pressed=true] { background:var(--hover); color:var(--text); border-color:var(--line-2); }
+.art-workspace .art-rail button[aria-pressed=true] .studio-icon { background:var(--accent); }
+.art-context { grid-area:context; border-bottom:1px solid var(--line); padding:0 10px; background:var(--panel); }
+.art-context button { min-height:28px; padding:0 9px; }
+.art-context .art-hint { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.art-context button[aria-label="Artwork shortcuts"] { margin-left:auto; }
+.art-stage { grid-area:stage; min-height:0; min-width:0; display:flex; overflow:auto; background:var(--stage); }
+.art-stage canvas { margin:auto; flex:none; touch-action:none; cursor:move; }
+.art-stage canvas:focus { outline:none; }
+.art-stage canvas[data-tool=brush],.art-stage canvas[data-tool=erase] { cursor:crosshair; }
+.art-stage canvas[data-tool=hand] { cursor:grab; }
+.art-stage canvas[data-tool=hand]:active { cursor:grabbing; }
+.art-workspace aside { grid-area:side; border-left:1px solid var(--line-2); overflow:auto; background:var(--panel); min-height:0; }
+.art-section { padding:12px; display:grid; gap:10px; grid-template-columns:minmax(0,1fr); border-bottom:1px solid var(--line-2); }
+.art-section h2 { font-size:13px; margin-right:auto; }
+.art-section button { min-height:29px; font-size:12px; }
+.art-section .art-actions { gap:5px; }
+.art-section label { display:flex; align-items:center; gap:10px; flex:1; font-size:12px; color:var(--text-2); }
+.art-section :is(select,input[type=text],input[type=number]) { width:0; min-width:56px; flex:1; }
+.art-section input[type=color] { width:32px; height:32px; padding:1px; background:none; border:1px solid var(--line-2); border-radius:4px; cursor:pointer; }
+.art-workspace .art-section textarea { margin:0; min-height:56px; }
+.art-section textarea + .art-actions select { font-size:12px; }
+.art-list { display:grid; gap:2px; max-height:190px; overflow:auto; }
+.art-list:empty { display:none; }
+.art-workspace .art-list button[aria-pressed] { display:flex; align-items:center; justify-content:start; flex:1; min-width:0; gap:9px; height:36px; }
+.art-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.art-list img { width:26px; height:23px; object-fit:contain; }
+.art-list .art-actions { min-width:0; }
+.art-list .art-actions button:first-child { color:var(--text-2); }
+.art-base { color:var(--text-2); padding:3px 7px; font-size:12px; }
+.art-base .fine { margin-left:auto; }
+.art-note { padding:12px; }
+.art-slider { display:grid; grid-template-columns:54px minmax(0,1fr) 48px; align-items:center; gap:8px; color:var(--text-2); font-size:12px; }
+.art-slider output { text-align:right; color:var(--text); }
+.art-workspace dialog { width:min(400px,94vw); overflow:auto; }
+.art-workspace dialog .art-section { gap:16px; padding:20px; border:none; }
+.art-workspace dialog .art-actions { justify-content:space-between; flex-wrap:wrap; }
+.art-workspace kbd { color:var(--text-2); font:12px var(--mono); }
+@media (max-width:880px) {
+  .art-workspace[open] { grid-template-columns:58px minmax(0,1fr) 284px; }
+  .art-hint { display:none; }
+}
+@media (max-width:719px) {
+  .art-workspace[open] {
+    grid-template:"head" 44px "tools" 54px "context" 38px "stage" minmax(0,1fr) "foot" auto "side" min(36dvh,320px) / minmax(0,1fr);
+  }
+  .art-workspace :is(header,footer,.art-context) { padding-inline:6px; gap:4px; }
+  .art-workspace header { font-size:12px; }
+  .art-workspace header :is(button,select) { padding-inline:6px; }
+  .art-workspace :is(h1,.art-file),.art-workspace footer .mono { display:none; }
+  .art-rail { flex-direction:row; border-right:none; padding:3px 6px; border-bottom:1px solid var(--line); }
+  .art-rail button { flex:1; }
+  .art-workspace aside { border-left:none; border-top:1px solid var(--line-2); }
+  .art-workspace footer { font-size:11px; padding-block:5px; }
+  .art-section { padding-block:9px; gap:6px; }
+}
+@media (max-height:540px) and (max-width:719px) {
+  .art-workspace[open] { grid-template:"head head" 42px "tools side" 52px "context side" 36px "stage side" minmax(0,1fr)
+    "foot side" auto / minmax(0,1fr) 258px; }
+}
+.art-stage canvas[data-tool=sample] { cursor:crosshair; }
+.art-values { font-size:12px; margin-right:auto; }
+.art-rail { overflow:auto; }
+@media (max-width:719px) {
+  .art-rail { gap:0; padding-inline:0; }
+  .art-workspace .art-rail button:has(.studio-icon) { padding-inline:3px; font-size:10px; flex:1 0 auto; }
+}
+.art-colors { position:relative; height:72px; flex:none; margin:6px 2px; border-top:1px solid var(--line-2); }
+.art-colors input { width:29px; height:29px; position:absolute; padding:0; border:1px solid var(--text-2); background:var(--panel); cursor:pointer; }
+.art-colors input:first-child { left:6px; top:10px; z-index:1; }
+.art-colors input:nth-child(2) { right:5px; top:24px; }
+.art-colors button { position:absolute; min-height:24px; min-width:24px; padding:0; font-size:15px; }
+.art-colors button:nth-child(3) { right:-1px; top:0; }
+.art-colors button:last-child { bottom:6px; left:1px; }
+@media (max-width:719px) { .art-colors { display:none; } }
+@media (max-width:940px) { .art-context button { padding-inline:5px; } .art-context { gap:3px; padding:0 5px; } }

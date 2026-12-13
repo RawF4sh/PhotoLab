@@ -1,0 +1,138 @@
+"""F81. Exercise the file formats, blending, cache identity and workspace guard."""
+import base64
+import io
+import os
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+from PIL import Image
+
+from autoedit.artwork import Layer, composite
+from autoedit.web import artwork, service
+
+
+def _scene(tmp_path):
+    folder = tmp_path / "AutoEdit Exports"
+    folder.mkdir()
+    base = folder / "view.png"
+    Image.new("RGB", (7, 5), (10, 20, 40)).save(base)
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    service.approve_root(str(folder))
+    return base, str(profile)
+
+
+def _tile(color=(250, 160, 80, 255)):
+    data = io.BytesIO()
+    Image.new("RGBA", (3, 2), color).save(data, "PNG")
+    return "data:image/png;base64," + base64.b64encode(data.getvalue()).decode()
+
+
+def _raster(**changes):
+    return dict({"name": "Title", "visible": True, "opacity": 100, "blend": "normal",
+                 "x": 2, "y": 1, "png": _tile()}, **changes)
+
+
+def test_artwork_blends_alpha_and_offset():
+    base = Image.new("RGB", (6, 4), (64, 128, 192))
+    front = Image.new("RGBA", (2, 2), (192, 64, 128, 255))
+    for effect, expected in {"normal": (192, 64, 128), "multiply": (48, 32, 96),
+                             "screen": (208, 160, 224), "darken": (64, 64, 128),
+                             "lighten": (192, 128, 192), "difference": (128, 64, 64),
+                             "overlay": (96, 65, 192)}.items():
+        rendered = composite(base, [Layer("Layer", front, 1, 2, blend=effect)])
+        assert rendered.getpixel((1, 2)) == expected, effect
+        assert rendered.getpixel((0, 0)) == base.getpixel((0, 0))
+    front.putalpha(128)
+    stack = [Layer("A", front, opacity=128), Layer("B", front, visible=False)]
+    assert composite(base, stack).getpixel((0, 0)) == (96, 112, 176)
+    assert base.getpixel((0, 0)) == (64, 128, 192)
+
+
+def test_artwork_psd_and_png_are_distinct_copies(tmp_path):
+    path, profile = _scene(tmp_path)
+    before = path.read_bytes()
+    payload = {"path": str(path)}
+    info = artwork.handle("open", payload, profile)
+    assert info["width"] == 7 and info["height"] == 5 and not info["layers"]
+    payload.update(digest=info["digest"], layers=[_raster(), _raster(name="Tint", blend="screen",
+                   opacity=45, visible=False, png=_tile((30, 60, 90, 155)))])
+    psd, png, duplicate = [Path(artwork.handle("export", dict(payload, format=fmt), profile)["path"])
+                           for fmt in ("psd", "png", "png")]
+    assert png != duplicate and png.read_bytes() == duplicate.read_bytes()
+    assert png.parent == path.parent / "Artwork" and before == path.read_bytes()
+    with Image.open(psd) as doc, Image.open(png) as flat:
+        assert doc.format == "PSD" and doc.size == (7, 5)
+        assert [layer[0] for layer in doc.layers] == ["Background", "Title", "Tint"]
+        assert doc.layers[1][1:3] == ("RGBA", (2, 1, 5, 3))
+        assert doc.tobytes() == flat.tobytes()
+        assert flat.getpixel((3, 2)) == (250, 160, 80)
+        assert flat.getpixel((0, 2)) == (10, 20, 40)
+    assert b"8BIMscrn\x73\x00\x02\x00" in psd.read_bytes()
+
+
+def test_artwork_drafts_require_matching_export_and_revision(tmp_path):
+    path, profile = _scene(tmp_path)
+    payload = {"path": str(path)}
+    def run(action):
+        return artwork.handle(action, payload, profile)
+    info = run("open")
+    common = dict(x=0, y=3, name="Ink", blend="overlay", opacity=50, angle=33, scale=1, visible=True)
+    layers = [dict(common, kind="image", width=4, src=_tile()),
+              dict(common, kind="text", text="Snow 雪", color="#ffffff", size=20, bold=True,
+                   font="sans", align="center"),
+              dict(common, kind="paint", strokes=[dict(size=4, color="#ff0044", erase=False, points=[[0, 4]])])]
+    payload.update(digest=info["digest"], revision="", layers=layers)
+    saved = run("save")
+    assert saved["revision"] and run("open")["layers"] == layers
+    with pytest.raises(ValueError):
+        run("save")
+    payload["revision"] = saved["revision"]
+    payload["layers"] = []
+    run("save")
+    assert run("open")["layers"] == []
+    Image.new("RGB", (7, 5), "red").save(path)
+    assert not run("open")["revision"]
+    with pytest.raises(ValueError):
+        run("save")
+    payload.update(format="psd", layers=[_raster()])
+    with pytest.raises(ValueError):
+        run("export")
+    assert not (path.parent / "Artwork").exists()
+
+
+def test_artwork_rejects_escape_and_malformed_layers(tmp_path):
+    path, profile = _scene(tmp_path)
+    payload = {"path": str(path)}
+    payload["digest"] = artwork.handle("open", payload, profile)["digest"]
+    with patch.object(service, "_ALLOWED_ROOTS", set()), patch.dict(os.environ, {"AUTOEDIT_ALLOW_ANY_PATH": ""}):
+        for action in ("open", "save", "export"):
+            with pytest.raises(PermissionError):
+                artwork.handle(action, payload, profile)
+    for change in ({"x": -1}, {"y": 4}, {"png": "file:///x"}, {"blend": "unknown"}, {"opacity": 200},
+                   {"visible": "false"}, {"png": "data:image/png;base64,!"}, {"name": "a" * 120}):
+        with pytest.raises(ValueError):
+            artwork.handle("export", dict(payload, layers=[_raster(**change)], format="png"), profile)
+    bad = dict(kind="image", x=1, y=0, name="A", visible=True, opacity=90, scale=1, angle=0,
+               blend="normal", width=20, src="https://example.invalid/image")
+    with pytest.raises(ValueError):
+        artwork.handle("save", dict(payload, layers=[bad], revision=""), profile)
+    with pytest.raises(ValueError):
+        artwork.handle("export", dict(payload, layers=[_raster()], format="../view.png"), profile)
+    assert not (path.parent / "Artwork").exists()
+
+
+def test_artwork_guard_and_local_routes(tmp_path):
+    try:
+        from fastapi.testclient import TestClient
+    except ImportError:
+        return
+    from autoedit.web.app import create_app
+    path, profile = _scene(tmp_path)
+    client = TestClient(create_app(profile=profile), base_url="http://localhost:6100")
+    url = "/api/v1/artwork/open"
+    body = {"path": str(path)}
+    assert client.post(url, json=body, headers={"Origin": "https://example.invalid"}).status_code == 403
+    assert client.post(url, json=body, headers={"Content-length": "200000000"}).status_code == 413
+    assert client.post(url, json=body).json()["width"] == 7

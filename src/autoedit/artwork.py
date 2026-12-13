@@ -1,0 +1,112 @@
+"""F81. Composite explicit artwork copies over an opaque, already rendered photo.
+
+The photo pipeline never imports this module. All operations use 8-bit sRGB, with
+straight alpha on each raster and a separate layer opacity, as in a PSD.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from struct import pack
+from typing import BinaryIO
+
+import numpy as np
+from PIL import Image
+
+BLENDS = {"normal": b"norm", "multiply": b"mul ", "screen": b"scrn",
+          "overlay": b"over", "darken": b"dark", "lighten": b"lite",
+          "difference": b"diff"}
+
+
+@dataclass
+class Layer:
+    name: str
+    image: Image.Image
+    x: int = 0
+    y: int = 0
+    opacity: int = 255
+    blend: str = "normal"
+    visible: bool = True
+
+
+def _blend(mode, dst, src):
+    if mode == "normal":
+        return src
+    if mode == "multiply":
+        return dst * src
+    if mode == "screen":
+        return 1 - (1 - dst) * (1 - src)
+    if mode == "overlay":
+        return np.where(dst <= .5, 2 * dst * src, 1 - 2 * (1 - dst) * (1 - src))
+    if mode == "darken":
+        return np.minimum(dst, src)
+    if mode == "lighten":
+        return np.maximum(dst, src)
+    if mode == "difference":
+        return np.abs(dst - src)
+    raise ValueError("Unsupported blend mode")
+
+
+def composite(base: Image.Image, layers: list[Layer]) -> Image.Image:
+    """Work in short strips, so a full-frame layer needs no frame-sized float arrays."""
+    result = base.copy()
+    for layer in layers:
+        if not layer.visible or not layer.opacity:
+            continue
+        x, y, w, h = layer.x, layer.y, *layer.image.size
+        for top in range(0, h, 128):
+            bottom = min(h, top + 128)
+            box = (x, y + top, x + w, y + bottom)
+            dst = np.asarray(result.crop(box), np.float32) / 255
+            rgba = np.asarray(layer.image.crop((0, top, w, bottom)), np.float32) / 255
+            alpha = rgba[:, :, 3:] * (layer.opacity / 255)
+            mixed = _blend(layer.blend, dst, rgba[:, :, :3])
+            pixels = dst + alpha * (mixed - dst)
+            result.paste(Image.fromarray((np.clip(pixels, 0, 1) * 255 + .5).astype('uint8')), box)
+    return result
+
+
+def _block(data):
+    return pack(">I", len(data)) + data
+
+
+def _record(layer: Layer) -> bytes:
+    im = layer.image
+    ids = (0, 1, 2, -1) if im.mode == 'RGBA' else (0, 1, 2)
+    x, y = layer.x, layer.y
+    rect = pack(">iiiiH", y, x, y + im.height, x + im.width, len(ids))
+    channels = b"".join(pack(">hI", band, 2 + im.width * im.height) for band in ids)
+    flags = pack(">BBBB", layer.opacity, 0, 0 if layer.visible else 2, 0)
+    legacy = layer.name.encode("mac_roman", "replace")[:255]
+    pascal = bytes([len(legacy)]) + legacy
+    unicode = layer.name.encode("utf-16-be")
+    extra = bytes(8) + pascal + bytes(-len(pascal) % 4)
+    extra += b"8BIMluni" + _block(pack(">I", len(unicode) // 2) + unicode)
+    return rect + channels + b"8BIM" + BLENDS[layer.blend] + flags + _block(extra)
+
+
+def write_psd(out: BinaryIO, base: Image.Image, layers: list[Layer], merged: Image.Image, icc: bytes | None):
+    """PSD v1 with independent raw RGB(A) planes and a flattened compatibility image.
+
+    Calculate channel lengths up front. Only one plane at a time is materialized.
+    Records and channel data both run from the background to the front.
+    """
+    stack = [Layer("Background", base), *layers]
+    out.write(b"8BPS" + pack(">H6xHIIHH", 1, 3, base.height, base.width, 8, 3))
+    out.write(_block(b""))  # Color mode data
+    resources = b""
+    if icc:
+        resources = b"8BIM" + pack(">H2x", 1039) + _block(icc) + bytes(len(icc) % 2)
+    out.write(_block(resources))
+    records = pack(">h", len(stack)) + b"".join(map(_record, stack))
+    n = len(records) + sum(len(im.getbands()) * (2 + im.width * im.height)
+                           for im in (layer.image for layer in stack))
+    out.write(pack(">II", 8 + n + n % 2, n + n % 2))
+    out.write(records)
+    for layer in stack:
+        for band in layer.image.getbands():
+            out.write(bytes(2))  # Uncompressed channel
+            out.write(layer.image.getchannel(band).tobytes())
+    out.write(bytes(n % 2 + 4))  # Even layer info, empty global mask
+    out.write(bytes(2))
+    for band in "RGB":
+        out.write(merged.getchannel(band).tobytes())

@@ -1548,8 +1548,23 @@ export const screen = {
       finally { u.exportButton.disabled = false; }
     };
     u.exportSheet = exportSheet;
+    const artworkReady = () => !!file.exported && !file.dirty && !u.exportButton.disabled;
+    u.artwork = async () => {
+      if (me.art || me.openingArt) return;
+      if (!artworkReady()) { exportSheet(true); return; }
+      const path = file.exported;
+      me.openingArt = true;
+      try {
+        const [{openArtwork}, doc] = await Promise.all([import('./artwork.js'), api('/artwork/open', {path})]);
+        if (v !== me) return;
+        if (!artworkReady() || path !== file.exported) { toast('The photo changed. Export it again first.'); return; }
+        me.art = openArtwork({el, api, path, doc, reveal:p => runTool('reveal', {path:p}),
+          onClose:() => { me.art = null; }});
+      } catch (e) { if (v === me) toast(e.message); }
+      finally { me.openingArt = false; }
+    };
     // The AutoEdit preset exports directly. The alternative saves the project separately.
-    function exportSheet() {
+    function exportSheet(forArtwork = false) {
       openSheet('Export this photo', (body, close) => {
         const photo = getPhoto(file.path), fine = u.native.active || !!photo.manual;
         if (!fine && !me.editing) { body.append(el('p', null, 'Nothing to export yet. Run AI Edit or open Fine-tune first.')); return; }
@@ -1557,7 +1572,10 @@ export const screen = {
         const what = fine && !hasLocalStage(photo) ? 'The Fine-tune stage'
           : "AutoEdit's edit with your changes" + (fine ? ' and the Fine-tune stage' : '');
         const current = el('p', { role: 'status' });
-        const paint = () => { current.textContent = exportWord(file); };
+        const paint = () => {
+          current.textContent = exportWord(file);
+          next.textContent = artworkReady() ? 'Open Artwork' : 'Export and open Artwork';
+        };
         // Both exports read the preset: /run-one in its body, Fine-tune's in the options of its full-size ticket.
         const as = el('select', { id: 'photo-export-as', on: { change: () => { state.exportPreset = as.value; folderSettingsChanged();
           // Every photo went out of date with the choice: each is current again when its own export matches. Other edits stay.
@@ -1573,14 +1591,19 @@ export const screen = {
           as.value = state.exportPreset; asField.hidden = false;
         }).catch(e => toast('Settings could not be read: ' + e.message));
         const waiting = el('p', { class: 'fine', role: 'status', hidden: true }, 'Fine-tune is still opening. The export follows when it is ready.');
-        const send = button('Export', async () => {
-          send.disabled = true;
+        const send = button('Export', () => submit(false), { class: forArtwork ? 'line' : 'primary' });
+        const next = button('Open Artwork', () => submit(true), { class: forArtwork ? 'primary' : 'line' });
+        async function submit(art) {
+          if (art && artworkReady()) { close(); u.artwork(); return; }
+          send.disabled = next.disabled = true;
           const done = await u.exportCurrent(() => { waiting.hidden = false; });
-          send.disabled = false; waiting.hidden = true;
-          if (!done || body.isConnected === false) return;
+          send.disabled = next.disabled = false; waiting.hidden = true;
+          if (!done || v !== me || body.isConnected === false) return;
+          if (art && !artworkReady()) { paint(); return; }
           close();
           const note = document.getElementById('toast'); if (note) document.body?.append(note);   // "Saved …" went into the sheet
-        }, { class: 'primary' });
+          if (art) u.artwork();
+        }
         paint();
         body.append(el('p', null, what), asField,
           el('p', { class: 'fine' }, 'Format, size and metadata are in Settings › Output. ',
@@ -1589,7 +1612,8 @@ export const screen = {
             file.exported ? button('Show export', () => runTool('reveal', { path: file.exported }).catch(e => toast(e.message)), { class: 'link' }) : null),
           current,
           photo.manual ? el('p', { class: 'fine' }, 'This photo has Fine-tune work, so it exports from here and not in a folder run.') : '',
-          send, waiting);
+          el('p', {class:'fine'}, 'Artwork uses a finished export for text, paint, placed images and layered PSD.'),
+          el('div', {class:'art-actions'}, send, next), waiting);
       });
     }
     // Light, Crop and Looks are filled when the edit shows.
@@ -1762,10 +1786,14 @@ export const screen = {
     if (!sends(options()) && (hasLocalStage(existing) || state.reviewQueue || file.recipeReview || ['review', 'failed'].includes(file.status))) startEditing();
     selectSection(arrival); me.studio.sync();
   },
-  beforeLeave() { return v?.leavingManual || (v?.u.native?.active ? v.u.native.leave() : null); },
+  beforeLeave() {
+    if (v?.art && !v.art.leave()) return Promise.reject(new Error('Finish or close Artwork first.'));
+    return v?.leavingManual || (v?.u.native?.active ? v.u.native.leave() : null);
+  },
   focus() { if (v && v.u.sidebar.active() !== 'adjust') v.u.frame.focus({ preventScroll: true }); },
   unmount() {
     if (!v) return;
+    v.art?.dispose();
     clearTimeout(v.previewTimer); clearTimeout(v.looksTimer); clearInterval(v.busyTimer);
     for (const f of Object.values(v.flights)) if (f.controller) f.controller.abort();
     v.originalAbort?.abort();

@@ -33,8 +33,20 @@ const paths = {
   zoom:'M10 3a7 7 0 1 0 .01 0M15 15l6 6M10 7v6m-3-3h6',
   stack:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
   lock:'M6 10h12v11H6zM8 10V7a4 4 0 0 1 8 0v3',
+  transform:'M3 3h4v4H3zM17 3h4v4h-4zM17 17h4v4h-4zM3 17h4v4H3zM7 5h10m2 2v10M17 19H7m-2-2V7',
+  sample:'M8 11l5-5 5 5-5 5-5 4H4v-4zM11 4l9 9M15 7l4-4 2 2-4 4',
+  move:'M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3m14-6 3 3-3 3',
+  type:'M4 7V4h16v3M12 4v16m-4 0h8',
+  place:'M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5M16 7a1.5 1.5 0 1 0 .01 0',
+  eye:'M2 12q10-14 20 0-10 14-20 0M12 9a3 3 0 1 0 .01 0',
+  hidden:'M3 3l18 18M8 6q8-3 14 6l-3 3M5 8l-3 4q6 9 15 6',
+  up:'M5 15l7-7 7 7', down:'M5 9l7 7 7-7',
+  duplicate:'M9 9h12v12H9zM6 15H3V3h12v3',
+  trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+  undo:'M3 10l5-5m-5 5 5 5M3 10h12a6 6 0 0 1 6 6v3',
+  redo:'M21 10l-5-5m5 5-5 5m5-5H9a6 6 0 0 0-6 6v3',
 };
-function glyph(el, name) {
+export function glyph(el, name) {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="black" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7" d="' + paths[name] + '"/></svg>';
   return el('span', {class:'studio-icon', 'aria-hidden':'true', style:{maskImage:'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")'}});
 }
@@ -102,9 +114,10 @@ export function createStudio({el, me, space, getPhoto, updatePhoto, openSheet, n
   const inspector = el('div', {class:'studio-inspector'}, ...sections.map(k => side.panel(k)));
   const stack = el('div', {class:'studio-items'});
   const count = el('span', {class:'mono'});
-  const add = btn('+ Layer', () => layer(), {title:'New adjustment layer', 'aria-label':'New adjustment layer'});
+  const add = btn('+ Adjust', () => layer(), {title:'New adjustment layer', 'aria-label':'New adjustment layer'});
+  const artwork = btn('Artwork…', () => u.artwork(), {title:'Text, paint, placed images and layered PSD'});
   const layers = el('section', {class:'studio-stack', 'aria-label':'Edit stack'},
-    el('div', {class:'studio-caption'}, glyph(el,'stack'), 'Edit stack', count, add), stack);
+    el('div', {class:'studio-caption'}, glyph(el,'stack'), 'Edit stack', count, add, artwork), stack);
   let inHistory = false;
   function viewHistory(on) {
     inHistory = on;

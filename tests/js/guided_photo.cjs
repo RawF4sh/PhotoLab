@@ -696,7 +696,10 @@ async function check() {
   files[0].exported = '/out/first.jpg'; files[0].dirty = false;
   files[0].exportedState = JSON.stringify({ ...kept, photo: { sliders: { exposure: 0.9 } } });   // edited after its export
   await button('Export…').fire('click'); await settle();
+  const artAction = () => inside(opened.body).find(n => n.tag === 'button' && /open artwork/i.test(n.textContent));
+  assert.equal(artAction().textContent, 'Open Artwork');
   await choosePreset('web');
+  assert.equal(artAction().textContent, 'Export and open Artwork');
   assert.deepEqual([files[0].dirty, files[1].dirty], [true, true], 'a new choice makes every export out of date');
   await choosePreset('');
   assert.deepEqual([files[0].dirty, files[1].dirty], [true, false], 'chosen back: each photo is current again, unless edited since');
@@ -711,6 +714,18 @@ async function check() {
   release(); await rendering;
   assert.equal(files[1].dirty, true, 'the file written for the old choice is not current for the new one');
   assert.equal(files[1].exportedState.includes('"export":"print"'), false);
+  // Repeat through the new combined action. A stale file must never become the artwork base.
+  manual.exported.gate = new Promise(resolve => { release = resolve; });
+  await button('Export…').fire('click'); await settle();
+  const opening = artAction().fire('click'); await settle();
+  assert.equal(manual.exported.count, 2);
+  await choosePreset('web');
+  release(); await opening;
+  assert.equal(opened.closed,false);
+  assert(files[1].dirty);
+  assert.equal(artAction().textContent,'Export and open Artwork');
+  assert.equal(requests.filter(([route]) => route.startsWith('/artwork/')).length,0);
+
   screen.unmount(); delete routes['./main.js'].state.exportPreset;
   Object.assign(files[0], { exported: undefined, dirty: undefined, exportedState: undefined });
   Object.assign(files[1], { exported: undefined, dirty: undefined, exportedState: undefined }); schema = pending;
@@ -870,6 +885,30 @@ async function check() {
   assert.match(emptyRegions('stub'), /demo/i);
   made.startBrush('add');
   assert.equal(made.mode, 'select', 'a missing region cannot be painted');
+  const {missedReason} = tools.namespace;
+  const criteria = {score:.422, min_score:.45, coverage:.1, min_coverage:.02, accepted:false};
+  assert.match(missedReason(criteria), /0.422 below 0.450/);
+  assert.match(missedReason({...criteria,score:.7,coverage:.01}), /Area 1.000% below 2.000%/);
+  assert.match(missedReason({...criteria,accepted:true}), /overlaps/);
+  assert.match(missedReason({...criteria,coverage:0}), /no area/);
+  assert.match(missedReason({...criteria,score:.44999}), /just below/);
+  const regionTools = () => inside(made.panels[1]);
+  made.acceptPreview({result:{audit:{run_config:{backend:'sam3'}}},objects:[
+    {name:'trees',found:false,detection:criteria}, {name:'sky',found:true,coverage:.42}]});
+  const noWrite = writes.length;
+  const retry = regionTools().find(n=>n['aria-label']==='Try another name for trees');
+  assert(retry);
+  await retry.fire('click');
+  const searchBox=regionTools().find(n=>n.id==='find_object');
+  assert.equal(focused,searchBox);
+  assert.equal(searchBox.value,'trees');
+  const searchForm=regionTools().find(n=>n.class==='editor-find-object');
+  await searchForm.fire('submit');
+  searchBox.value=' SKY ';
+  await searchForm.fire('submit');
+  assert.equal(made.selected,'sky');
+  assert.equal(writes.length,noWrite,'inspecting a miss or finding a known object should never change an edit');
+  made.deselect();
   made.acceptPreview({ objects: [{ name: 'sky', found: true, coverage: .42 }] });
   const list = inside(made.panels[1]).find(n => n['aria-label'] === 'Detected objects');
   await list.children[0].fire('click');

@@ -7,6 +7,12 @@ All notable changes to this project are documented here. Format follows
 
 ### Added
 
+- **Artwork** opens on a current AI or Fine-tune export. Compose editable type, paint and
+  placed images, sample colours, resize and rotate layers, and use seven blend modes. Save
+  locally, export a PNG or layered 8-bit PSD, and place compatible RGB PSD pixel layers.
+- **Regions** explains missing masks using the active score and area limits. A repeated search
+  reuses the selected result without writing an empty adjustment into the project.
+
 - Search the keyboard reference, reassign nine tool letters, check for conflicts or reset the
   Photoshop-style preset. X switches between Brush and Erase. Ctrl/Cmd+D clears the selection.
 - **Tools → Your style → Check pairs** counts candidates before loading a model or saving a Style.

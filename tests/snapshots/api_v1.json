@@ -189,6 +189,13 @@
     "query": [],
     "body": true
   },
+  "POST /api/v1/artwork/{action}": {
+    "path": [
+      "action"
+    ],
+    "query": [],
+    "body": true
+  },
   "POST /api/v1/assist": {
     "path": [],
     "query": [],
