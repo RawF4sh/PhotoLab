@@ -8,7 +8,7 @@ async function check() {
   const requests = [], timers = new Map(), nodes = [], stored = new Map();
   let activePhoto = {sliders:{exposure:0.4}}, timer = 0, projectEvent, onGo, undo, stylesFail = false, narrowChange, destination = '', pointerCapture, previewResult = {}, walkthrough, stepsAnswer, rated = false;
   const toasts = [], writes = [], recipeTabs = [];
-  let opened;
+  let opened, saveSucceeded = true;
   let focused;
   const narrow = { matches: false, addEventListener: (_name, fn) => { narrowChange = fn; }, removeEventListener: () => { narrowChange = null; } };
   const folder = {};   // the Folder's settings, as runOptions merges them
@@ -27,6 +27,7 @@ async function check() {
         const event = { target: this, preventDefault() {}, stopPropagation() {}, ...props };
         for (const fn of events[name] || []) await fn(event);
       }, querySelector() { return null; }, querySelectorAll() { return []; }, get childNodes() { return this.children; }, setPointerCapture(id) { pointerCapture = id; },
+      getContext() { return null; }, scrollIntoView() {},
       focus() { focused = this; }, contains(target) { return target === this; }, getBoundingClientRect() { return { left: 12, top: 8, width: 200, height: 100 }; },
     };
     for (const [key, value] of Object.entries(attrs || {})) {
@@ -53,9 +54,9 @@ async function check() {
     './settings.js': { runOptions: () => ({ ...folder, ...(routes['./main.js'].state.exportPreset ? { export: routes['./main.js'].state.exportPreset } : {}) }), openSettings: noop, row: () => el('div') }, './tools.js': { runTool: noop, looksNode: () => el('div') }, './share.js': { exportsDir: noop },
     './project.js': { getPhoto: () => activePhoto, updatePhoto: (_path, patch) => { writes.push(patch); for (const [key, value] of Object.entries(patch)) if (value === undefined) delete activePhoto[key]; else activePhoto[key] = value; }, undoPhoto: path => undo?.(path),
       redoPhoto: noop, canUndo: () => false, canRedo: () => false,
-      recordManualSave: noop, folderSettingsChanged: () => files.forEach(f => { if (f.exported) f.dirty = true; }), subscribeProject: fn => { projectEvent = fn; return noop; }, persistProject: async () => true },
+      recordManualSave: noop, folderSettingsChanged: () => files.forEach(f => { if (f.exported) f.dirty = true; }), subscribeProject: fn => { projectEvent = fn; return noop; }, persistProject: async () => saveSucceeded },
     './photo_tools.js': { createPhotoTools: ({ onMode }) => ({ panels: Array.from({length:4}, () => el('details')), mode: 'none', setMode(m) { this.mode = m; onMode(m, m !== 'none'); }, detailButton: () => el('button'),
-      acceptPreview: noop, sync: noop, outlineRegions: noop, dispose: noop }) },
+      acceptPreview: noop, imageReady: noop, sync: noop, outlineRegions: noop, dispose: noop }) },
     './presets.js': { recipesContent: (_body, options) => { recipeTabs.push(options); } },
   };
   const module = new vm.SourceTextModule(fs.readFileSync(path.resolve(__dirname, '../../src/autoedit/web/static/app/photo.js'), 'utf8'), { context });
@@ -427,8 +428,10 @@ async function check() {
   doc.querySelector = selector => ({ '#view': root, '#bar': bar, '#sheet': sheet })[selector];
   context.location.hash = '#/start';
   context.history = { replaceState: (_state, _title, hash) => { context.location.hash = hash; } };
+  const pickers = [];
   const shell = {
-    './folder.js': { openFolderDialog: noop, loadFolderPath: noop, loadPhotoPath: noop, dropped: noop,
+    './folder.js': { openFolderDialog: () => pickers.push('folder'), openPhotoDialog: () => pickers.push('photo'),
+      loadFolderPath: noop, loadPhotoPath: noop, dropped: noop,
       folder: { mount: noop }, noteSummary: noop, pendingReceipt: noop, followReceipt: noop },
     './modes.js': { home: { mount: noop } },
     './settings.js': { openSettings: noop, applySurround: noop, applyHelp: noop },
@@ -445,6 +448,15 @@ async function check() {
     await context.window.fire('hashchange'); await settle(); await flush();
   };
   const cloudy = b => b.decider === 'llm' || b.allow_cloud === true;
+  const press = (key, props = {}) => doc.fire('keydown', { key, ...props });
+  await press('o', { ctrlKey: true });
+  router.namespace.state.photoKeys = true;
+  await press('o', { metaKey: true });
+  await press('O', { metaKey: true, shiftKey: true });
+  sheet.open = true; await press('o', { ctrlKey: true }); sheet.open = false;
+  await press('o', { ctrlKey: true, isComposing: true });
+  assert.deepEqual(pickers, ['folder', 'photo', 'folder']);
+  router.namespace.state.photoKeys = false;
   for (const hash of ['#/edit/1', '#/photo/1']) {
     const arrive = async (settings, own) => {
       delete folder.decider; delete folder.allow_cloud; Object.assign(folder, settings);
@@ -462,6 +474,19 @@ async function check() {
     assert(previews().length && previews().every(b => b.decider === 'rules' && b.allow_cloud === false));
     await navigate('#/start');
     await arrive({decider:'llm', allow_cloud:true}, {ai_enabled:true});
+    shared.photoKeys = true;
+    for (const key of ['b', 'c', 'e', 'w', 'q']) await press(key);
+    await press('s', { metaKey: true }); await settle();
+    assert.equal(toasts.at(-1), 'Project saved.');
+    saveSucceeded = false;
+    await press('s', { ctrlKey: true }); await settle();
+    assert.match(toasts.at(-1), /could not be saved/);
+    saveSucceeded = true;
+    assert(!requests.some(([r]) => r === '/run-one'), 'saving the project never exports');
+    await press('S', { ctrlKey: true, shiftKey: true });
+    assert.equal(opened.title, 'Export this photo');
+    assert(!requests.some(([r]) => r === '/run-one'));
+    shared.photoKeys = false;
     for (const name of ['Regions', 'Explain', '☁ Ask\u00a0Gemini', 'Looks']) { await button(name).fire('click'); await flush(); }
     assert.equal(requests.filter(([r]) => r === '/preview' || r === '/variants').length, 0, 'no tool starts a cloud edit');
     await button('AI Edit').fire('click'); await button('Run AI Edit').fire('click'); await flush();
@@ -470,6 +495,43 @@ async function check() {
     await button('Masks').fire('click'); await flush();
     assert.equal(previews().length, 1, 'masks come with the edit');
     await button('Masks').fire('click');
+    shared.photoKeys = true;
+    const canvas = inside(root).find(n => n.class === 'pv-frame');
+    await press('z', { target: { matches: () => true, tagName: 'INPUT' } });
+    await press('z', { target: { isContentEditable: true } });
+    await press('z', { isComposing: true });
+    sheet.open = true; await press('z'); sheet.open = false;
+    assert.equal(button('100%')['aria-pressed'], 'false');
+    const viewport = inside(root).find(n => n.class === 'pv-canvas'), after = canvas.children[1];
+    Object.assign(viewport, { clientWidth: 1000, clientHeight: 600, scrollLeft: 0, scrollTop: 0 });
+    Object.defineProperties(viewport, {
+      scrollWidth: { get: () => Math.max(1000, parseInt(canvas.style.width) || 0) },
+      scrollHeight: { get: () => Math.max(600, parseInt(canvas.style.height) || 0) },
+    });
+    const load = async width => {
+      Object.assign(after, { naturalWidth: width, naturalHeight: width / 2 });
+      await after.fire('load');
+    };
+    await load(640);
+    await press('1', { ctrlKey: true }); await press('1', { ctrlKey: true });
+    assert.equal(button('100%')['aria-pressed'], 'true');
+    await load(2560);
+    assert.equal(viewport.scrollLeft, 780, '100% stays centred when the quick preview sharpens');
+    assert.equal(viewport.scrollTop, 340);
+    viewport.scrollLeft = 500;
+    await load(640); await load(2560);
+    assert.equal(viewport.scrollLeft, 500, 'a small interim preview preserves where the user panned');
+    await press('0', { metaKey: true });
+    assert.equal(button('100%')['aria-pressed'], 'false');
+    await press('h'); assert.equal(button('100%')['aria-pressed'], 'true');
+    await press('z'); assert.equal(button('100%')['aria-pressed'], 'false');
+    await press('\\'); assert.equal(canvas.dataset.showing, 'before');
+    await press('\\'); assert.equal(canvas.dataset.showing, 'after');
+    await press('q'); assert.equal(button('Masks')['aria-pressed'], 'true');
+    await press('q', { repeat: true }); assert.equal(button('Masks')['aria-pressed'], 'true');
+    await press('c'); assert(open('Crop'));
+    await press('w'); assert(open('Regions'));
+    shared.photoKeys = false;
     await navigate('#/start');
   }
   // Consent is the pair: LLM without "Allow cloud refine" says rules, so the server's own switch cannot send.
@@ -723,6 +785,25 @@ async function check() {
   };
   assert.match(emptyRegions('sam3'), /try another name/i);
   assert.match(emptyRegions('stub'), /demo/i);
+  made.startBrush('add');
+  assert.equal(made.mode, 'select', 'a missing region cannot be painted');
+  made.acceptPreview({ objects: [{ name: 'sky', found: true, coverage: .42 }] });
+  const list = inside(made.panels[1]).find(n => n['aria-label'] === 'Detected objects');
+  await list.children[0].fire('click');
+  const radius = inside(made.panels[1]).find(n => n['aria-label'] === 'Brush size');
+  const originalSize = +radius.value;
+  const sizeLabel = inside(made.panels[1]).find(n => n.children?.includes(radius)).children[0].children[1];
+  assert.equal(sizeLabel.textContent, (100 * originalSize).toFixed(1) + '%');
+  made.resizeBrush(1); assert.equal(+radius.value, originalSize, 'only active brushes resize');
+  made.startBrush('add'); assert.equal(made.mode, 'add');
+  made.resizeBrush(1); assert(+radius.value > originalSize);
+  made.resizeBrush(-1); assert.equal(+radius.value, originalSize);
+  made.startBrush('subtract'); assert.equal(made.mode, 'subtract');
+  for (let i = 0; i < 50; i++) made.resizeBrush(-1);
+  assert.equal(+radius.value, +radius.min);
+  for (let i = 0; i < 50; i++) made.resizeBrush(1);
+  assert.equal(+radius.value, +radius.max);
+  assert.equal(sizeLabel.textContent, '20.0%');
   const panel = made.panels[3], parts = () => inside(panel);
   const missing = () => parts().find(n => n.tag === 'p' && (String(n.textContent).startsWith('To ask') || String(n.children[0]).startsWith('To ask')));
   const key = parts().find(n => n.id === 'gemini-session-key'), tick = parts().find(n => n.type === 'checkbox');

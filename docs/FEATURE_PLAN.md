@@ -43,7 +43,7 @@ scenes in the app. Two need the owner: installers, and a Style from your own edi
 | F13 | Settings schema | S | done |
 | F14 | Model manager | M | done; a real download was not made in the unattended run |
 | F15 | API contract | S | done |
-| F16 | More input formats | S | done for AVIF; HEIC needs one check with `pillow-heif` installed |
+| F16 | More input formats | S | done. Verified HEIC and HEIF input through JPEG export with the optional reader on 2026-12-13. [Result](plans/F16-input-formats.md) |
 | F17 | LLM path refresh | S | done as code; one real call with the owner's key is open |
 | F18 | Shaped light: gradients, ovals, a sun glow | M | done; the automatic glow is off by default |
 | F19 | Follow-up edits | M | done |
@@ -106,6 +106,8 @@ scenes in the app. Two need the owner: installers, and a Style from your own edi
 | F76 | Typed amounts and positions in an instruction | M | closed 2026-12-07: "by 20 %", "+1 stop", "by half a stop" take the place of the verb's step, under the same ceilings; "the left tree" picks one of the things SAM 3 finds. Checked with SAM 3 on three public photos. [spec](plans/F76-typed-amounts-and-positions.md) |
 | F77 | One render path for the evaluation tools | M | closed 2026-12-07: a blind sheet and a calibration round show the grain and the straightening an export gets, and `tone_report.py` reads the folder of `autoedit run` or of the app. [spec](plans/F77-one-render-path-for-the-evaluation-tools.md) |
 | F78 | Safelight: one darkroom workspace | L | built on 2026-12-10; not released; all 16 tickets are done. One project workspace (Projects, Folder, Photo) in place of Automatic edit, the Guided workspace and Photo editor, five screens drawn with real runs on openly licensed photos, a critique, and a map of every 0.3.0 capability: [spec](plans/F78-darkroom-workspace.md) |
+| F79 | Photo keyboard shortcuts | S | done locally on 2026-12-13. Optional Photoshop-style preset for the existing editor. [Spec and checks](plans/F79-photo-shortcuts.md) |
+| F80 | Photo workspace and AI editing | L | proposed. Studio, Compare and Focus layouts await review. [Spec](plans/F80-photo-workspace.md) |
 
 Size: S is a few files and one short spec; M is a new op or module with its tests; L is a new
 subsystem. Status values: planned, spec, building, checking, done. Two more exist since the
@@ -1194,7 +1196,6 @@ Things only the owner can do, left open by the unattended run:
 - Vote in the two blind galleries (`out-features/galleries/HOW_TO_VOTE.txt`).
 - Calibrate a personal look on your own photos (`autoedit calibrate`) and blind-test it against
   `natural`.
-- `pip install pillow-heif` and run the tests once, to verify HEIC input for real.
 - One real `autoedit models download` through the gated Hugging Face flow.
 - One real run of the LLM path with your own key (F17).
 

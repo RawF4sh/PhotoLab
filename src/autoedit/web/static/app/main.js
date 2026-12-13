@@ -1,5 +1,5 @@
 // The shell: helpers, shared state, hash router, sheets, toast, keys. No framework; text is never parsed as markup.
-import { openFolderDialog, loadFolderPath, loadPhotoPath, dropped, folder, noteSummary, pendingReceipt, followReceipt } from './folder.js';
+import { openFolderDialog, openPhotoDialog, loadFolderPath, loadPhotoPath, dropped, folder, noteSummary, pendingReceipt, followReceipt } from './folder.js';
 import { home } from './modes.js';
 import { screen as photo } from './photo.js';
 import { openSettings, applySurround, applyHelp } from './settings.js';
@@ -17,6 +17,7 @@ export const store = {
 export const state = {
   dir: '', files: [], look: '', genre: '', strength: null, runText: '', exportPreset: '', folderSliders: {}, lastPhoto: 0,
   finder: store.get('finder', 'auto'), settings: store.get('settings', {}), job: null,
+  photoKeys: store.get('photoKeys', false) === true,
 };
 
 // Older settings sheets could store a manually entered key. Keys are session-only now;
@@ -191,21 +192,49 @@ async function render() {
 }
 
 /* ---- keys ------------------------------------------------------------------------------------ */
-function showKeys() {
-  openSheet('Keys', body => body.append(el('div', { class: 'keys' },
-    ...[['Ctrl/Cmd + O', 'Open a folder'], ['← →', 'Previous or next photo'], ['Enter', 'Open the photo, or send what you typed'],
-      ['Esc', 'Back, or cancel a mark'], ['B (hold)', 'Show the original'], ['M', 'Mark an oval'],
-      ['Enter on the photo (Mark on)', 'Place an oval: arrows move it, Shift + arrows resize'],
-      ['Shift + click a checkbox', 'Select a range of photos'], ['Arrows while cropping', 'Move the crop, or hold Shift to resize it'],
-      ['Ctrl/Cmd + S', 'Export this photo'], ['Ctrl/Cmd + Enter', 'Edit the ticked photos, or all when none is ticked (not while one photo is shown)'], ['?', 'This list']]
-      .flatMap(([k, v]) => [el('kbd', null, k), el('span', null, v)]))));
+export function showKeys() {
+  openSheet('Keyboard shortcuts', body => {
+    const preset = el('select', { id: 'shortcut-preset' },
+      el('option', { value: 'autoedit' }, 'AutoEdit'), el('option', { value: 'photo' }, 'Photoshop-style'));
+    preset.value = state.photoKeys ? 'photo' : 'autoedit';
+    const list = el('div', { class: 'keys' });
+    function paint() {
+      const keys = state.photoKeys
+        ? [['Ctrl/Cmd + O', 'Open a photo'], ['Ctrl/Cmd + Shift + O', 'Open a folder'],
+          ['Ctrl/Cmd + S', 'Save the project'], ['Ctrl/Cmd + Shift + S', 'Open Export…'],
+          ['Z', 'Switch between Fit and 100%'], ['Ctrl/Cmd + 0 / 1', 'Fit / 100% of the preview'],
+          ['H', 'Pan at 100%'], ['Space + drag', 'Pan temporarily on the zoomed photo'],
+          ['\\', 'Switch between original and edited'], ['C', 'Draw a crop'], ['W', 'Select a region'],
+          ['B / E', 'Add to / subtract from the selected mask'], ['[ / ]', 'Shrink / enlarge the brush'], ['Q', 'Toggle masks']]
+        : [['Ctrl/Cmd + O', 'Open a folder'], ['Ctrl/Cmd + S', 'Export this photo'], ['B (hold)', 'Show the original']];
+      keys.push(['Ctrl/Cmd + Z', 'Undo a photo change'], ['Ctrl/Cmd + Shift + Z', 'Redo a photo change'],
+        ['M', 'Mark an oval'], ['Enter on the photo', 'Place an oval with Mark on. Move it with the arrows, resize with Shift + arrows.'],
+        ['Arrows in Crop', 'Move the crop. Hold Shift to resize.'], ['← →', 'Previous or next photo'],
+        ['Enter', 'Open the photo or send what you typed'], ['Shift + click', 'Select a range of checkboxes'],
+        ['Ctrl/Cmd + Enter', 'In Folder, edit the ticked photos or all when none are ticked'],
+        ['Esc', 'Cancel the current tool or go back'], ['?', 'Keyboard shortcuts']);
+      list.replaceChildren(...keys.flatMap(([k, v]) => [el('kbd', null, k), el('span', null, v)]));
+    }
+    preset.addEventListener('change', () => {
+      state.photoKeys = preset.value === 'photo';
+      store.set('photoKeys', state.photoKeys);
+      paint();
+    });
+    paint();
+    body.append(el('section', null, el('label', { htmlFor: preset.id }, 'Shortcut preset'), preset,
+      el('small', null, 'Photo tools work after the edit opens. Fine-tune uses its own keys inside the editor.')), list);
+  });
 }
-const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox';
+const typing = e => e.target.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox');
 
 document.addEventListener('keydown', e => {
-  if ($('#sheet').open) return;   // a sheet handles Esc itself
+  if ($('#sheet').open || e.defaultPrevented || e.isComposing) return;
   const mod = e.metaKey || e.ctrlKey;
-  if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); openFolderDialog(); return; }
+  if (mod && !e.altKey && e.key.toLowerCase() === 'o') {
+    e.preventDefault();
+    if (!e.repeat) (state.photoKeys && !e.shiftKey ? openPhotoDialog : openFolderDialog)();
+    return;
+  }
   if (current && current.key && current.key(e)) return;
   if (typing(e)) { if (e.key === 'Escape') e.target.blur(); return; }
   if (e.key === '?') showKeys();

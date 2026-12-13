@@ -1,5 +1,5 @@
 // Settings sheet, drawn from GET /settings/schema. A new key in the schema gets a control with no change here.
-import { el, api, store, state, getSchema, openSheet, toast } from './main.js';
+import { el, api, store, state, getSchema, openSheet, showKeys, toast } from './main.js';
 import { runTool } from './tools.js';
 import { setupSteps } from './workflow.js';
 import { folderSettingsChanged } from './project.js';
@@ -114,6 +114,7 @@ function appearanceSection() {
   stage.value = surround();
   return el('section', null, el('h3', null, 'Appearance'),
     el('label', { htmlFor: 'surround' }, 'Photo surround'), stage,
+    el('button', { type: 'button', class: 'line', on: { click: showKeys } }, 'Keyboard shortcuts…'),
     el('label', null, el('input', { type: 'checkbox', checked: !!store.get('labels', false),
       on: { change: e => store.set('labels', e.target.checked) } }), ' Save photo ratings for training'),
     el('label', null, el('input', { type: 'checkbox', checked: !!store.get('help', false),

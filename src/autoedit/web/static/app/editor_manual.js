@@ -81,6 +81,10 @@ export function createManualPanel({el, path, getStage, saveProject, onSaved, onE
     onSaved(detail.manual);
     if (signature) signature = JSON.stringify({...JSON.parse(signature), manual:detail.manual?.sha256 || null});
   });
+  async function flush() {
+    if (host().busy) throw Error('Wait for the editor action to finish.');
+    await host().flush();
+  }
   return {
     frame, status,
     async activate() {
@@ -88,13 +92,15 @@ export function createManualPanel({el, path, getStage, saveProject, onSaved, onE
       if (!frame.getAttribute('src')) frame.src = '/editor/panel/';
       try { await render(); } catch (error) { failed(error); throw error; }
     },
+    async save() {
+      if (pending) await pending;
+      if (!active || !ready || !signature || !shown) throw Error('Open Fine-tune fully before saving.');
+      await flush();
+    },
     async leave() {
       drop('Fine-tune was closed before it was ready.');
       if (pending) await pending.catch(() => {});
-      if (ready && signature) {
-        if (host().busy) throw Error('Wait for the editor action to finish.');
-        await host().flush();
-      }
+      if (ready && signature) await flush();
       active = false; display(shown);
     },
     exportPhoto, get active() { return active; }

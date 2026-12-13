@@ -67,6 +67,8 @@
 .editor-source-overlay { overflow: hidden; }
 .pv-frame.source-tool, .pv-canvas.zoomed .pv-frame.source-tool { cursor: crosshair; }
 .pv-frame.brush-tool { cursor: crosshair; }
+.pv-canvas.zoomed .pv-frame.temporary-pan { cursor: grab; }
+.pv-canvas.zoomed .pv-frame.temporary-pan:active { cursor: grabbing; }
 .editor-crop-edges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
 .editor-crop-edges label { display: flex; flex-direction: column; gap: var(--sp-1); }
 .editor-crop-edges input { width: 100%; min-width: 0; }

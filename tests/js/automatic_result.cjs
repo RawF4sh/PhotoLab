@@ -158,6 +158,38 @@ async function open(saved, job, listed = [], presets = './presets.js', session =
   // After a reload the saved project and the finished run's record bring the run back; the newer export wins
   // over the older one of the same name at the top of AutoEdit Exports.
   const session = storage(), top = dir + '/AutoEdit Exports';
+  // Photo and Fine-tune can save another format after a JPEG. On reopen the grid, Show export
+  // and the next project save must all refer to that exact file, even on Windows.
+  {
+    const webp = top + '/webp', out = (webp + '/a.webp').replaceAll('/', '\\');
+    const project = { version: 1, folder: { exportPreset: 'webp' }, photos: {}, files: {
+      [at('a.jpg')]: { out, dirty: false, status: 'finished', sceneUsed: 'landscape' },
+      [at('b.jpg')]: { out: webp + '/b.webp', dirty: false, status: 'finished' },
+      [at('c.jpg')]: { out: webp + '/c.webp', dirty: false, status: 'finished' },
+      [at('d.jpg')]: { out: top + '/web/large/d_web.jpg', status: 'finished' },
+      [at('e.jpg')]: { out: top + '/../other/e.jpg', status: 'finished' },
+    } };
+    const root = ['a.jpg', 'b.jpg', 'd.jpg'], folders = [];
+    const preset = await open(project, folderRun, asked => {
+      folders.push(asked);
+      return asked === top ? root : asked === webp ? ['a.webp'] : ['d_web.jpg'];
+    });
+    assert.deepEqual(folders.sort(), [top, top + '/web/large', webp], 'read each export folder once and stay in the export tree');
+    assert.equal(preset.state.files[3].exported, top + '/web/large/d_web.jpg');
+    const [a, b, c] = preset.state.files;
+    assert.deepEqual([a.exported, a.dirty, a.sceneUsed], [out, false, 'landscape']);
+    assert.deepEqual([b.exported, b.dirty], [top + '/b.jpg', true], 'an older JPEG is not the missing WebP');
+    assert.deepEqual([c.exported, c.status], [undefined, ''], 'no file left to show');
+    await preset.project.persistProject();
+    const files = preset.posts.filter(([route]) => route === '/project').at(-1)[1].project.files;
+    assert.equal(files[at('a.jpg')].out, out);
+    assert.equal(files[at('c.jpg')].out, undefined);
+    const offline = await open(project, folderRun, asked => {
+      if (asked === webp) throw Error('Could not read the folder');
+      return root;
+    });
+    assert.equal(offline.state.files[0].exported, out, 'a failed listing is not a missing export');
+  }
   const first = await open(null, folderRun, [], './presets.js', session);
   first.folder.followJob(snapshot);
   await first.project.persistProject();

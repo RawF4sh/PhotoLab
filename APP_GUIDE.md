@@ -491,7 +491,10 @@ click) opens it, and Esc clears the selection while the panel shows that photo. 
 - **Choose a recipe…** and **Plan a mixed folder**.
 - **Consistency** and **Same white balance**, as in Settings › Batch.
 - **Export as** sets the folder's preset (format, size, name, subfolder). Changing it marks
-  earlier exports as changed, including a companion JPEG hidden behind its RAW.
+  earlier exports as changed, including a companion JPEG hidden behind its RAW. When you reopen
+  a folder, **Edited** and **Show export** use the file saved for that photo, including one in a
+  preset subfolder. If that file is gone, an older copy found in the main export folder is
+  marked as changed. A RAW and its companion JPEG never borrow each other's exports.
 
 **N ticked** has **Set scene**, the recipes, **Edit N photos** and **Clear**.
 
@@ -559,9 +562,27 @@ queue opens on its edit; the status line gives the reason. Another photo opens o
 arrival: **Run AI Edit** does, so browsing sends nothing, and Regions, Light, Crop, Looks, Explain and
 Ask Gemini wait for it.
 
+Press **?** outside a text field or choose **Settings → Keyboard shortcuts…** to switch
+presets. **AutoEdit** keeps the original keys. **Photoshop-style** applies in this browser or
+desktop profile. It leaves Fine-tune's embedded editor with its own keys.
+
+| Photoshop-style keys | Action |
+|---|---|
+| Ctrl/Cmd + O, Ctrl/Cmd + Shift + O | Open a photo, open a folder |
+| Ctrl/Cmd + S, Ctrl/Cmd + Shift + S | Save the project, open the Export sheet |
+| Z, Ctrl/Cmd + 0, Ctrl/Cmd + 1 | Toggle zoom, fit the view, show the preview at 100% |
+| H, Space + drag | Pan at 100%, temporarily pan with the zoomed photo focused |
+| Backslash, Q | Toggle the original, toggle the masks |
+| C, W | Draw a crop, select a region in the photo |
+| B, E | Add to or subtract from a selected mask |
+| [ and ] | Shrink or enlarge the active brush |
+| Ctrl/Cmd + Z, Ctrl/Cmd + Shift + Z | Undo, redo |
+
+Use **Run AI Edit** to start editing an original. Choosing a preset leaves the current edit alone.
+
 - A quick preview arrives first, followed by a sharp one (up to 2560 pixels). Above the photo choose
   **Edited**, **Before / after** (drag across the image or use the divider's arrow keys; Home and
-  End show the full after and before images) or **Original**. **Hold the photo or press B** to see
+  End show the full after and before images) or **Original**. Hold the photo or hold **B** with the AutoEdit preset to see
   the original for a moment. **Masks** shows the regions that were found. **100%** shows one preview
   pixel per screen pixel; drag to pan. **Full resolution…** renders matching original and edited
   crops at native resolution, with framing and finishing; export resizing and lossy encoding are
@@ -675,8 +696,8 @@ Ask Gemini wait for it.
   an area. If the thing is not found, nothing is applied and the chip says so. Without SAM 3 every
   mark is an area.
 - **Export…** opens a sheet that says what will be exported, **Export as** (the folder's preset),
-  where it goes and whether the last export is current; its **Export** button does it. Ctrl/Cmd + S
-  exports at once. The full-size result goes into AutoEdit Exports: through Fine-tune when the photo
+  where it goes and whether the last export is current. Its **Export** button writes the file.
+  With the AutoEdit preset, Ctrl/Cmd + S exports at once. The full-size result goes into AutoEdit Exports: through Fine-tune when the photo
   has Fine-tune work (the sidecar records changed controls, masks and retouched spots), else the edit
   that is showing. **Show export** reveals the file. `autoedit run`,
   `autoedit adjust` and folder runs direct photos with Fine-tune work here for export.

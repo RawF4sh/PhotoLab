@@ -39,6 +39,21 @@ async function panel(options = {}) {
 }
 
 (async () => {
+  const edit = await panel();
+  let saves = 0;
+  edit.host.flush = async () => { saves++; };
+  await edit.made.activate();
+  await assert.rejects(edit.made.save(), /Open Fine-tune/);
+  await edit.made.frame.fire('manual-ready');
+  edit.host.busy = true;
+  await assert.rejects(edit.made.save(), /finish/);
+  edit.host.busy = false;
+  await edit.made.save();
+  assert.equal(saves, 1);
+  assert(edit.made.active, 'saving keeps the editor open');
+  assert.deepEqual(edit.log.exports, [], 'saving never exports pixels');
+  edit.host.flush = async () => { throw Error('Disk full'); };
+  await assert.rejects(edit.made.save(), /Disk full/);
   // 2: a pick made while Fine-tune is still opening is the stage that is exported.
   let t = await panel({ holdOpen: true });
   await t.made.activate().catch(() => {});

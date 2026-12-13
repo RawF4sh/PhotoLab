@@ -203,6 +203,19 @@ async function fixture({ hash = '#/start', session = {}, gone = false, ended = f
     assert.equal(outputOf(jpeg), fromRaw ? undefined : out, 'opening the folder keeps the companion export separate');
   }
 
+  // A missing export of the companion cannot fall back to the RAW's same-stem JPEG.
+  {
+    const pair = await fixture({ listed: ['first.jpg'] });
+    const jpeg = pair.folderPath + '/first.jpg', top = pair.folderPath + '/AutoEdit Exports';
+    pair.saved.files[pair.folderPath + '/first.dng'] = { out: top + '/first.jpg', status: 'finished' };
+    pair.saved.files[jpeg] = { out: top + '/webp/first.webp', status: 'finished' };
+    pair.pick(pair.folderPath);
+    await pair.folder.loadFolderPath(pair.folderPath, { photo: jpeg });
+    await pair.button('Choose folder').click(); await settle();
+    assert.equal(pair.main.state.files[0].exported, top + '/first.jpg');
+    assert.equal(pair.main.state.files.find(f => f.path === jpeg).exported, undefined);
+  }
+
   // A folder preset applies to the companion even when only its RAW has a tile.
   {
     const pair = await fixture({ listed: ['first.jpg'] });

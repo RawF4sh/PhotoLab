@@ -62,7 +62,8 @@ async function open(saved, job, listed = [], presets = './presets.js') {
     setTimeout: () => 0, clearTimeout() {}, console,
     EventSource: class { addEventListener() {} close() {} },
     fetch: async (url, opts = {}) => {
-      const route = new URL(url, 'http://localhost').pathname.replace('/api/v1', '');
+      const request = new URL(url, 'http://localhost');
+      const route = request.pathname.replace('/api/v1', '');
       if (opts.method === 'POST') posts.push([route, JSON.parse(opts.body)]);
       if (route === '/groups') { if (groupsGate) await groupsGate; return answer(names.map(pixel => ({ pixel }))); }
       if (route === '/project') return answer(opts.method === 'POST' ? { saved: true } : { project: saved || null });
@@ -73,7 +74,8 @@ async function open(saved, job, listed = [], presets = './presets.js') {
       if (route === '/local-styles') return answer({ styles: [{ id: 'standard', label: 'Simple' }, { id: 'auto', label: 'Auto' }] });
       if (route === '/why') return answer({ lines: ['sky: luma 0.56 → 0.69'], confidence: 0.82, review_reason: '',
         regions: [{ name: 'sky', coverage: 0.4, lum: 0.56, lum_after: 0.69 }], missing: ['skin'] });
-      return answer(route === '/list' ? listed : []);   // the exports folder; /genres
+      if (route === '/list' && request.searchParams.get('dir') === dir + '/AutoEdit Exports') return answer(listed);
+      return answer([]);   // empty export subfolders and /genres
     },
   });
   const node = () => new Element('div');

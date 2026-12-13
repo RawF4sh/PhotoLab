@@ -141,8 +141,9 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
     ui.showAll = button('Show all', () => onMasks?.(), { class: 'line', 'aria-pressed': 'false' });
     ui.regionInfo = el('div', { class: 'editor-region-info' });
     ui.radius = el('input', { type: 'range', min: .002, max: .2, step: .002, value: .035, 'aria-label': 'Brush size' });
-    ui.radiusValue = el('output', { class: 'num' }, '3.5%');
-    ui.radius.addEventListener('input', () => { ui.radiusValue.textContent = (+ui.radius.value * 100).toFixed(1) + '%'; });
+    ui.radiusValue = el('output', { class: 'num' });
+    showRadius();
+    ui.radius.addEventListener('input', showRadius);
     ui.regionSliders = el('div', { class: 'sliders' });
     ui.regionTitle = el('h3', null, 'Choose an object');
     ui.regionControls = {};
@@ -160,6 +161,7 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
       el('p', { class: 'fine' }, 'Brushes correct the selection on the uncropped frame. A found region is never widened by guesswork.'));
     return ui.objectSection;
   }
+  function showRadius() { ui.radiusValue.textContent = (+ui.radius.value * 100).toFixed(1) + '%'; }
   const markYours = (input, value) => { for (const n of [input, value]) n.classList.toggle('yours', +input.value !== 0); };
   function regionControls() {
     if (!definitions.length || ui.regionSliders.childNodes.length) return;
@@ -530,6 +532,21 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
   resized?.observe(frame);
   return {
     panels, sourceNote: ui.sourceNote, acceptPreview, sync, setMode, sourceMode, outlineRegions,
+    get drawing() { return !!(stroke || cropStart); },
+    startBrush(next) {
+      if (ui.add.disabled) {
+        setMode('select');
+        note('Select a detected region before using a brush.');
+        return;
+      }
+      setMode(next);
+      ui.radius.scrollIntoView({ block: 'nearest' });
+    },
+    resizeBrush(direction) {
+      if (mode !== 'add' && mode !== 'subtract') return;
+      ui.radius.value = clamp(round(+ui.radius.value + direction * 3 * ui.radius.step), +ui.radius.min, +ui.radius.max);
+      showRadius();
+    },
     showMasks(on, open) { showAll = !!on; regionsOpen = !!open; ui.showAll.setAttribute('aria-pressed', String(showAll)); paintSelection(); },
     openObjects() {
       setMode('select');

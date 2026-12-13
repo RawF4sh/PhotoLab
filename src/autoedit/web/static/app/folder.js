@@ -69,6 +69,46 @@ export function pendingReceipt() {
 }
 
 /* ---- opening a folder ------------------------------------------------------------------------ */
+// The project can use a different spelling of the source folder. Rebuild only the part
+// under this folder's AutoEdit Exports, including preset subfolders and automatic runs.
+function exportFolder(output, path) {
+  if (!path) return output;
+  const parts = path.split(/[\\/]/).slice(0, -1);
+  const root = parts.lastIndexOf('AutoEdit Exports'), sub = parts.slice(root + 1);
+  if (root < 0 || sub.some(p => !p || p === '.' || p === '..')) return null;
+  return sub.length ? joinPath(output, sub.join('/')) : output;
+}
+
+async function findExports(files, output) {
+  const dirs = new Set([output, ...files.map(f => exportFolder(output, f.exported)).filter(Boolean)]);
+  const listed = new Map();
+  await Promise.all([...dirs].map(async dir => {
+    try { listed.set(dir, new Set(await api('/list?dir=' + encodeURIComponent(dir)))); }
+    catch (_) { /* An unreadable folder tells us nothing about its saved exports. */ }
+  }));
+  const done = new Map(Array.from(listed.get(output) || [], name => [stemOf(name), joinPath(output, name)]));
+  for (const f of files) {
+    if (f.rev || f.exportedState) continue;   // a batch or Photo exported while we were looking
+    const names = listed.get(exportFolder(output, f.exported));
+    if (!names) continue;
+    if (f.exported && names.has(baseName(f.exported))) {
+      if (!f.status) f.status = 'finished';
+      continue;
+    }
+    // A pair shares a stem. Only the source-specific record can say which one made an export.
+    const paired = f.companion || (f.isRaw && f.thumb !== f.path);
+    const other = paired ? undefined : done.get(stemOf(f.name));
+    if (!f.exported && !other) continue;
+    if (f.exported) {
+      noteScene(f); keepRun(f, {}, false);
+      if (f.status !== 'failed') { f.status = ''; delete f.error; }
+      f.dirty = !!other;   // the older file cannot stand in for the missing edit
+    }
+    f.exported = other;
+    if (other && !f.status) f.status = 'finished';
+  }
+}
+
 export async function loadFolderPath(path, { photo } = {}) {
   if (running() || state.starting) {   // a started batch keeps its folder; ponytail: no background handle, so refuse instead of losing Pause and Cancel
     if (path === state.dir) go('folder');
@@ -103,30 +143,12 @@ export async function loadFolderPath(path, { photo } = {}) {
     state.lastPhoto = Math.max(0, last);
     Object.assign(view, { note: '', kind: '', filter: 'all', out: '', hits: null, findNote: '', last, page: Math.max(0, Math.floor(last / PAGE_SIZE)), anchor: -1, burst: '', scene: '', undo: null, resume: null, edited: false, started: 0, took: '', sel: null, form: 'folder', listed: false, opened: last >= 0 });
     assignBursts();
-    const output = exportsDir();
-    // A sheet's export sits one folder down: look there too, or an older export at the top would replace it.
-    const sheetDirs = new Set(state.files.map(f => (f.exported || '').replace(/[\\/][^\\/]*$/, ''))
-      .filter(sheetRun).map(d => joinPath(output, baseName(d))));
-    Promise.all([output, ...sheetDirs].map(dir => api('/list?dir=' + encodeURIComponent(dir))   // exports should not delay opening the workspace
-      .then(names => names.map(n => joinPath(dir, n))).catch(() => [] /* nothing exported there */))).then(lists => {
-      if (state.dir !== path) return;
-      const done = new Map(lists[0].map(p => [stemOf(baseName(p)), p]));
-      const listed = new Set(lists.flat().map(folderAndName));
-      // The export the project knows, while it is there, over another file of the same name: an older TIFF sorts after a JPEG.
-      state.files.forEach(f => {
-        // A pair has one stem but two sources. Only the project's source-specific
-        // record can tell us which one made an export with that name.
-        const paired = f.companion || (f.isRaw && f.thumb !== f.path);
-        const p = paired || (f.exported && listed.has(folderAndName(f.exported))) ? f.exported : done.get(stemOf(f.name));
-        if (!p || f.rev) return;   // a run of this page knows better
-        if (!f.status) f.status = 'finished';
-        // Another file than the project knew, also one of the same name in a subfolder: its scene is not known (F68).
-        if (folderAndName(f.exported || '') !== folderAndName(p)) { noteScene(f); delete f.exportedState; }
-        f.exported = p;
-      });
+    const files = state.files;
+    findExports(files, exportsDir()).then(() => {   // let the workspace open while the folders are read
+      if (state.files !== files) return;
       scheduleProjectSave(); paintAll();
     }).catch(() => { /* the grid keeps what the project knows */ })
-      .then(() => { if (state.dir === path) { view.listed = true; noteSummary(); } });
+      .then(() => { if (state.files === files) { view.listed = true; noteSummary(); } });
     store.set('recent', [{ ...recents().find(r => r.path === path), path, name: baseName(path), count: g.length, at: Date.now() },
       ...recents().filter(r => r.path !== path)].slice(0, MAX_RECENT));
     scheduleProjectSave();

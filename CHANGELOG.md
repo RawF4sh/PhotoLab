@@ -5,6 +5,12 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- Choose **Settings → Keyboard shortcuts…** or press **?** for a Photoshop-style preset.
+  The new keys select regions, adjust mask brushes, crop, zoom and pan. Ctrl/Cmd+S saves the
+  project and Ctrl/Cmd+Shift+S opens Export. AutoEdit's original keys remain the default.
+
 ### Changed
 
 - The interface is set in **Instrument Sans**, its numbers and file names in **Geist Mono**. Both
@@ -14,7 +20,7 @@ All notable changes to this project are documented here. Format follows
   folder, lists every original and runs the same local-only job. **Folder** follows the run, also
   after a reload, and shows its results; a photo opened afterwards starts from the run's style. The
   Automatic edit result screen and the `#/automatic` and `#/edit/N` addresses are gone (they lead to
-  Projects and Photo). Ctrl/Cmd+O always opens a folder. The app has three levels, **Projects**,
+  Projects and Photo). In the default preset Ctrl/Cmd+O opens a folder. The app has three levels, **Projects**,
   **Folder** and **Photo**.
 - On Projects, a card from before this version shows only **Open project**, card buttons name their
   folder to a screen reader, and card pictures are asked for again after a restart.
@@ -71,7 +77,7 @@ All notable changes to this project are documented here. Format follows
   **Look** and one **Your changes** list, where each typed sentence shows what it became. Light lists
   **What AutoEdit set**. **Ask for suggestions** stays off until you allow it and there is a key.
 - On Photo, **Export…** first opens a sheet: what will be exported, **Export as**, where it goes and
-  whether the last export is current, then **Export**. Ctrl/Cmd + S still exports at once.
+  whether the last export is current, then **Export**. Ctrl/Cmd + S exports at once in the AutoEdit preset.
 - Guided photo and Photo editor are one **Photo** workspace: a tool rail (AI Edit, Regions, Light,
   Crop, Looks, Fine-tune, Explain, Ask Gemini), the views **Edited**, **Before / after** and
   **Original** with **Masks**, **100%** and **Full resolution…** above the photo, **Say what to
@@ -97,6 +103,11 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- At 100%, Photo keeps the area you were inspecting when the sharper preview arrives.
+- Brush size shows the actual starting value of the slider.
+- After a reload, **Show export** and the **Edited** grid keep the last export in a preset
+  subfolder even when an older JPEG is still in **AutoEdit Exports**. Missing files and
+  older copies no longer read as current.
 - On Windows, two render workers can no longer overwrite each other's line in the edit history.
 - **Edit N photos** keeps a companion JPEG's earlier export and sidecar when editing its RAW
   into the same folder. Each source gets its own file name.
