@@ -316,7 +316,7 @@ function summarize(s, sheet) {
   const receipt = Object.entries(AI_WORDS).filter(([key]) => ai[key]).map(([key, words]) => words + ' · ' + ai[key]).join(' / ');
   view.kind = '';
   if (s.status === 'done') {
-    view.kind = 'ok';
+    view.kind = s.failed ? 'bad' : 'ok';
     if (view.started) view.took ||= duration(Date.now() - view.started);   // not known after a reload
     const told = (s.items || []).filter(i => i.out).map(i => noteScene({}, i));
     const doubt = told.filter(isUnsure).length, simple = told.filter(t => t.autoSimple).length;
@@ -328,7 +328,10 @@ function summarize(s, sheet) {
     if (receipt) bits.push(receipt);
     if (view.took) bits.push('took ' + view.took);
     // A photo to look at is exported too (jobs.py counts it under review, not done), as Automatic counts it.
-    view.note = 'Done: ' + photos(s.done + s.review) + ' in AutoEdit Exports' + (sheet ? ' › ' + baseName(s.out_dir) : '') + (bits.length ? ' · ' + bits.join(' · ') : '');
+    const exported = s.done + s.review;
+    const destination = 'AutoEdit Exports' + (sheet ? ' › ' + baseName(s.out_dir) : '');
+    const result = exported ? photos(exported) + ' in ' + destination : 'No photos exported';
+    view.note = (s.failed ? '' : 'Done: ') + [result, ...bits].join(' · ');
   } else if (s.status === 'cancelled') view.note = 'Stopped after ' + s.processed + ' of ' + s.total + '.' + (receipt ? ' ' + receipt : '');
   else if (s.status === 'error' || s.status === 'failed') {
     const bad = (s.items || []).find(i => i.error); view.kind = 'bad';

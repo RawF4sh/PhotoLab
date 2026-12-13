@@ -651,7 +651,7 @@ def _run(job: Job, configs_dir, profile=None, ai=None) -> None:
                 image_out, sidecar = emit.single_output_paths(
                     job.out_dir, item.src, cfg_i.out_format, taken, name=cfg_i.out_name,
                     subdir=cfg_i.out_subdir, fields={"style": cfg_i.style, "n": i + 1},
-                    sources=sources)
+                    sources=sources, skip_unowned=True)
                 change_notes = [*(job.photo_change_notes or {}).get(key, job.default_change_notes), *ai_notes]
                 result.notes.extend(change_notes)
                 item.auto_shoot = photo_base.shoot_receipt(result)

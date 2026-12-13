@@ -507,10 +507,14 @@ for this photo alone.
   If you already exported a companion JPEG in Photo, editing its RAW in Folder keeps the JPEG's
   export and notes. The RAW takes the next free name, such as `IMG_001-2.jpg`.
   Photos that failed or need a look are listed, and one bad photo never stops the rest.
+  If any photos fail, the status line shows the failure count alongside the number exported.
+  If all fail, it says **No photos exported**.
   Under every style it first evens those photos out: each moves a little toward the photos
   like it (Settings › Batch › **Consistency**), so an export can differ a little from the same
   photo edited alone. If AutoEdit closes during a batch, open the same folder again: the app says how
   far it got and offers **Finish it**, which edits the rest into the same folder.
+  If an image was saved before AutoEdit could write its notes, **Finish it** keeps that image
+  and saves the retry under the next free name.
 - **Find by what is in the photos** (above the grid): type words ("snow lake") and press Enter to filter by what is in the photos.
 - The grid shows 100 photos per page. Shift-click checkboxes for a range; selections survive page
   changes. Capture-time groups appear when timestamps are available; these are time groups,

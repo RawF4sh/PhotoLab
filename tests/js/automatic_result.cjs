@@ -184,6 +184,17 @@ async function open(saved, job, listed = [], presets = './presets.js', session =
   assert.equal(reopened.note(), 'Done: 5 photos in AutoEdit Exports');
   assert.equal(reopened.view.find(e => String(e.className).startsWith('statusline')).title, top);
   assert(reopened.state.files.every(f => !f.opensAs));
+  // A job can finish even if a photo failed. Only a run without failures gets a success message.
+  const line = () => reopened.view.find(e => String(e.className).startsWith('statusline'));
+  assert.equal(line().className, 'statusline ok');
+  const failed = { src: at('a.jpg'), name: 'a.jpg', status: 'failed', error: 'Could not write the file' };
+  reopened.folder.followJob({ ...regular, id: 'none', total: 1, processed: 1, done: 0, failed: 1, items: [failed] });
+  assert.equal(reopened.note(), 'No photos exported · 1 failed');
+  assert.equal(line().className, 'statusline bad');
+  reopened.folder.followJob({ ...regular, id: 'some', total: 2, processed: 2, done: 0, review: 1, failed: 1,
+    items: [failed, { ...regular.items[1], status: 'review', quality_warn: 'Check shadows' }] });
+  assert.equal(reopened.note(), '1 photo in AutoEdit Exports · 1 to look at · 1 failed');
+  assert.equal(line().className, 'statusline bad');
   // A folder run afterwards drops what was kept.
   await page.button('Edit 5 photos').click();
   assert.deepEqual(page.state.files.filter(f => !f.companion).map(f => [f.opensAs, f.aiStatus]), names.map(() => [undefined, undefined]));

@@ -231,11 +231,12 @@ def output_paths(out_dir: str, image_name: str, fmt: str,
 
 
 def single_output_paths(out_dir: str, image_name: str, fmt: str,
-                        taken: set[str] | None = None, **kw) -> tuple[str, str]:
+                        taken: set[str] | None = None, *, skip_unowned: bool = False,
+                        **kw) -> tuple[str, str]:
     """Choose one photo's output, replacing only this photo's earlier export.
-    A file AutoEdit did not write is never replaced (an image with no sidecar), and another
-    photo's export (a sidecar naming another source, or none that can be read) is never replaced
-    either: that photo takes the next free name. A folder job shares `taken` across its photos."""
+    Skip names whose sidecars are unreadable or name another source. A single save refuses
+    an existing image with no sidecar. Folder jobs share `taken` and skip such images too,
+    since a batch may have stopped between writing the image and writing its sidecar."""
     if taken is None:
         taken = set()
     skipped = set()
@@ -244,6 +245,8 @@ def single_output_paths(out_dir: str, image_name: str, fmt: str,
             image, sidecar = output_paths(out_dir, image_name, fmt, taken, **kw)
             if not os.path.exists(sidecar):
                 if os.path.exists(image):
+                    if skip_unowned:
+                        continue  # output_paths already reserved this name in taken
                     raise ValueError(f"{image}: this export would overwrite a file AutoEdit did not write; "
                                      "choose another output folder")
                 return image, sidecar

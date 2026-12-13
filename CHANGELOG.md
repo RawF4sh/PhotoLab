@@ -100,6 +100,10 @@ All notable changes to this project are documented here. Format follows
 - On Windows, two render workers can no longer overwrite each other's line in the edit history.
 - **Edit N photos** keeps a companion JPEG's earlier export and sidecar when editing its RAW
   into the same folder. Each source gets its own file name.
+- **Finish it** can retry a photo after a batch stops between writing the image and its notes.
+  Folder keeps the existing image and saves the retry under the next free name.
+- Folder no longer shows a green **Done** message when a batch has failed photos. If all
+  photos fail, the status line says **No photos exported**.
 - Changing **Export as** in Folder no longer leaves a hidden companion JPEG's old export
   marked as current when you reopen it.
 - When SAM 3 finds none of the requested objects, Regions suggests trying another name or
