@@ -176,3 +176,104 @@ def test_groups_cannot_split_or_conflict():
         artwork._rasters([left, _raster(), left], (7, 5))
     # Two different groups can have the same name. Their identity is independent.
     assert len(artwork._rasters([left, _raster(group=dict(group, id=5))], (7, 5))) == 2
+
+
+def test_photo_background_confirm_restore_and_copy(tmp_path):
+    path = tmp_path / "source.png"
+    profile = str(tmp_path / "profile")
+    Path(profile).mkdir(exist_ok=True)
+    service.approve_root(str(tmp_path))
+    Image.new("RGB", (160, 120), "gray").save(path)
+    before = path.read_bytes()
+
+    def call(action, **kw):
+        return artwork.handle(action, dict(photo=str(path), **kw), profile)
+    opts = {"backend": "stub", "allow_cloud": True, "decider": "llm"}
+    with patch.object(service, "_edit", wraps=service._edit) as edit:
+        first = call("background", options=opts)
+        assert edit.call_args.args[1]["decider"] == "rules"
+        assert edit.call_args.args[1]["allow_cloud"] is False
+    assert not first["current"] and not first["history"]
+    a = first["digest"]
+    opened = call("accept", current="", digest=a)
+    layer = {"name": "Sketch", "visible": True, "opacity": 100, "blend": "normal",
+             "x": 0, "y": 0, "scale": 1, "angle": 0, "kind": "paint", "strokes": []}
+    call("save", digest=a, revision=opened["revision"], layers=[layer])
+    second = call("background", options={**opts, "photo_settings": {"exposure": .6}})
+    b = second["digest"]
+    assert second["previous"] == first["proposed"] and b != a
+    # Generating or dismissing the comparison does not move the active background.
+    assert call("accept", digest=a, current=a)["layers"] == [layer]
+    with pytest.raises(ValueError):
+        call("accept", digest=b, current="")
+    changed = call("accept", digest=b, current=a)
+    assert changed["layers"] == [layer]
+    call("save", digest=b, revision=changed["revision"], layers=[])
+    with pytest.raises(ValueError):
+        call("save", digest=a, revision=opened["revision"], layers=[])
+    assert call("inspect", digest=a) == first["proposed"]
+    assert call("accept", digest=a, current=b)["layers"] == [layer]
+    out = call("export", digest=a, format="png", layers=[_raster()])
+    assert Path(out["path"]).is_file() and path.read_bytes() == before
+    with pytest.raises(ValueError):
+        call("accept", digest="../other", current=a)
+
+
+def test_clip_pixels_and_psd_metadata(tmp_path):
+    base = Image.new("RGB", (8, 4), "black")
+    bottom = Layer("Disc", Image.new("RGBA", (3, 3), "white"), x=2)
+    top = Layer("Color", Image.new("RGBA", (8, 4), "red"), clip=True)
+    result = composite(base, [bottom, top])
+    assert result.getpixel((2, 0)) == (255, 0, 0)
+    assert result.getpixel((0, 0)) == (0, 0, 0)
+    path, profile = _scene(tmp_path)
+    doc = artwork.handle("open", {"path": str(path)}, profile)
+    out = artwork.handle("export", {"path": str(path), "digest": doc["digest"], "format": "psd",
+                                    "layers": [_raster(), _raster(clip=True)]}, profile)
+    assert b"8BIMnorm\xff\x01" in Path(out["path"]).read_bytes()
+
+
+def test_artwork_controls_round_trip_and_reject_bad_values(tmp_path):
+    path, profile = _scene(tmp_path)
+    doc = artwork.handle("open", {"path": str(path)}, profile)
+    stroke = dict(points=[[0, 1]], size=5, color="#ffffff", erase=True, dynamics=dict(
+        flow=80, spacing=12, pressure=[.42], opacity=75, hardness=60))
+    layer = dict(kind="shape", name="Disc", x=0, y=0, scale=1, angle=0, opacity=100, visible=True,
+                 blend="normal", shape="ellipse", width=30, height=25, weight=2, color="#002233",
+                 mask=[stroke], flipX=True, scaleY=.8, label="#448866", locked=True, link="pair",
+                 effects={"shadow": dict(on=True, size=4, opacity=50, color="#111111")})
+    body = {"path": str(path), "digest": doc["digest"], "revision": "", "layers": [layer]}
+    artwork.handle("save", body, profile)
+    assert artwork.handle("open", {"path": str(path)}, profile)["layers"] == [layer]
+    for bad in (dict(layer, mask=[dict(stroke, dynamics={})]), dict(layer, scaleX=0),
+                dict(layer, effects={"unknown": {}}), dict(layer, locked=1)):
+        with pytest.raises(ValueError):
+            artwork._document([bad])
+
+
+def test_nested_group_visibility_and_psd_round_trip(tmp_path):
+    path, profile = _scene(tmp_path)
+    doc = artwork.handle("open", {"path": str(path)}, profile)
+    outer = dict(id=8, visible=False, name="Outer")
+    group = dict(id=4, visible=True, name="Inner", parent=outer)
+    payload = {"path": str(path), "digest": doc["digest"], "layers": [_raster(group=group)]}
+    out = artwork.handle("export", dict(payload, format="psd"), profile)
+    with Image.open(out["path"]) as psd:
+        assert [l[0] for l in psd.layers][-2:] == ["Inner", "Outer"]
+        assert psd.convert("RGB").getpixel((2, 1)) == (10, 20, 40)
+    with pytest.raises(ValueError):
+        artwork._rasters([_raster(group=dict(group, parent=dict(outer, id=4)))], (7, 5))
+
+
+def test_clipping_crosses_strip_edges_without_a_seam():
+    import numpy as np
+    base = Image.new("RGB", (27, 411), "black")
+    matte = Image.new("RGBA", (19, 350), (0, 0, 0, 0))
+    ramp = np.arange(350, dtype=np.int32) % 256
+    matte.putalpha(Image.fromarray(np.repeat(ramp[:, None], 19, axis=1).astype(np.uint8)))
+    layers = [Layer("Mask", matte, 3, 10), Layer("Clipped", Image.new("RGBA", (22, 399), "white"),
+                                                 2, 4, clip=True)]
+    result = np.asarray(composite(base, layers))
+    expected = np.zeros_like(result)
+    expected[10:360, 3:22] = ramp[:, None, None]
+    assert np.array_equal(result, expected)

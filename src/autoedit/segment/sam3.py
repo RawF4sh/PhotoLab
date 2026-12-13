@@ -165,12 +165,8 @@ class Sam3Segmenter:
                     "login` or HF_TOKEN)."
                 ) from exc
 
-    def segment(self, img: Image, concepts: list[str]) -> list[RegionMask]:
-        if not concepts:
-            return []
+    def _vision(self, img):
         self._ensure_model()
-        h, w = img.height, img.width
-        out: list[RegionMask] = []
         key = pixel_digest(img.rgb)
         if self._kept is not None and self._kept[0] == key:
             vision, sizes = self._kept[1], self._kept[2]
@@ -178,6 +174,20 @@ class Sam3Segmenter:
             self._kept = None                   # let go of the last photo before encoding the next
             vision, sizes = self._encode(img.rgb)   # the image encoder: once per photo
             self._kept = (key, vision, sizes)
+        return vision, sizes
+
+    def instances(self, img: Image, concept: str) -> list[RegionMask]:
+        """On-demand picker. Do not pollute the union cache with individual objects."""
+        vision, sizes = self._vision(img)
+        return [RegionMask(concept, np.asarray(m, dtype=bool), float(s), float(np.mean(m)))
+                for m, s in self._run_concept(vision, sizes, concept)]
+
+    def segment(self, img: Image, concepts: list[str]) -> list[RegionMask]:
+        if not concepts:
+            return []
+        vision, sizes = self._vision(img)
+        h, w = img.height, img.width
+        out: list[RegionMask] = []
         for concept in concepts:
             mark = parse_mark(concept)
             if mark is not None and mark[0] != "thing":

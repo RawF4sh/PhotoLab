@@ -99,7 +99,7 @@ function histogram(el) {
 }
 
 const historyNames = {ai_enabled:'AI edit', style:'Style', scene:'Scene', intensity:'Strength', photo_geometry:'Crop or rotation',
-  mask_refinements:'Selection brush', region_settings:'Region', sliders:'Light', entries:'Instruction', manual:'Fine-tune',
+  mask_layers:'Saved masks', control_locks:'Control locks', mask_refinements:'Selection brush', region_settings:'Region', sliders:'Light', entries:'Instruction', manual:'Fine-tune',
   edit_steps:'Adjustment layers', neutral:'White balance', base:'Copied adjustments', hideMethod:'Hide method', local_only:'Local edit'};
 export function historyText(before, after) {
   const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
@@ -107,7 +107,7 @@ export function historyText(before, after) {
     .map(k => historyNames[k] || k.charAt(0).toUpperCase()+k.slice(1)).join(' · ') || 'Photo';
 }
 
-export function createStudio({el, me, space, getPhoto, updatePhoto, openSheet, nice, toast, zoom, show, travel, alive}) {
+export function createStudio({el, me, space, store, getPhoto, updatePhoto, openSheet, nice, toast, zoom, show, travel, alive}) {
   const {u, file} = me, side = u.sidebar, path = file.path;
   const btn = (label, click, attrs) => el('button', {type:'button', ...attrs, on:{click}}, label);
   const sections = ['ai','isolate','light','crop','looks','adjust','learn','gemini'];
@@ -201,14 +201,20 @@ export function createStudio({el, me, space, getPhoto, updatePhoto, openSheet, n
   }
   for (const [id, title] of [['studio','Studio'], ['compare','Compare'], ['focus','Focus']])
     modeButtons[id] = btn(title, () => mode(id), {'aria-pressed':String(id === 'studio')});
-  const modes = el('div', {class:'studio-modes', role:'group', 'aria-label':'Workspace'}, ...Object.values(modeButtons));
+  const artworkMode = btn('Artwork', () => u.photoArtwork(), {title:'Switch to Artwork with this photo as the background'});
+  const modes = el('div', {class:'studio-modes', role:'group', 'aria-label':'Workspace'}, modeButtons.studio, artworkMode, modeButtons.compare, modeButtons.focus);
   const hint = el('span', {class:'studio-context'});
   u.toolbar.prepend(modes, toggle, u.run, hint);
   space.dataset.studio = 'studio';
+  const workspace = space.ownerDocument && arrangeWorkspace({el,btn,space,me,side,store,zoom,openSheet,
+    controls:[...Object.values(modeButtons),artworkMode,...sections.map(id=>side.button(id)),...Object.values(toolButtons),
+      props,log,add,artwork,u.review,u.masks,u.split,u.orig,u.run,u.exportButton,u.undo,u.redo],
+    tabs,hist:hist.wrap,inspector,layers,history});
   let lastKey;
   function display() {
     const showing = u.frame.dataset.showing;
     const image = showing === 'before' ? u.before : showing === 'engine' ? u.engine : u.after;
+    workspace?.paint(image);
     hist.paint(image, me.split ? 'After' : showing === 'before' ? 'Before' : 'Preview');
     modeButtons.compare.disabled = !me.editing || u.split.disabled;
     const action = me.tools?.mode;
@@ -226,11 +232,14 @@ export function createStudio({el, me, space, getPhoto, updatePhoto, openSheet, n
     const ignored = Object.keys(photo.mask_refinements || {}).filter(k => photo.mask_refinements[k].at(-1)?.mode === 'ignore');
     const masks = (me.answer?.objects || []).filter(o => o.found !== false && !ignored.includes(o.name));
     const selected = me.tools?.selected;
+    artworkMode.disabled = !photo.manual && (!me.editing || !me.answer);
     add.disabled = !me.editing || !me.answer?.editor?.sliders?.length || me.view !== 'edit' || side.active() === 'adjust';
-    const key = JSON.stringify([steps,ignored,selected,photo.manual,me.editing,side.active(),add.disabled]);
+    const savedMasks = photo.mask_layers || [];
+    const key = JSON.stringify([steps,savedMasks,ignored,selected,photo.manual,me.editing,side.active(),add.disabled]);
     if (key === lastKey && stack.answer === me.answer) return;
     lastKey = key; stack.answer = me.answer;
-    count.textContent = masks.length ? masks.length + (masks.length === 1 ? ' mask' : ' masks') : '';
+    const total = masks.length + savedMasks.length;
+    count.textContent = total ? total + (total === 1 ? ' mask' : ' masks') : '';
     const rows = [...steps].reverse().map(step => {
       const isLayer = step.origin === 'manual';
       const enabled = el('input', {type:'checkbox', checked:step.on, disabled:!me.tools, 'aria-label':'Enable ' + step.label, on:{change:() => {
@@ -241,6 +250,16 @@ export function createStudio({el, me, space, getPhoto, updatePhoto, openSheet, n
         btn(step.label, () => isLayer ? layer(step.id) : me.select('ai'), {disabled:isLayer && add.disabled, title:isLayer ? 'Edit adjustment layer' : 'Show changes'}),
         el('span', {class:'mono'}, Math.round(step.amount*100)+'%'));
     });
+    for (const mask of savedMasks) {
+      const enabled = el('input',{type:'checkbox', checked:mask.on, disabled:!me.tools,
+        'aria-label':'Enable mask '+mask.name, on:{change:()=>{
+          const all=getPhoto(path).mask_layers || [];
+          updatePhoto(path,{mask_layers:all.map(m=>m.id===mask.id?{...m,on:enabled.checked}:m)});
+        }}});
+      rows.unshift(el('div',{class:'studio-step'},enabled,
+        btn(mask.name,()=>me.tools?.editMask(mask.id),{disabled:!me.tools,title:'Edit saved mask'}),
+        el('span',{class:'fine'},'Mask')));
+    }
     for (const name of ignored) rows.push(btn('Restore ' + nice(name) + ' mask', () => me.tools.ignore(name,false),
       {class:'studio-row yours', disabled:!me.tools, title:'Include this selection in the edit again'}));
     if (photo.manual) rows.unshift(btn('Fine-tune · saved', () => me.select('adjust'), {class:'studio-row'}));
@@ -325,7 +344,7 @@ export function createStudio({el, me, space, getPhoto, updatePhoto, openSheet, n
       else button.removeAttribute('aria-keyshortcuts');
     }
   }
-  return {sync, display, mode, layer, keyHints,
+  return {sync, display, mode, layer, keyHints, workspace,
     get inspecting() { return !!saved; },
     selected(id) {
       if (lastPanel !== id) {
@@ -342,4 +361,138 @@ export function createStudio({el, me, space, getPhoto, updatePhoto, openSheet, n
       if (me.narrow.matches && space.dataset.drawer === 'open') { drawer(false); return true; }
       return false;
     }};
+}
+
+// The palette activates the visible controls themselves. It cannot bypass a disabled action.
+export function matchingCommands(commands, value) {
+  const terms=value.toLowerCase().trim().split(/\s+/);
+  return commands.filter(({name})=>terms.every(term=>name.toLowerCase().includes(term)));
+}
+
+export function navigatorArea(view) {
+  const part=(offset,size,total)=>[Math.max(0,Math.min(1,offset/total)),Math.min(1,size/total)];
+  if (!view.scrollWidth || !view.scrollHeight) return [0,0,1,1];
+  const [x,w]=part(view.scrollLeft,view.clientWidth,view.scrollWidth);
+  const [y,h]=part(view.scrollTop,view.clientHeight,view.scrollHeight);
+  return [Math.min(1-w,x),Math.min(1-h,y),w,h];
+}
+
+function arrangeWorkspace({el,btn,space,me,side,store,zoom,openSheet,controls,tabs,hist,inspector,layers,history}) {
+  const {canvas,toolbar}=me.u;
+  const defaults={preset:'Photography',width:0,collapsed:false,first:false,hideStack:false};
+  let layout={...defaults,...store.get('studioLayout',{})};
+  const presets=['Photography','Compositing','Minimal'];
+  const select=el('select',{'aria-label':'Workspace layout'},...presets.map(p=>el('option',{value:p},p)));
+  const order=btn('Stack first',()=>{layout.first=!layout.first;apply();});
+  const collapse=btn('Hide panels',()=>{layout.collapsed=!layout.collapsed;apply();});
+  const stack=btn('Hide stack',()=>{layout.hideStack=!layout.hideStack;apply();});
+  const reset=btn('Restore default layout',()=>{layout={...defaults};apply();});
+  const options=btn('Layout',()=>openSheet('Workspace layout',body=>{
+    body.append(el('div',{class:'studio-options'},select,order,stack,collapse,reset,
+      el('small',{},'Drag the inner edge of the inspector to resize it, or focus it and use the arrow keys.')));
+  }),{title:'Arrange panels and layouts'});
+  tabs.insertBefore(options,tabs.lastElementChild);
+  const handle=el('div',{class:'studio-resize',tabIndex:0,role:'separator','aria-label':'Inspector width',
+    'aria-orientation':'vertical','aria-valuemin':'282','aria-valuemax':'550'});
+  side.aside.append(handle);
+  const nav=el('canvas',{width:400,height:210,tabIndex:0,'aria-label':'Navigator. Drag or use arrow keys to pan at 100%.'});
+  const navigator=el('details',{class:'studio-nav'},el('summary',{},'Navigator'),nav);
+  let source;
+  function draw(){
+    if (!navigator.open || !source?.naturalWidth) return;
+    const g=nav.getContext('2d');
+    const ratio=Math.min(nav.width/source.naturalWidth,nav.height/source.naturalHeight);
+    const w=source.naturalWidth*ratio,h=source.naturalHeight*ratio,x=(nav.width-w)/2,y=(nav.height-h)/2;
+    nav.box={x,y,w,h};
+    g.clearRect(0,0,nav.width,nav.height);g.drawImage(source,x,y,w,h);
+    const [left,top,width,height]=navigatorArea(canvas);
+    g.lineWidth=3;g.strokeStyle='#f7b353';g.strokeRect(x+left*w,y+top*h,width*w,height*h);
+  }
+  function pan(x,y){
+    if(!me.zoom) zoom(true);
+    canvas.scrollLeft=x*canvas.scrollWidth-canvas.clientWidth/2;
+    canvas.scrollTop=y*canvas.scrollHeight-canvas.clientHeight/2;
+    me.zoomAnchor={x,y};draw();
+  }
+  function move(e){
+    if(!nav.box)return;
+    const b=nav.getBoundingClientRect(),{x,y,w,h}=nav.box;
+    const unit=v=>Math.min(1,Math.max(0,v));
+    pan(unit(((e.clientX-b.left)*nav.width/b.width-x)/w),unit(((e.clientY-b.top)*nav.height/b.height-y)/h));
+  }
+  nav.onpointerdown=e=>{nav.setPointerCapture(e.pointerId);move(e);};
+  nav.onpointermove=e=>{if(nav.hasPointerCapture(e.pointerId))move(e);};
+  nav.onkeydown=e=>{
+    const [x,y,w,h]=navigatorArea(canvas);
+    const delta={ArrowLeft:[-.05,0],ArrowRight:[.05,0],ArrowUp:[0,-.05],ArrowDown:[0,.05]}[e.key];
+    if(delta){e.preventDefault();e.stopPropagation();pan(x+w/2+delta[0],y+h/2+delta[1]);}
+  };
+  navigator.ontoggle=draw;
+  canvas.addEventListener('scroll',draw);
+  const observer=new ResizeObserver(draw);observer.observe(canvas);
+  const restore=btn('Show panels',()=>{layout.collapsed=false;apply();},{class:'studio-restore'});
+  const find=btn('Commands',commands,{title:'Find commands (⌘/Ctrl K)','aria-keyshortcuts':'Meta+k Control+k',class:'studio-commands'});
+  toolbar.append(find,restore);
+  function apply(){
+    if (!presets.includes(layout.preset)) layout={...defaults};
+    select.value=layout.preset;
+    space.dataset.layout=layout.preset;
+    space.dataset.collapsed=String(layout.collapsed);
+    space.dataset.hideStack=String(layout.hideStack);
+    if (layout.width) space.style.setProperty('--panel-w','min('+Math.min(550,Math.max(282,Number(layout.width)||282))+'px,46vw)');
+    else space.style.removeProperty('--panel-w');
+    handle.setAttribute('aria-valuenow',String(layout.width||Math.round(side.aside.offsetWidth)||320));
+    order.textContent=layout.first?'Move stack below properties':'Move stack above properties';
+    stack.textContent=layout.hideStack?'Show edit stack':'Hide edit stack';
+    collapse.textContent=layout.collapsed?'Show inspector':'Hide inspector';
+    restore.hidden=!layout.collapsed;
+    const items=layout.first?[layers,inspector]:[inspector,layers];
+    side.aside.replaceChildren(tabs,hist,navigator,...items,history,handle);
+    store.set('studioLayout',layout);
+  }
+  function preset(name){
+    layout={...defaults,preset:name,first:name==='Compositing',collapsed:name==='Minimal',
+      width:name==='Compositing'?380:0};apply();
+  }
+  select.onchange=()=>preset(select.value);
+  function resize(width){
+    layout.width=Math.max(282,Math.min(550,Math.round(width)));
+    space.style.setProperty('--panel-w','min('+layout.width+'px,46vw)');
+    handle.setAttribute('aria-valuenow',String(layout.width));store.set('studioLayout',layout);
+  }
+  handle.onpointerdown=e=>{handle.setPointerCapture(e.pointerId);e.preventDefault();};
+  handle.onpointermove=e=>{if(handle.hasPointerCapture(e.pointerId))resize(space.getBoundingClientRect().right-e.clientX);};
+  handle.ondblclick=()=>{layout.width=0;apply();};
+  handle.onkeydown=e=>{
+    if (!['ArrowLeft','ArrowRight'].includes(e.key)) return;
+    e.preventDefault();e.stopPropagation();resize(side.aside.offsetWidth+(e.key==='ArrowLeft'?12:-12));
+  };
+  function commands(){
+    const items=controls.filter(b=>b && !b.hidden && !b.disabled && !b.closest('[hidden]')).map(b=>({
+      name:b.getAttribute('aria-label')||b.textContent.trim(), execute:()=>b.click()}));
+    items.push({name:'Workspace layout',execute:()=>options.click()},
+      {name:layout.collapsed?'Show inspector':'Hide inspector',execute:()=>collapse.click()},
+      ...presets.map(name=>({name:'Layout · '+name,execute:()=>preset(name)})));
+    if(me.tools)items.push({name:'Select and mask',execute:()=>me.tools.editMask()});
+    openSheet('Commands',(body,close)=>{
+      const search=el('input',{type:'search',placeholder:'Search tools and actions','aria-label':'Find command'});
+      const list=el('div',{class:'studio-results'});body.append(search,list);
+      function filter(){
+        const matches=matchingCommands(items,search.value);
+        list.replaceChildren(...matches.map(item=>btn(item.name,()=>{close();item.execute();})));
+        if(!matches.length)list.append(el('p',{role:'status'},'No matching commands in this view.'));
+      }
+      search.oninput=filter;
+      body.onkeydown=e=>{
+        if (e.key==='Enter' && e.target===search){e.preventDefault();list.querySelector('button')?.click();}
+        if (['ArrowUp','ArrowDown'].includes(e.key)){
+          const buttons=[search,...list.querySelectorAll('button')];
+          e.preventDefault();buttons[(buttons.indexOf(e.target)+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length].focus();
+        }
+      };
+      filter();requestAnimationFrame(()=>search.focus());
+    });
+  }
+  apply();
+  return {commands, paint(image){source=image;draw();}, dispose(){observer.disconnect();canvas.removeEventListener('scroll',draw);}};
 }

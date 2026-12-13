@@ -52,6 +52,10 @@ def create_app(configs_dir: str | None = None, local_only: bool = True, profile:
             origin = request.headers.get("origin")
             if origin and urlparse(origin).hostname not in _LOCAL_HOSTS:
                 return JSONResponse(status_code=403, content={"error": "cross-origin request blocked", "code": "forbidden"})
+            if request.url.path.startswith("/api/v1/selections/"):
+                length = request.headers.get("content-length", "")
+                if not re.fullmatch(r"[0-9]{1,9}", length) or int(length) > 8_100_000:
+                    return _err(413, "too_large", "Reduce the mask size and try again.")
             if request.url.path.startswith("/api/v1/artwork/"):
                 from .artwork import MAX_REQUEST
                 length = request.headers.get("content-length", "")
@@ -216,10 +220,20 @@ def create_app(configs_dir: str | None = None, local_only: bool = True, profile:
             return {"dir": folder}
         return guard(go)
 
+    @api.post("/library/{action}")
+    def library_action(action: str, payload: dict = Body(...)):
+        from . import library
+        return guard(lambda: library.handle(action, payload, profile))
+
+    @api.post("/selections/{action}")
+    def selection_document(action: str, payload: dict = Body(...)):
+        from . import selections
+        return guard(lambda: selections.handle(action, payload, configs_dir, profile))
+
     @api.post("/artwork/{action}")
     def artwork_document(action: str, payload: dict = Body(...)):
         from . import artwork
-        return guard(lambda: artwork.handle(action, payload, profile))
+        return guard(lambda: artwork.handle(action, payload, profile, configs_dir))
 
     @api.get("/thumb")
     def thumb(path: str, px: int = 360):

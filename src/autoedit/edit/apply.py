@@ -8,6 +8,8 @@ first (masked), then global finishing over the whole frame, then a final clip.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 import numpy as np
 
 from ..contract import Settings
@@ -45,7 +47,7 @@ def _guard_blend(full, guarded, guard_mask):
 
 def apply_image(
     full_rgb: np.ndarray,
-    regions: list[tuple[np.ndarray, Settings] | list[tuple[np.ndarray, Settings]]],
+    regions: Iterable[tuple[np.ndarray, Settings] | list[tuple[np.ndarray, Settings]]],
     global_settings: Settings,
     compositional: list[tuple[np.ndarray, Settings]] | None = None,
     guard_mask: np.ndarray | None = None,

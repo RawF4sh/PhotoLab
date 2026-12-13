@@ -77,15 +77,15 @@ function saveEntries() { updatePhoto(v.file.path, { entries: v.list }); }
 
 /* ---- the request ----------------------------------------------------------------------------- */
 function hasLocalStage(photo) {
-  return !!photo.ai_enabled || ['look','intensity','base','edit_steps','sliders','region_settings','mask_refinements','entries','photo_geometry','hide'].some(k =>
+  return !!photo.ai_enabled || ['look','intensity','base','edit_steps','sliders','region_settings','mask_refinements','mask_layers','control_locks','entries','photo_geometry','hide'].some(k =>
     photo[k] !== undefined && (typeof photo[k] !== 'object' || Object.keys(photo[k] || {}).length));
 }
 // A Style saved from the user's edits (F70) takes Auto's strength: 0 to 1.5, and 1 when none is chosen.
 let savedStyles = new Set();
 const likeAuto = style => style === 'auto' || savedStyles.has(style);
 
-function options() {   // the Folder's merge, then this photo's own look and strength
-  const o = runOptions(), p = getPhoto(v.file.path);
+function options(p = getPhoto(v.file.path)) {   // the Folder's merge, then this photo's own look and strength
+  const o = runOptions();
   if (p.style) o.style = p.style;
   if (p.scene) o.scene = p.scene;   // under every style, as Edit N photos sends it (F68)
   if (p.look !== undefined) { if (p.look) o.look = p.look; else delete o.look; }
@@ -97,25 +97,26 @@ function options() {   // the Folder's merge, then this photo's own look and str
   // Consent is the Settings pair. Unticked, say so: the server's AUTOEDIT_ALLOW_CLOUD would otherwise send.
   if (p.local_only || (o.decider === 'llm' && !o.allow_cloud)) { o.decider = 'rules'; o.allow_cloud = false; }
   if (p.neutral) o.neutral = p.neutral;   // F34: X,Y as shares of the frame
-  Object.assign(o, hideRequest(v.file.path) || {});
+  Object.assign(o, hideRequest(v.file.path,p) || {});
   return o;
 }
 // F22: what the Hide control asked for on one photo: the whole list (the Settings kinds and this photo's) and the method.
 // null when nothing was asked on this photo, so the run's own options apply. The Folder's batch sends it too.
-export function hideRequest(path) {
-  const p = getPhoto(path); if (!(p.hide || []).length && !p.hideMethod) return null;
+export function hideRequest(path, p=getPhoto(path)) {
+  if (!(p.hide || []).length && !p.hideMethod) return null;
   const r = {}, kinds = [...new Set([...settingKinds(runOptions()), ...(p.hide || [])])];
   if (kinds.length) r.hide = kinds;
   if (p.hideMethod) r.hide_method = p.hideMethod;
   return r;
 }
 const settingKinds = o => String(Array.isArray(o.hide) ? o.hide.join(',') : o.hide || '').split(/[,\s]+/).filter(Boolean);
-function previewBody() {
-  const b = { file: v.file.path, ...options() }, t = textOf(v.list), m = marksOf(v.list);
+function previewBody() { return requestFor(getPhoto(v.file.path), v.list, v.draftSliders); }
+function requestFor(own, entries=own.entries||[], draft=null) {
+  const b = { file: v.file.path, ...options(own) }, t = textOf(entries), m = marksOf(entries);
   if (t) b.photo_edit = t;
   if (m.length) b.photo_marks = m;
-  const own = getPhoto(v.file.path), sliders = v.draftSliders || (own.sliders === undefined ? state.folderSliders : own.sliders);
-  for (const key of ['region_settings', 'mask_refinements', 'photo_geometry', 'edit_steps']) if (own[key] !== undefined) b[key] = own[key];
+  const sliders = draft || (own.sliders === undefined ? state.folderSliders : own.sliders);
+  for (const key of ['region_settings', 'mask_refinements', 'mask_layers', 'control_locks', 'photo_geometry', 'edit_steps']) if (own[key] !== undefined) b[key] = own[key];
   if (own.base) b.photo_base = own.base;
   if (sliders && Object.keys(sliders).length) b.photo_settings = { ...sliders };
   return b;
@@ -1039,7 +1040,7 @@ async function travel(redo = false) {
 function resetPhoto() {
   updatePhoto(v.file.path, { look: undefined, intensity: undefined, neutral: undefined, reference: undefined,
     reference_strength: undefined, base: undefined, sliders: undefined, entries: [], hide: undefined, hideMethod: undefined,
-    edit_steps: undefined, region_settings: undefined, mask_refinements: undefined, photo_geometry: undefined, local_only: undefined });
+    edit_steps: undefined, region_settings: undefined, mask_refinements: undefined, mask_layers: undefined, control_locks: undefined, photo_geometry: undefined, local_only: undefined });
 }
 /* ---- Looks: three tabs, each built the first time it is shown --------------------------------- */
 const FOLDER_ROWS = ['prompt', 'palette', 'palette_strength', 'grain', 'grain_size', 'lut', 'lut_amount'];
@@ -1507,7 +1508,14 @@ export const screen = {
       u.strengthSlot, u.sceneField, u.run);
     u.editSlot = el('div');
     const drops = store.get('browserDrops', []), drop = Array.isArray(drops) && drops.find(x => x.path === file.path);
-    u.sidebar.panel('ai').append(u.aiActions, u.editSlot);
+    u.review = button('Review and versions…', async () => {
+      try {
+        const {review} = await import('./review.js');
+        if(v===me) review({el,api,openSheet,me,request:previewBody,versionBody:own=>requestFor(own),
+          alive:()=>v===me,getPhotoValues:p=>photoValues(getPhoto(p)),updatePhoto,state,persistProject,store});
+      } catch(e){toast(e.message);}
+    },{class:'line'});
+    u.sidebar.panel('ai').append(u.aiActions, u.review, u.editSlot);
     u.drop = drop ? el('div', {class:'drop-source'}, el('span',null,'Browser copy ·'),
       button('Link original', () => linkBrowserDrop(me, drop), {class:'link'})) : null;
     u.edits = el('div', { class: 'editor-edits', role: 'group', 'aria-label': 'Edit strip' });
@@ -1549,6 +1557,20 @@ export const screen = {
     };
     u.exportSheet = exportSheet;
     const artworkReady = () => !!file.exported && !file.dirty && !u.exportButton.disabled;
+    u.photoArtwork = async () => {
+      if (me.art || me.openingArt) return;
+      if (getPhoto(file.path).manual || u.native.active) { u.artwork(); return; }
+      if (!me.editing || !me.answer) {toast('Run AI Edit first, or use Artwork on a finished export.');return;}
+      me.openingArt=true;
+      try {
+        const { switchBackground } = await import('./backgrounds.js');
+        if(v!==me)return;
+        await switchBackground({el,api,openSheet,path:file.path,options:onComputer(previewBody()),
+          alive:()=>v===me,reveal:p=>runTool('reveal',{path:p}),
+          close:()=>{me.art=null;}, mount:art=>{me.art=art;}});
+      } catch(e) { if(v===me) toast(e.message); }
+      finally {me.openingArt=false;}
+    };
     u.artwork = async () => {
       if (me.art || me.openingArt) return;
       if (!artworkReady()) { exportSheet(true); return; }
@@ -1657,7 +1679,7 @@ export const screen = {
     const workspace = el('div', { class: 'pv unified-editor' }, u.sidebar.rail, compareTools(),
       el('div', { class: 'pv-stage' }, u.busy, u.canvas, u.opening, bay),
       u.sidebar.aside, under, u.edits, u.strip = filmstrip());
-    me.studio = createStudio({el, me, space:workspace, getPhoto, updatePhoto, openSheet, nice, toast,
+    me.studio = createStudio({el, store, me, space:workspace, getPhoto, updatePhoto, openSheet, nice, toast,
       zoom:setZoom, show:showing, travel, alive:() => v === me});
     root.append(workspace);
     keyHints();
@@ -1794,6 +1816,7 @@ export const screen = {
   unmount() {
     if (!v) return;
     v.art?.dispose();
+    v.studio?.workspace?.dispose();
     clearTimeout(v.previewTimer); clearTimeout(v.looksTimer); clearInterval(v.busyTimer);
     for (const f of Object.values(v.flights)) if (f.controller) f.controller.abort();
     v.originalAbort?.abort();
@@ -1808,6 +1831,9 @@ export const screen = {
   },
   key(e) {
     if (!v || !v.u.say || e.isComposing || e.defaultPrevented) return false;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase()==='k' && v.studio.workspace) {
+      e.preventDefault(); if (!e.repeat) v.studio.workspace.commands(); return true;
+    }
     if (e.key === 'Escape' && v.studio.escape()) { e.preventDefault(); return true; }
     if (state.photoKeys && photoKey(e)) return true;
     if (v.studio.inspecting && !['ArrowLeft','ArrowRight'].includes(e.key)) return false;

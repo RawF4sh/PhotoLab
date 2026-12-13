@@ -1,18 +1,27 @@
-// F81. A modal over Photo keeps the AI / Fine-tune session mounted. Only a finished export
-// enters here. No project, segmentation, preview or cloud request belongs to this workspace.
+// Artwork edits an immutable local background or finished export. Photo stays mounted.
 import {glyph} from './studio.js';
 import {historyFor, transform, adjusted, transformedGroup, renderer, previewQueue,
   clamp, decode, limit, modes, shown} from './art_canvas.js';
-import {span, nextId, groupRange, ungrouped, freshGroups, canMove, reordered, moved,
+import {span, outerSpan, nextId, groupRange, ungrouped, freshGroups, canMove, reordered, moved,
   visibleRows, stackCommand, relocated, rowDrags} from './art_groups.js';
 
-export function openArtwork({el, api, path, doc, reveal, onClose}) {
+export function openArtwork({el, api, path, doc, reveal, onClose, linked=false}) {
   const {width:w, height:h, digest} = doc;
   const state = historyFor(doc.layers), images = new Map();
-  const folded = new Set();
+  const folded = new Set(), marked = new Set();
+  function batchEdit(patch) {
+    const layers=state.layers.map((l,i)=>marked.has(i)?{...l,...patch}:l);
+    state.change(layers,state.index,null,!!state.group);marked.clear();changed();
+  }
   const selection = () => span(state.layers,state.index,!!state.group);
   let revision = doc.revision, painter, tool = 'move', gesture, zoom = 0, busy = false;
-  let draft = null;
+  let draft = null, guides=false, brushes=[];
+  let brush={flow:100,opacity:100,hardness:100,spacing:10};
+  try {
+    const stored=JSON.parse(localStorage.getItem('autoedit.brushes')||'[]');
+    if(Array.isArray(stored)) brushes=stored.filter(b=>typeof b?.name==='string' && b.size>=1 && b.size<=4096 &&
+      Object.keys(brush).every(k=>Number.isFinite(b.brush?.[k]) && b.brush[k]>=0 && b.brush[k]<=100)).slice(0,20);
+  } catch {}
   let brushColor = '#ffffff', alternate = '#000000', brushSize = Math.max(4,Math.round(w/100)), hand = false, showEdges = true;
   const icon = id => glyph(el,id);
   const btn = (label, click, attrs={}) => el('button', {type:'button',...attrs,on:{click}}, label);
@@ -55,7 +64,7 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
     ['move','Move','V',()=>choose('move')], ['type','Type','T',()=>add('text')],
     ['add','Brush','B',()=>choose('brush')], ['subtract','Erase','E',()=>choose('erase')],
     ['sample','Sample','I',()=>choose('sample')], ['transform','Transform','⌘/Ctrl T',beginTransform],
-    ['place','Place','P',()=>pick.click()], ['pan','Hand','H',()=>choose('hand')],
+    ['crop','Shape','U',()=>add('shape')], ['place','Place','P',()=>pick.click()], ['pan','Hand','H',()=>choose('hand')],
   ].map(([id,name,key,click])=>btn([icon(id),name],click,{title:name+' ('+key+')','aria-label':name,data:{name:name.toLowerCase()}}));
   const colors = el('div',{class:'art-colors'},
     el('input',{type:'color','aria-label':'Foreground color',on:{input:e=>setColors(e.target.value,alternate)}}),
@@ -78,10 +87,14 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
   const groupButton = action('Group layers','folder',()=>groupDialog(),{title:'Group layers (⌘/Ctrl G)'});
   const unpackButton = action('Ungroup layers','ungroup',ungroup,{title:'Ungroup layers (⌘/Ctrl Shift G)'});
   const layers = box(row(el('h2',null,'Layers'),blank,groupButton,unpackButton,up,down,duplicate,remove),list,
-    el('div',{class:'art-base'},icon('lock'),'Photo',el('span',{class:'fine'},'Locked export')));
+    el('div',{class:'art-base'},icon('lock'),'Photo',el('span',{class:'fine'},linked?'Local background':'Locked export')));
+  const batchBar=row(btn('Link',()=>batchEdit({link:crypto.randomUUID()})),btn('Unlink',()=>batchEdit({link:''})),
+    btn('Lock',()=>batchEdit({locked:true})),btn('Unlock',()=>batchEdit({locked:false})),
+    btn('Clear',()=>{marked.clear();layerList();}));
+  batchBar.hidden=true;batchBar.classList.add('art-batch');layers.prepend(batchBar);
   const note = el('p',{class:'fine art-note'});
   const notice = () => {
-    note.textContent = format.value === 'psd' ? 'PSD keeps groups and hidden layers. Type becomes pixels. Save to keep text editable.'
+    note.textContent = format.value === 'psd' ? 'PSD keeps groups, clipping and visibility. Type, placed content, masks and effects become pixels. Save to keep controls editable.'
       : 'PNG combines visible layers. Save keeps the editable layers in your local profile.';
   };
   format.addEventListener('change',notice); notice();
@@ -160,9 +173,10 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
     fit.setAttribute('aria-pressed',String(!zoom)); actual.setAttribute('aria-pressed',String(zoom === 1));
     edges.setAttribute('aria-pressed',String(showEdges));
     toolbar.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.name === tool)));
-    hints.textContent = {move:'Drag the selected '+noun+' · Arrows to nudge',brush:'Paint on the selected layer · [ ] size',
+    hints.textContent = {hide:'Paint to hide parts of this layer',restore:'Paint to restore the layer',move:'Drag the selected '+noun+' · Arrows to nudge',brush:'Paint on the selected layer · [ ] size',
       erase:'Erase paint · [ ] size',hand:'Drag to pan', sample:'Sample a preview color for type or paint'}[tool];
     canvas.dataset.tool = hand ? 'hand' : tool;
+    stage.classList.toggle('art-guides',guides);
     if (painter) preview.request();
   }
   function zoomBy(direction) {
@@ -228,6 +242,10 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
   function ungroup() {
     const g=state.group || get()?.group;
     if (!g) {message('Select a group or one of its layers.');return;}
+    const inner=span(state.layers,state.index), outer=outerSpan(state.layers,state.index);
+    if (inner.first>outer.first && inner.last<outer.last) {
+      message('Move this group to the edge of its parent or remove the parent folder first.',true);return;
+    }
     state.change(ungrouped(state.layers,g.id),state.index);
     tool='move';changed();
   }
@@ -246,18 +264,44 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
       }
     });
     name.addEventListener('change',()=>{name.value=state.group.name;state.end();});
+    const parent=state.group.parent;
+    const nest=btn(parent?'Remove parent folder':'Nest in new folder',()=>{
+      if(parent){
+        const layers=state.layers.map(l=>{
+          if(l.group?.parent?.id!==parent.id)return l;
+          const {parent:outer,...group}=l.group;
+          return {...l,group:{...group,visible:outer.visible && group.visible}};
+        });
+        state.change(layers,state.index,null,true);
+      } else {
+        const key=nextId(state.layers);
+        editGroup({parent:{id:key,name:'Folder '+key,visible:true}});
+      }
+      changed();
+    },{class:'line'});
     const summary=count+(count===1?' layer':' layers')+' · Pass Through';
-    props.replaceChildren(box(row(el('h2',null,'Group'),name),
+    const outerName=el('input',{type:'text',maxLength:100,value:parent?.name||'','aria-label':'Parent folder name'});
+    outerName.onchange=()=>{if(outerName.value.trim())editParent(parent.id,{name:outerName.value.trim()});};
+    props.replaceChildren(box(row(el('h2',null,'Group'),name),parent?label('Parent',outerName):null,nest,
       row(el('span',{class:'fine'},summary),btn('Ungroup',ungroup,{class:'line',title:'Ungroup (⌘/Ctrl Shift G)'})),
       el('p',{class:'fine'},state.group.visible?'Drag to move. Transform scales or rotates all layers.':
         'Show this group to restore visible layers.')));
   }
   function patch(value,group) {
-    state.patch(value,group);
+    const layer=get();
+    if(layer?.locked && !('locked' in value || 'visible' in value)){message('Unlock this layer first.',true);return;}
+    if(layer?.link && ('x' in value || 'y' in value)){
+      const dx=(value.x??layer.x)-layer.x,dy=(value.y??layer.y)-layer.y;
+      state.change(state.layers.map((l,i)=>i===state.index?{...l,...value}:
+        l.link===layer.link&&!l.locked?{...l,x:l.x+dx,y:l.y+dy}:l),state.index,group);
+    }else state.patch(value,group);
     message();
     refresh();
   }
   function arrange({layers,index,whole}) {
+    if(layers.some((l,i)=>l.locked && state.layers[i]!==l)) {
+      message('Unlock the layers before moving them.',true);return;
+    }
     state.change(layers,index,null,whole);
     tool='move';changed();
   }
@@ -280,6 +324,75 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
     });
     return row(label('Group',picker));
   }
+  function brushSettings(){
+    const controls=Object.entries(brush).map(([key,value])=>{
+      const input=el('input',{type:'range',min:key==='hardness'?0:1,max:100,value,'aria-label':'Brush '+key});
+      const output=el('output',{class:'mono'},value+'%');
+      input.oninput=()=>{brush[key]=+input.value;output.textContent=input.value+'%';};
+      return el('div',{class:'art-slider'},nice(key),input,output);
+    });
+    const preset=el('select',{'aria-label':'Brush preset'},option('','Saved brushes…'),...brushes.map((b,i)=>option(i,b.name)));
+    preset.onchange=()=>{
+      if(!preset.value)return;
+      const b=brushes[+preset.value];brush={...b.brush};brushSize=b.size;fields();message('Using '+b.name);
+    };
+    const name=el('input',{type:'text',placeholder:'Brush name',maxLength:32,'aria-label':'Brush name'});
+    return el('details',{class:'art-more'},el('summary',{},'Brush dynamics'),...controls,
+      row(preset),row(name,btn('Save brush',()=>{
+        if(!name.value.trim()){message('Enter a brush name.',true);return;}
+        const entry={name:name.value.trim(),brush:{...brush},size:brushSize};
+        brushes=[entry,...brushes.filter(b=>b.name!==entry.name)].slice(0,20);
+        try{localStorage.setItem('autoedit.brushes',JSON.stringify(brushes));fields();message('Brush saved.');}
+        catch{message('Storage unavailable. Brush kept for this session.',true);}
+      },{class:'line'})),el('small',{},'Pen pressure sets diameter. Flow and opacity control each dab.'));
+  }
+
+  function extras(l){
+    const update=(props)=>{patch(props);rebuild();};
+    const maskTools=['hide','restore'].map(key=>btn(key==='hide'?'Hide parts':'Restore parts',()=>{
+      if(l.maskOff)patch({maskOff:false});
+      choose(key);
+    },{'aria-pressed':String(tool===key),class:'line'}));
+    const masking=box(el('h2',{},'Layer mask'),row(...maskTools),
+      row(btn(l.maskOff?'Enable mask':'Disable mask',()=>update({maskOff:!l.maskOff}),{disabled:!l.mask?.length}),
+        btn('Clear mask',()=>update({mask:[],maskOff:false}),{disabled:!l.mask?.length})),
+      btn(l.clip?'Release clipping':'Clip to layer below',()=>update({clip:!l.clip}),{class:'line',disabled:state.index<1&&!l.clip}));
+    if (['hide','restore'].includes(tool)) {
+      const size=el('input',{type:'number',min:1,max:4096,value:brushSize});
+      size.onchange=()=>{brushSize=clamp(Math.round(+size.value),1,4096);size.value=brushSize;};
+      masking.append(label('Mask brush size',size),brushSettings());
+    }
+    const effects=el('details',{class:'art-section art-more'},el('summary',{},'Layer effects'));
+    for(const [key,title] of Object.entries({shadow:'Drop shadow',outline:'Outline',inner:'Inner shadow',overlay:'Color overlay'})){
+      const initial={color:key==='outline'?'#ffffff':'#101018',size:Math.min(256,Math.max(2,Math.round(w/300))),opacity:65,on:false};
+      const data=l.effects?.[key]||initial;
+      const effect=(param,value,batch)=>patch({effects:{...get().effects,[key]:{...(get().effects?.[key]||initial),[param]:value}}},batch);
+      const on=el('input',{type:'checkbox',checked:data.on,'aria-label':title});
+      on.onchange=()=>effect('on',on.checked);
+      const color=el('input',{type:'color',value:data.color,'aria-label':title+' color'});
+      color.oninput=()=>effect('color',color.value,color);
+      const size=el('input',{type:'number',min:1,max:256,value:data.size,hidden:key==='overlay','aria-label':title+' pixels'});
+      size.onchange=()=>{size.value=clamp(+size.value,1,256);effect('size',+size.value);};
+      const opacity=el('input',{type:'range',min:0,max:100,value:data.opacity,'aria-label':title+' opacity'});
+      opacity.oninput=()=>effect('opacity',+opacity.value,opacity);
+      effects.append(row(el('label',{},on,title),color,size),opacity);
+    }
+    const axis=key=>{
+      const n=el('input',{type:'number',min:5,max:500,step:1,value:Math.round(100*(l[key]??1))});
+      n.onchange=()=>{n.value=clamp(Math.round(+n.value),5,500);patch({[key]:+n.value/100});};
+      return label(key==='scaleX'?'Width %':'Height %',n);
+    };
+    const snap=el('input',{type:'checkbox',checked:guides,on:{change:e=>{guides=e.target.checked;refresh();}}});
+    const rotation=el('input',{type:'number',min:-180,max:180,step:.1,value:l.angle});
+    rotation.onchange=()=>{rotation.value=clamp(+rotation.value,-180,180);update({angle:+rotation.value});};
+    const axes=box(el('h2',{},'Transform and align'),row(axis('scaleX'),axis('scaleY')),
+      row(btn('Flip horizontal',()=>update({flipX:!l.flipX}),{'aria-pressed':String(!!l.flipX)}),
+        btn('Flip vertical',()=>update({flipY:!l.flipY}),{'aria-pressed':String(!!l.flipY)})),
+      label('Rotation °',rotation),el('label',{},snap,'Snap to centre guides'),
+      row(btn('Centre X',()=>update({x:w/2}),{class:'line'}),btn('Centre Y',()=>update({y:h/2}),{class:'line'})));
+    return [masking,effects,axes];
+  }
+
   function fields() {
     if (state.group) {groupFields();return;}
     const l = get();
@@ -288,6 +401,10 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
         row(btn('Add type',()=>add('text'),{class:'line'}),btn('Place image…',()=>pick.click(),{class:'line'}))));
       return;
     }
+    const lockButton=btn(l.locked?'Unlock layer':'Lock layer',()=>{patch({locked:!l.locked});rebuild();},{class:'line'});
+    if(l.locked){props.replaceChildren(box(el('h2',{},l.name+' · Locked'),lockButton));return;}
+    const tag=el('input',{type:'color',value:l.label||'#97989e','aria-label':'Layer label color'});
+    tag.onchange=()=>{patch({label:tag.value});layerList();};
     const field = (control,key,read=()=>control.value) => {
       control.value = l[key];
       control.addEventListener('input',()=>{
@@ -314,7 +431,7 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
       return el('div',{class:'art-slider'},title,input,value);
     };
     const common = box(row(el('h2',null,nice(l.kind)),field(el('input',{type:'text',maxLength:100,'aria-label':'Layer name'}),'name')),
-      membership(l),
+      membership(l),row(lockButton,tag),
       row(label('Blend',select('blend',modes.map(m=>[m,nice(m)])))),
       slider('opacity','Opacity',0,100,1,'%'));
     let detail;
@@ -325,8 +442,19 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
       detail = box(text,row(select('font',[['sans','Instrument Sans'],['mono','Geist Mono']]),
         bold,field(el('input',{type:'color','aria-label':'Text color'}),'color')),
         row(label('Size',number('size',1,4096)),select('align',['left','center','right'].map(a=>[a,nice(a)]))));
+      const spacing = (key,value,min,max,step) => {
+        const n=el('input',{type:'number',min,max,step,value:l[key]??value});
+        n.onchange=()=>{n.value=clamp(+n.value,min,max);patch({[key]:+n.value});};
+        return n;
+      };
+      detail.append(row(label('Line height',spacing('leading',1.15,.5,5,.05)),label('Tracking',spacing('tracking',0,-100,500,1))));
       const selects = detail.querySelectorAll('select');
       selects[0].setAttribute('aria-label','Font'); selects[1].setAttribute('aria-label','Alignment');
+    } else if (l.kind==='shape') {
+      detail=box(row(label('Shape',select('shape',[['rectangle','Rectangle'],['ellipse','Ellipse'],['line','Line']])),
+        field(el('input',{type:'color','aria-label':'Shape color'}),'color')),
+        row(label('Width',number('width',1,16384)),label('Height',number('height',1,16384))),
+        label('Line width',number('weight',1,4096)));
     } else if (l.kind === 'paint') {
       const color = el('input',{type:'color',value:brushColor,'aria-label':'Brush color',on:{input:e=>setColors(e.target.value,alternate)}});
       const size = el('input',{type:'number',min:1,max:4096,value:brushSize,on:{
@@ -336,16 +464,30 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
       detail = box(row(label('Brush size',size),color,btn('Clear paint',()=>patch({strokes:[]}),{class:'line'})),
         row(btn('Swap',()=>swapColors(),{class:'line',title:'Swap colors (X)'}),btn('Default pair',()=>swapColors(true),{class:'line'})));
     }
+    if(l.kind==='paint') detail.append(brushSettings());
     const geometry = box(row(label('X',number('x',-100000,100000)),label('Y',number('y',-100000,100000))),
       slider('scale','Scale',5,500,100,'%'),slider('angle','Rotate',-180,180,1,'°'));
-    props.replaceChildren(...[common,detail,geometry].filter(Boolean));
+    props.replaceChildren(...[common,detail,geometry,...extras(l)].filter(Boolean));
+  }
+  function editParent(id,props){
+    const layers=state.layers.map(l=>l.group?.parent?.id===id?
+      {...l,group:{...l.group,parent:{...l.group.parent,...props}}}:l);
+    state.change(layers,state.index,null,!!state.group);changed();
   }
   function layerList() {
-    const rows=[];
+    const rows=[];let previous;
     if (get()?.group) folded.delete(get().group.id);
     for (const {index:i,whole} of visibleRows(state.layers,folded)) {
       const l=state.layers[i], g=l.group;
       if (whole) {
+        const parent=g.parent;
+        if(parent && parent.id!==previous){
+          const toggle=action((parent.visible?'Hide folder ':'Show folder ')+parent.name,parent.visible?'eye':'hidden',
+            ()=>editParent(parent.id,{visible:!parent.visible}));
+          const parentRow=row(toggle,icon('folder'),el('strong',{class:'art-name'},parent.name));
+          rows.push(parentRow);
+        }
+        previous=parent?.id;
         const closed=folded.has(g.id);
         const eye=action((g.visible?'Hide group ':'Show group ')+g.name,g.visible?'eye':'hidden',()=>{
           state.select(i,true); editGroup({visible:!g.visible}); choose('move');
@@ -359,7 +501,7 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
           state.select(i,true); choose('move');
         },{'aria-pressed':String(state.group?.id===g.id),title:g.name});
         const header=row(eye,fold,title);
-        header.classList.add('art-folder');
+        header.classList.add('art-folder');if(parent)header.style.marginLeft='12px';
         bindDrag(header,title,i,true);
         rows.push(header);
         continue;
@@ -373,7 +515,11 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
         if (e.shiftKey && get() && state.index!==i) {groupDialog(i);return;}
         state.select(i); choose('move');
       },{'aria-pressed':String(!state.group && state.index===i),title:l.name});
-      const item=row(eye,select);
+      const tick=el('input',{type:'checkbox','aria-label':'Select '+l.name,checked:marked.has(i)});
+      tick.onchange=()=>{if(tick.checked)marked.add(i);else marked.delete(i);batchBar.hidden=!marked.size;};
+      const item=row(tick,eye,select);
+      if(l.label)item.style.borderLeft='3px solid '+l.label;
+      if(l.link || l.locked || l.clip) select.append(el('small',{},[l.link?'Linked':'',l.locked?'Locked':'',l.clip?'Clip':''].filter(Boolean).join(' · ')));
       bindDrag(item,select,i,false);
       if (g) {
         item.classList.add('art-member');
@@ -381,13 +527,13 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
       }
       rows.push(item);
     }
-    list.replaceChildren(...rows);
+    batchBar.hidden=!marked.size;list.replaceChildren(...rows);
   }
   function rebuild() {
     layerList();fields();refresh();
   }
   function changed() {
-    message(); rebuild();
+    marked.clear();message(); rebuild();
     list.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
     focus();
   }
@@ -397,7 +543,7 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
     }
     if (state.layers.length + items.length > limit) {message('A document can have up to 24 artwork layers.',true);return false;}
     const layers = state.layers.slice();
-    const at = span(layers,state.index,external || !!state.group).last+1;
+    const at = (external || state.group ? outerSpan(layers,state.index) : span(layers,state.index,false)).last+1;
     if (external) {
       items=freshGroups(layers,items);
       for (const l of items) if (l.group) folded.delete(l.group.id);
@@ -408,7 +554,9 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
   }
   function add(kind,extra={}) {
     const initial = kind === 'text' ? {text:'Your text',size:clamp(Math.round(w/12),1,4096),color:brushColor,
-      font:'sans',bold:true,align:'center'} : kind === 'paint' ? {strokes:[]} : {};
+      font:'sans',bold:true,align:'center'} : kind === 'paint' ? {strokes:[]} : kind==='shape' ?
+      {shape:'rectangle',width:Math.max(1,Math.round(w/3)),height:Math.max(1,Math.round(h/4)),
+        weight:Math.max(1,Math.round(w/200)),color:brushColor}: {};
     const count = state.layers.filter(l=>l.kind===kind).length + 1;
     const layer = {kind,name:nice(kind)+' '+count,visible:true,opacity:100,blend:'normal',
       x:Math.round(w/2),y:Math.round(h/2),angle:0,scale:1,...initial,...extra};
@@ -430,6 +578,7 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
     rebuild(); focus();
   }
   function beginTransform() {
+    if (lockedSelection()) return;
     if (state.group) {
       draft=painter.frame(state.layers,state.group.id);
       if (!draft) {message('Show a layer in this group first.',true);return;}
@@ -487,7 +636,14 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
     const name = get().name.slice(0,94)+' copy';
     if (insert([{...get(),name}])) changed();
   }
+  function lockedSelection(){
+    const {first,last}=selection();
+    const locked=first>=0 && state.layers.slice(first,last+1).some(l=>l.locked);
+    if(locked)message('Unlock the selected layers first.',true);
+    return locked;
+  }
   function eraseLayer() {
+    if (lockedSelection()) return;
     if (state.index<0) return;
     const {first,last}=selection();
     const layers=state.layers.filter((_,i)=>i<first || i>last);
@@ -495,6 +651,7 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
     tool='move';changed();
   }
   function order(delta,edge=false) {
+    if (lockedSelection()) return;
     const result=reordered(state.layers,state.index,!!state.group,delta,edge);
     if (!result) return;
     state.change(result.layers,result.index,null,!!state.group);changed();
@@ -547,14 +704,16 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
       const points=g.stroke.points, prev=points.at(-1);
       if (prev && (Math.hypot(p[0]-prev[0],p[1]-prev[1]) < .5 || points.length>=10000)) return;
       points.push(p);
-      patch({strokes:[...g.layer.strokes,g.stroke]},g.id);
+      if(g.stroke.dynamics)g.stroke.dynamics.pressure.push(e.pointerType==='pen'?Math.max(.05,e.pressure):1);
+      patch({[g.channel]:[...(g.layer[g.channel]||[]),g.stroke]},g.id);
     } else {
       const next = position(g.layer,x-g.x,y-g.y);
       if (get().x!==next.x || get().y!==next.y) patch(next,g.id);
     }
   }
   const position = (l,dx,dy) => ({
-    x:clamp(Math.round(l.x+dx),0,w), y:clamp(Math.round(l.y+dy),0,h),
+    x:guides && Math.abs(l.x+dx-w/2)<w*.01 ? w/2 : clamp(Math.round(l.x+dx),0,w),
+    y:guides && Math.abs(l.y+dy-h/2)<h*.01 ? h/2 : clamp(Math.round(l.y+dy),0,h),
   });
   canvas.addEventListener('pointerdown',e=>{
     if (busy || gesture || e.button!==0 || !painter) return;
@@ -568,13 +727,17 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
       else {state.select(index);choose('move');message(get().name+' selected.');}
       return;
     }
+    if (!pan && lockedSelection())return;
     if (!pan && !(state.group?.visible || shown(layer))) {message('Select a visible layer or group first.');return;}
     gesture={x,y,id:e.pointerId,layer,pan,startX:e.clientX,startY:e.clientY,left:stage.scrollLeft,top:stage.scrollTop};
     if (state.group) gesture.members=state.layers;
     if (draft) gesture.handle=painter.handle(layer,x,y);
     canvas.setPointerCapture(e.pointerId);
-    if (!pan && (tool==='brush' || tool==='erase')) {
-      gesture.stroke={size:brushSize,color:brushColor,erase:tool==='erase',points:[]};
+    if (!pan && !draft && ['brush','erase','hide','restore'].includes(tool)) {
+      gesture.channel=['hide','restore'].includes(tool)?'mask':'strokes';
+      gesture.stroke={size:brushSize,color:brushColor,erase:tool==='erase'||tool==='hide',points:[]};
+      if(e.pointerType==='pen'||brush.flow!==100||brush.hardness!==100||brush.opacity!==100||brush.spacing!==10)
+        gesture.stroke.dynamics={...brush,pressure:[]};
       drag(e);
     }
   });
@@ -608,7 +771,7 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
       } else {
         const result=await api('/artwork/save',{path,digest,revision,layers});
         revision=result.revision;state.saved(layers);
-        message('Saved locally. Open Artwork on this export to resume.');
+        message(linked?'Saved locally. Open Artwork on this photo to resume.':'Saved locally. Open Artwork on this export to resume.');
       }
       return true;
     } catch (error) { message(error.message,true); return false; }
@@ -680,6 +843,7 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
     }
     const step=e.shiftKey?10:1;
     const nudge=(dx,dy)=>{
+      if(lockedSelection())return;
       if (state.group) {moveGroup(state.layers,dx*step,dy*step,'nudge');return;}
       if (!shown(get())) return;
       patch(position(get(),dx*step,dy*step),'nudge');
@@ -697,7 +861,7 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
       ...(e.shiftKey?{n:()=>add('paint')}:{})
     } : {
       i:()=>choose('sample'), x:()=>swapColors(), d:()=>swapColors(true),
-      v:()=>choose('move'), t:()=>add('text'), b:()=>choose('brush'), e:()=>choose('erase'), p:()=>pick.click(),
+      v:()=>choose('move'), u:()=>add('shape'), t:()=>add('text'), b:()=>choose('brush'), e:()=>choose('erase'), p:()=>pick.click(),
       h:()=>choose('hand'), '?':toggleHelp, '[':()=>resize(-1), ']':()=>resize(1),
       delete:eraseLayer,backspace:eraseLayer,arrowup:()=>nudge(0,-1),arrowdown:()=>nudge(0,1),
       arrowleft:()=>nudge(-1,0),arrowright:()=>nudge(1,0),
@@ -715,7 +879,7 @@ export function openArtwork({el, api, path, doc, reveal, onClose}) {
       const photo=await decode(doc.preview);
       painter=renderer(canvas,photo,w,h,images);
       setColors(brushColor,alternate);rebuild();magnify(0);
-      message(revision?'Reopened saved artwork.':'Local artwork · The exported photo stays unchanged.');
+      message(revision?'Reopened saved artwork.':linked?'Local background · Photo edits stay editable.':'Local artwork · The exported photo stays unchanged.');
     } catch (error) {message('Cannot open artwork. '+error.message,true);}
     finally {
       lock(false);

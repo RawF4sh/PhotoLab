@@ -244,6 +244,10 @@ def _hand_edited(photo, table):
 
     if any(photo.get(key) for key in ("entries", "manual", "neutral")) or any((photo.get("mask_refinements") or {}).values()):
         return True
+    # A lock can merely preserve an automatic value. Only a selection that
+    # actually applies an adjustment is evidence of a hand edit.
+    if any(item["on"] and any(item["ops"].values()) for item in photo.get("mask_layers", [])):
+        return True
     folded, _ = edit_steps.fold({"edit_steps": photo.get("edit_steps", []),
                                  "photo_settings": photo.get("sliders") or {},
                                  "region_settings": photo.get("region_settings") or {}}, table)

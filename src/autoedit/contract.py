@@ -132,6 +132,8 @@ class RunConfig(BaseModel):
     # Saved visual edits (F55), hidden from the general settings form. Offsets themselves are
     # photo Adjustments; these names/masks/framing make replay use the same regions and frame.
     selected_regions: list[str] = Field(default_factory=list)
+    control_locks: dict[str, float] = Field(default_factory=dict)
+    mask_layers: list[dict] = Field(default_factory=list)
     mask_refinements: dict[str, list[dict]] = Field(default_factory=dict)
     photo_geometry: dict | None = None
     # A watermark (F48): set only by an export preset (exports.toml); drawn on the export alone,
@@ -260,6 +262,20 @@ class RunConfig(BaseModel):
     def _check_selected_regions(cls, value):
         from .segment.refine import names
         return names(value)
+
+    @field_validator("control_locks", mode="before")
+    @classmethod
+    def _check_locks(cls, value):
+        from . import lessons, paths, teach
+        table = teach.sliders(lessons.load(paths.config_path("lessons.toml", packaged_fallback=True)))
+        teach.check_try({"sliders": value}, table)
+        return value  # A zero here explicitly locks the control at neutral.
+
+    @field_validator("mask_layers", mode="before")
+    @classmethod
+    def _check_mask_layers(cls, value):
+        from .segment.selections import check
+        return check(value)
 
     @field_validator("mask_refinements", mode="before")
     @classmethod

@@ -79,6 +79,11 @@ class CachingSegmenter:
                 del bucket[c]
             return result
 
+    def instances(self, img: Image, concept: str) -> list[RegionMask]:
+        if hasattr(self.inner, "instances"):
+            return self.inner.instances(img, concept)
+        return self.segment(img, [concept])
+
     def _touch_evict(self, key) -> None:
         if key in self._order:
             self._order.remove(key)

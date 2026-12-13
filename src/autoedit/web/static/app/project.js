@@ -2,7 +2,7 @@
 // Imports are circular with main.js; access shared state only from functions/events.
 import { api, state, toast } from './main.js';
 
-const PHOTO_KEYS = ['style', 'scene', 'ai_enabled', 'manual', 'look', 'intensity', 'neutral', 'sliders', 'entries', 'hide', 'hideMethod', 'reference', 'reference_strength', 'base', 'region_settings', 'mask_refinements', 'photo_geometry', 'local_only', 'edit_steps'];
+const PHOTO_KEYS = ['style', 'scene', 'ai_enabled', 'manual', 'look', 'intensity', 'neutral', 'sliders', 'entries', 'hide', 'hideMethod', 'reference', 'reference_strength', 'base', 'region_settings', 'mask_refinements', 'mask_layers', 'control_locks', 'photo_geometry', 'local_only', 'edit_steps'];
 const FOLDER_KEYS = ['look', 'genre', 'strength', 'runText', 'exportPreset', 'finder', 'folderSliders', 'recipes'];
 const HISTORY_LIMIT = 30;
 let activeDir = '', project = fresh(), timer = 0, saving = Promise.resolve(), revision = 0, lastSaved = '';
@@ -124,6 +124,8 @@ function snapshot() {
     result.folder = Object.fromEntries(FOLDER_KEYS.map(key => [key, state[key]]));
     result.folder.settings = safeSettings(state.settings);
     result.files = Object.fromEntries(state.files.map(f => [f.path, {
+      ...(f.rating ? {rating:f.rating} : {}), ...(f.pick ? {pick:f.pick} : {}),
+      ...(f.color ? {color:f.color} : {}), ...(f.versions?.length ? {versions:f.versions} : {}),
       checked: !!f.checked, dirty: !!f.dirty, status: ['finished', 'review', 'failed', 'saved'].includes(f.status) ? f.status : '',
       ...(f.status === 'review' && f.error ? { qualityReason: f.error.slice(0, 2048) } : {}),
       ...(Object.keys(f.objectChecks || {}).length ? { objectChecks: f.objectChecks } : {}),
@@ -203,6 +205,7 @@ export async function loadProject(dir, { initialize } = {}) {
   state.files.forEach(f => {
     const savedFile = project.files[f.path];
     if (!object(savedFile)) return;
+    for (const key of ['rating','pick','color','versions']) if(savedFile[key]!==undefined) f[key]=clone(savedFile[key]);
     if (typeof savedFile.checked === 'boolean') f.checked = savedFile.checked;
     if (['finished', 'review', 'failed', 'saved'].includes(savedFile.status)) f.status = savedFile.status;
     if (object(savedFile.objectChecks)) f.objectChecks = { ...savedFile.objectChecks };

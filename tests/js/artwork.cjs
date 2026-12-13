@@ -64,6 +64,19 @@ async function load(name) {
   const hidden=grouped.map(l=>l.group?.id===1 ? {...l,group:{...l.group,visible:false}} : l);
   assert(!shown(hidden[2]) && hidden[2].visible);
   const one=index=>({index,whole:false}), folder=index=>({index,whole:true});
+  const nested=grouped.map(l=>l.group ? {...l,group:{...l.group,parent:{id:3,name:'Parent',visible:false}}} : l);
+  assert.equal(names(reordered(nested,0,false,1).layers),'BCDEA','move across the entire parent');
+  assert.equal(names(reordered(nested,1,true,1).layers),'ADEBC','reorder child folders');
+  assert.equal(reordered(nested,1,true,-1),null,'never split a parent at its boundary');
+  assert.equal(names(relocated(nested,one(0),folder(2),'above').layers),'BCDEA');
+  const extracted=relocated(nested,one(2),folder(2),'above');
+  assert.equal(names(extracted.layers),'ABDEC');
+  assert.equal(extracted.layers[4].visible,false,'leaving a hidden parent keeps artwork hidden');
+  const clipStack=historyFor([plain[0],{...plain[2],clip:true}]);
+  clipStack.change(clipStack.layers.slice(1),0);
+  assert.equal(clipStack.current.clip,false);
+  clipStack.undo();
+  assert.equal(clipStack.current.clip,true);
   const joined=relocated(grouped,one(0),folder(2),'inside');
   assert.equal(names(joined.layers),'BCADE');
   assert.equal(joined.layers[2].group.id,1);
@@ -189,7 +202,9 @@ async function load(name) {
   const start=rec(3), pixel=rec(0), end=rec(1,'pass',0x1a);
   assert.deepEqual(decodeFolder(start,pixel,end),[[{id:1,name:'Ink',visible:false},true,1,2,3,255]]);
   assert.deepEqual(decodeFolder(start,pixel,rec(2)),[[{id:1,name:'Ink',visible:true},true,1,2,3,255]]);
-  for (const broken of [[start,end],[start,pixel],[pixel,end],[start,start,pixel,end,end],
+  assert.deepEqual(decodeFolder(start,start,pixel,end,end)[0][0],
+    {id:1,name:'Ink',visible:false,parent:{id:2,name:'Ink',visible:false}});
+  for (const broken of [[start,end],[start,pixel],[pixel,end],[start,start,start,pixel,end,end,end],
     [start,pixel,rec(1,'norm')],[start,pixel,rec(1,'pass',0,100)],[start,pixel,rec(9)]])
     assert.throws(()=>decodeFolder(...broken));
   console.log('Artwork groups, folder records, history, coordinates, clipping, raw and PackBits PSD decoding pass.');

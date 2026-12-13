@@ -68,7 +68,7 @@ function record(input) {
   check(input.key()==='8BIM');
   const keyMode=input.key(), blend=keys[keyMode];
   const opacity=input.byte()*100/255;
-  check(!input.byte(),'Release PSD clipping groups before placing.');
+  const clip=input.byte();check(clip<=1,'Unknown PSD clipping mode.');
   const flags=input.byte();input.byte();
   const extra=input.block();
   check(extra.size()===0,'Apply PSD masks before placing.');
@@ -108,23 +108,27 @@ function record(input) {
   }
   check(Math.abs(top)<=32768 && Math.abs(left)<=32768);
   return {name:name.replaceAll('\0','').slice(0,100)||'Layer',visible:!(flags&2),opacity,blend,
-    top,left,width,height,channels,divider};
+    top,left,width,height,channels,divider,...(clip?{clip:true}:{})};
 }
 
 function folders(records) {
-  let first=null, id=0;
+  const stack=[];
+  let id=0;
   for (const [index,r] of records.entries()) {
     if (r.divider===3) {
-      check(first===null,'Move nested PSD groups to the top level before placing.');
-      first=index+1;
+      check(stack.length<2,'Reduce PSD folders to two levels before placing.');
+      stack.push(index+1);
     } else if (r.divider) {
-      check(first!==null && index>first,'Remove empty or incomplete PSD groups before placing.');
+      const first=stack.pop();
+      check(first!=null && index>first,'Remove empty or incomplete PSD groups before placing.');
       const group={id:++id,name:r.name.trim()||'Group',visible:r.visible};
-      for (let i=first;i<index;i++) records[i].group=group;
-      first=null;
+      const children=records.slice(first,index).filter(item=>!item.divider);
+      check(children.length && (!children.some(item=>item.group)||children.every(item=>item.group)),
+        'Place loose layers in their own nested group before importing.');
+      for (const child of children) child.group=child.group?{...child.group,parent:group}:group;
     }
   }
-  check(first===null);
+  check(!stack.length);
 }
 
 export function readPlanes(bytes, available, onLayer) {
@@ -142,7 +146,7 @@ export function readPlanes(bytes, available, onLayer) {
   const info=mask.remaining() ? mask.block() : null;
   const count=info?.remaining() ? Math.abs(info.signed()) : 0;
   const full='This PSD has more layers than the document can hold.';
-  check(Math.max(count,1)<=available*3,full);
+  check(Math.max(count,1)<=available*5,full);
   const records=count ? Array.from({length:count},()=>record(info)) :
     [{name:'Background',opacity:100,blend:'normal',visible:true,width:w,height:h,top:0,left:0}];
   check(records.filter(r=>!r.divider).length<=available,full);
@@ -185,7 +189,7 @@ export async function readPSD(file, w, h, available) {
       check(src!=='data:,' && bytes<63*1024*1024,'The placed layers exceed the editable document size. Try a smaller PSD.');
       result.push({kind:'image',src,width:Math.max(1,r.width*scale),angle:0,scale:1,
         x:w/2+(r.left+r.width/2-sw/2)*scale,y:h/2+(r.top+r.height/2-sh/2)*scale,
-        name:r.name,opacity:r.opacity,blend:r.blend,visible:r.visible,...(r.group?{group:r.group}:{})});
+        name:r.name,opacity:r.opacity,blend:r.blend,visible:r.visible,...(r.clip?{clip:true}:{}),...(r.group?{group:r.group}:{})});
     });
   } finally {canvas.width=canvas.height=1;}
   return result;

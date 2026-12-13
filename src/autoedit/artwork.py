@@ -6,7 +6,6 @@ straight alpha on each raster and a separate layer opacity, as in a PSD.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from itertools import groupby
 from struct import pack
 from typing import BinaryIO
 
@@ -23,6 +22,11 @@ class LayerGroup:
     id: int
     name: str
     visible: bool
+    parent: LayerGroup | None = None
+
+    @property
+    def shown(self):
+        return self.visible and (self.parent is None or self.parent.shown)
 
 
 @dataclass
@@ -35,6 +39,7 @@ class Layer:
     blend: str = "normal"
     visible: bool = True
     group: LayerGroup | None = None
+    clip: bool = False
 
 
 def _blend(mode, dst, src):
@@ -58,8 +63,8 @@ def _blend(mode, dst, src):
 def composite(base: Image.Image, layers: list[Layer]) -> Image.Image:
     """Work in short strips, so a full-frame layer needs no frame-sized float arrays."""
     result = base.copy()
-    for layer in layers:
-        if not layer.visible or not layer.opacity or (layer.group and not layer.group.visible):
+    for index, layer in enumerate(layers):
+        if not layer.visible or not layer.opacity or (layer.group and not layer.group.shown):
             continue
         x, y, w, h = layer.x, layer.y, *layer.image.size
         for top in range(0, h, 128):
@@ -68,6 +73,19 @@ def composite(base: Image.Image, layers: list[Layer]) -> Image.Image:
             dst = np.asarray(result.crop(box), np.float32) / 255
             rgba = np.asarray(layer.image.crop((0, top, w, bottom)), np.float32) / 255
             alpha = rgba[:, :, 3:] * (layer.opacity / 255)
+            # PSD clipping chains use the nearest unclipped layer's transparency.
+            if layer.clip:
+                parent = index - 1
+                while parent >= 0 and layers[parent].clip:
+                    parent -= 1
+                if parent < 0:
+                    raise ValueError("A clipped layer needs a base.")
+                under = layers[parent]
+                if not under.visible or (under.group and not under.group.shown):
+                    continue
+                x0, y0 = x - under.x, y + top - under.y
+                backing = under.image.crop((x0, y0, x0 + w, y0 + bottom - top)).getchannel("A")
+                alpha *= np.asarray(backing, np.float32)[:, :, None] * (under.opacity / 65025)
             mixed = _blend(layer.blend, dst, rgba[:, :, :3])
             pixels = dst + alpha * (mixed - dst)
             result.paste(Image.fromarray((np.clip(pixels, 0, 1) * 255 + .5).astype('uint8')), box)
@@ -94,20 +112,30 @@ def _record(layer: Layer, divider: int) -> bytes:
     if divider:
         section = pack(">I", divider) + (b"8BIMpass" if divider == 1 else b"")
         extra += b"8BIMlsct" + _block(section)
-    return rect + channels + b"8BIM" + blend + pack(">BBBB", layer.opacity, 0, flags, 0) + _block(extra)
+    return rect + channels + b"8BIM" + blend + pack(">BBBB", layer.opacity, int(layer.clip), flags, 0) + _block(extra)
 
 
 def _stack(base, layers):
     """PSD stores the end marker below the members and the folder above them."""
     yield Layer("Background", base), 0
     empty = Image.new("RGBA", (0, 0))
-    for group, members in groupby(layers, key=lambda layer: layer.group):
-        if group:
+    previous = []
+    for layer in layers:
+        group = layer.group
+        chain = [] if not group else ([group.parent, group] if group.parent else [group])
+        common = 0
+        for a, b in zip(previous, chain):
+            if a != b:
+                break
+            common += 1
+        for folder in reversed(previous[common:]):
+            yield Layer(folder.name, empty, visible=folder.visible), 1
+        for _ in chain[common:]:
             yield Layer("</Layer group>", empty), 3
-        for layer in members:
-            yield layer, 0
-        if group:
-            yield Layer(group.name, empty, visible=group.visible), 1
+        yield layer, 0
+        previous = chain
+    for folder in reversed(previous):
+        yield Layer(folder.name, empty, visible=folder.visible), 1
 
 
 def write_psd(out: BinaryIO, base: Image.Image, layers: list[Layer], merged: Image.Image, icc: bytes | None):

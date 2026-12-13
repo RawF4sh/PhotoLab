@@ -143,7 +143,7 @@ export async function loadFolderPath(path, { photo, restoring = false } = {}) {
     catch (error) { toast('This project could not be opened: ' + error.message); return; }
     const last = Number.isInteger(saved.last_index) ? Math.min(saved.last_index, state.files.length - 1) : -1;
     state.lastPhoto = Math.max(0, last);
-    Object.assign(view, { note: '', kind: '', filter: 'all', out: '', hits: null, findNote: '', last, page: Math.max(0, Math.floor(last / PAGE_SIZE)), anchor: -1, burst: '', scene: '', undo: null, resume: null, edited: false, started: 0, took: '', sel: null, form: 'folder', listed: false, opened: last >= 0 });
+    Object.assign(view, { collection:null, note: '', kind: '', filter: 'all', out: '', hits: null, findNote: '', last, page: Math.max(0, Math.floor(last / PAGE_SIZE)), anchor: -1, burst: '', scene: '', undo: null, resume: null, edited: false, started: 0, took: '', sel: null, form: 'folder', listed: false, opened: last >= 0 });
     assignBursts();
     const files = state.files;
     findExports(files, exportsDir()).then(() => {   // let the workspace open while the folders are read
@@ -503,7 +503,7 @@ async function editPhotos() {
       const sliders = own.sliders === undefined ? state.folderSliders : own.sliders;
       if (sliders && Object.keys(sliders).length) options.photo_settings = sliders;
       if (own.base !== undefined) options.photo_base = own.base;
-      ['region_settings', 'mask_refinements', 'photo_geometry', 'local_only', 'edit_steps'].forEach(key => { if (own[key] !== undefined) options[key] = own[key]; });
+      ['region_settings', 'mask_refinements', 'mask_layers', 'control_locks', 'photo_geometry', 'local_only', 'edit_steps'].forEach(key => { if (own[key] !== undefined) options[key] = own[key]; });
       if (Object.keys(options).length) photo_options[f.path] = options;
     });
     const s = await api('/jobs', { input_dir: dir, files: files.map(f => f.path), ...consented(runOptions()),
@@ -537,6 +537,7 @@ function visibleStatus(file) {
 
 function visibleFiles() {
   const shown = state.files.filter(f => (view.filter === 'all' || visibleStatus(f) === view.filter || (view.filter === 'attention' && ['review', 'failed'].includes(visibleStatus(f))))
+    && (!view.collection || view.collection.matches(f,view.collection.filter))
     && (!view.hits || view.hits.has(f.path)) && (!view.burst || f.burst === view.burst) && sceneMatch(f, view.scene));
   return view.scene ? shown.sort(unsureFirst) : shown;   // inside a scene, the photos Auto was not sure of come first
 }
@@ -571,6 +572,8 @@ function paintAll() {
     const src = view.edited && f.exported ? thumbUrl(f.exported, 320) + '&v=' + view.stamp + (f.rev ? '-' + f.rev : '') : thumbUrl(f.thumb, 320);
     if (f.img.dataset.src !== src) f.img.src = f.img.dataset.src = src;
     f.box.checked = f.checked;
+    f.flag.textContent=[f.rating?'★'.repeat(f.rating):'',f.pick,f.color].filter(Boolean).join(' · ');
+    f.flag.hidden=!f.flag.textContent;
     f.btn.setAttribute('aria-pressed', String(view.sel === f));
     f.btn.setAttribute('aria-label', view.sel === f ? f.name + ', selected. Press again to open' : 'Select ' + f.name);
     const photo = getPhoto(f.path), names = (photo.edit_steps || []).filter(step => step.origin === 'recipe' && step.on).map(step => step.label);
@@ -629,7 +632,8 @@ function tile(f, i) {
     } } });
   f.dot = el('span', { class: 'dot' });
   f.recipeLabel = el('small', { class: 'recipe-tile-label' });
-  f.cell = el('li', { class: 'cell' }, f.btn, f.box, f.dot, f.recipeLabel);
+  f.flag = el('small',{class:'library-flag'});
+  f.cell = el('li', { class: 'cell' }, f.btn, f.box, f.dot, f.recipeLabel, f.flag);
   return f.cell;
 }
 
@@ -948,6 +952,27 @@ export const folder = {
     const button = (label, click, attrs) => el('button', { type: 'button', class: 'line', ...attrs, on: { click } }, label);
     const tick = (files, checked) => { files.forEach(f => { f.checked = checked; }); scheduleProjectSave(); paintAll(); };
     const tickAll = button('Tick all in view', () => { view.form = 'ticked'; tick(visibleFiles().filter(f => !f.companion), true); });
+    const organize=button('Organize…',async()=>{
+      try{
+        const {library,matches}=await import('./library.js');
+        if(!view.ui)return;
+        function paint(filter){
+          if(filter!==undefined){view.collection=filter?{matches,filter}:null;view.page=0;}
+          organize.textContent=view.collection?'Collection…':'Organize…';paintAll();
+        }
+        library({el,api,openSheet,store,state,filter:view.collection?.filter,paint,thumbUrl,baseName,joinPath,
+          scheduleProjectSave,getPhoto,updatePhoto,runTool,selected:view.sel,request:f=>{
+            const own=getPhoto(f.path), list=loadEntries(f.path);
+            const opts={...runOptions(),file:f.path,photo_edit:textOf(list),photo_marks:marksOf(list),
+              photo_settings:own.sliders??state.folderSliders,photo_base:own.base,...(hideRequest(f.path)||{}),
+              decider:'rules',allow_cloud:false,local_only:true,translator:'off'};
+            for(const key of ['style','scene','look','intensity','neutral','reference','reference_strength',
+              'region_settings','mask_refinements','mask_layers','control_locks','photo_geometry','edit_steps'])
+              if(own[key]!==undefined)opts[key]=own[key];
+            return opts;
+          }});
+      }catch(e){toast(e.message);}
+    });
     const ticked = el('span', { class: 'num', role: 'status' });
     const untick = button('Clear', () => { tick(state.files, false); tickAll.focus(); }, { class: 'link', 'aria-label': 'Clear ticks' });
     const show = value => { view.filter = value; view.page = 0; paintAll(); };
@@ -993,7 +1018,7 @@ export const folder = {
     const inspector = sidePanel(setSceneButton), { side } = inspector;
     root.append(el('div', { class: 'folder' },
       el('div', { class: 'main' },
-        el('div', { class: 'tools' }, tickAll, ticked, untick,
+        el('div', { class: 'tools' }, tickAll, ticked, untick, organize,
           el('span', { class: 'chips', role: 'group', 'aria-label': 'Show' }, ...chips.map(c => c[2]), queue),
           sceneField, burstControl, el('span', { class: 'find' }, findBox, findNote, clear),
           el('span', { class: 'chips', role: 'group', 'aria-label': 'Pictures' }, original, edit),
@@ -1015,6 +1040,12 @@ export const folder = {
   },
   unmount() { scheduleProjectSave(); view.ui = null; },
   key(e) {
+    if (view.sel && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing &&
+        !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && /^[0-5pxu]$/i.test(e.key)) {
+      if (/^[0-5]$/.test(e.key)) view.sel.rating=+e.key;
+      else view.sel.pick=({p:'Pick',x:'Reject',u:''})[e.key.toLowerCase()];
+      e.preventDefault();scheduleProjectSave();paintAll();return true;
+    }
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); if (view.ui?.form !== 'photo') editPhotos(); return true; }   // no run button in the photo form
     // Esc clears the selection before it goes up a level; in a field it only leaves the field.
     if (e.key === 'Escape' && view.ui?.form === 'photo' && (e.target.type === 'checkbox' || !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) {

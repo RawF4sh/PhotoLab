@@ -120,3 +120,19 @@ body:has(.art-workspace[open]) { overflow:hidden; }
 .art-list [data-drop=inside] { border-radius:5px; box-shadow:inset 0 0 0 2px var(--accent); }
 .art-workspace dialog[aria-label="Group layers"] label { display:grid; grid-template-columns:87px minmax(0,1fr); }
 .art-workspace dialog[aria-label="Group layers"] label :is(input,select) { width:100%; }
+.art-backgrounds {display:flex; flex-wrap:wrap; gap:12px; margin-block:12px}
+.art-backgrounds figure {margin:0;flex:1 1 190px;display:grid;gap:8px}
+.art-backgrounds img {width:100%;object-fit:contain;height:clamp(105px,25vh,250px);background:var(--stage)}
+.art-backgrounds figcaption {font-size:var(--fs-s);color:var(--text-2)}
+.art-more summary {cursor:pointer;padding:6px 0;color:var(--text-2);font-weight:600}
+.art-more[open] > * + * {margin-top:7px}
+.art-more input[type=range] {width:100%;min-width:0;accent-color:var(--accent)}
+.art-section .art-more .art-actions label {flex:2}
+.art-stage canvas:is([data-tool=hide],[data-tool=restore]) {cursor:crosshair;touch-action:none}
+.art-stage.art-guides {position:relative}
+.art-stage.art-guides::after {content:"";position:absolute;pointer-events:none;inset:0;
+  background:linear-gradient(90deg,transparent calc(50% - .5px),#42d6e6 50%,transparent calc(50% + .5px)),
+    linear-gradient(0deg,transparent calc(50% - .5px),#42d6e6 50%,transparent calc(50% + .5px))}
+.art-batch button {padding-inline:4px;min-width:0}
+.art-list input[type=checkbox] {margin:0;flex:none;accent-color:var(--accent)}
+.art-list small {font-size:10px;color:var(--text-2)}

@@ -15,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from functools import wraps
 from inspect import signature
+from itertools import chain
 
 import numpy as np
 
@@ -1093,6 +1094,18 @@ class Pipeline:
             comp_settings.update({instructions.LAYER + name: delta for name, delta in adj_plan.layers.items()})
             comp_settings.update({instructions.LAYER + name + "/guarded": g[0] for name, g in adj_plan.guarded.items()})
 
+        if cfg.control_locks:
+            global_settings.update(cfg.control_locks)
+            notes_extra.append("Held controls: " + ", ".join(
+                f"{op} {value:+g}" for op, value in cfg.control_locks.items()))
+        selected_masks = []
+        if cfg.mask_layers:
+            from .segment import selections
+            selected_masks, mask_notes = selections.plan(cfg.mask_layers, path, cfg.profile_dir, resolved.regions,
+                                                         self.meta, proxy.rgb.shape[:2])
+            notes_extra.extend(mask_notes)
+            comp_settings.update({name: settings for name, _, settings in selected_masks})
+
         out_rgb = None
         gate_src = None   # the oversaturation gate's reference, when it is not the plain source
         guard_note = None
@@ -1236,6 +1249,7 @@ class Pipeline:
                     red = 0.35 if baction == "fail" else 0.55
 
                     gs2 = banding.damp_settings(global_settings, red)
+                    gs2.update(cfg.control_locks)
                     regions2 = [[(a, banding.damp_settings(s, red)) for a, s in e]
                                 if isinstance(e, list) else (e[0], banding.damp_settings(e[1], red))
                                 for e in regions_apply]
@@ -1259,13 +1273,35 @@ class Pipeline:
                     band_remediated = True
                     band_pre_score = bscore
                     band_reduce_factor = red
-                elif baction == "warn" and not (cfg.reference or global_settings.get("lut")):
+                elif baction == "warn" and not (selected_masks or cfg.reference or global_settings.get("lut")):
                     # No remediation to attempt and nothing left that could still change out_rgb
                     # (no reference match queued) — this IS the final verdict; report it now. When
                     # cfg.reference IS set, defer: reference matching could still change the final
                     # banding state, so let the post-reference reassessment below decide.
                     notes_extra.append(f"banding watch: smooth-region banding {bscore:.2f} (dither applied)")
                     residual_banding = (bscore, baction, False)
+
+            if selected_masks:
+                # A bright selection can trip banding remediation or move global contrast.
+                # Freeze the baseline first. Re-render with manual masks claiming pixels
+                # before the regular regions, then keep only the explicitly touched area.
+                affected = np.zeros(full_hw, bool)
+                manual = selections.composite(selected_masks, full_hw, affected)
+                named = regions2 if band_remediated else regions_apply
+                selected = apply_image(
+                    img.rgb, chain(manual, named), global_settings,
+                    compositional=[(a, s) for _n, a, s in comp],
+                    guard_mask=guard_mask, guard_ops=self.guard_ops,
+                    chroma_max_increase=chroma_max,
+                    chroma_neutral_allowance=chroma_neutral_allowance,
+                    protect_chroma=chroma_mask, palette=palette_arg,
+                    on_stage=on_stage, highlight_hold=self.highlight_hold,
+                    chroma_reference=gate_src, on_step=on_step,
+                )
+                np.copyto(selected, out_rgb, where=~affected[..., None])
+                out_rgb = selected
+                del affected, manual, selected
+                notes_extra.append("Manual masks take priority over named regions inside the selection.")
 
         # Optional finishing grade: match the look of a reference photo (degrades safely).
         ref_note = None
@@ -1379,7 +1415,7 @@ class Pipeline:
         # out_rgb can differ from what the FIRST assess() already judged, so a "pass"-and-untouched
         # photo doesn't pay for a second identical assessment. Reuses band_smooth/band_s_small
         # (the source doesn't change) — never recomputes the smoothness mask.
-        if self.banding and band_smooth is not None and (band_remediated or cfg.reference or global_settings.get("lut")):
+        if self.banding and band_smooth is not None and (band_remediated or selected_masks or cfg.reference or global_settings.get("lut")):
             e_final_small = downscale_long_edge(Image(rgb=out_rgb), 1280).rgb
             final_score, final_action, _ = banding.assess(
                 band_s_small, e_final_small, self.banding, smooth=band_smooth)

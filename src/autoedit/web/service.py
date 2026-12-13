@@ -38,7 +38,7 @@ _ALLOWED = (
     "highlight_hold", "highlight_detail", "light_shaping", "snap_edges", "out_long_edge", "out_name", "out_subdir",
     "translator", "grain", "grain_size", "lut", "lut_amount", "history", "straighten", "out_aspect",
     "neutral", "wb", "backdrop", "consistency_wb", "colour_report", "reveal_check", "hide", "hide_method",
-    "mask_refinements", "photo_geometry",
+    "mask_refinements", "mask_layers", "control_locks", "photo_geometry",
 )
 
 
@@ -576,7 +576,7 @@ def translator_status(configs_dir: str | None = None, profile: str | None = None
 
 
 _PENDING = "\0pending"      # a step picture that waits for the export's frame (F32)
-TRY_DROPS = ("edit", "prompt", "reference", "lut", "neutral", "wb", "backdrop", "photo_base", "region_settings")            # run options that edit: a try starts without them
+TRY_DROPS = ("control_locks", "mask_layers", "edit", "prompt", "reference", "lut", "neutral", "wb", "backdrop", "photo_base", "region_settings")            # run options that edit: a try starts without them
 TRY_FIXED = {"decider": "rules", "allow_cloud": False, "compose": False, "palette": "none", "grain": 0.0}
 NOT_THE_ENGINE = ("try", "steps", "photo_edit", "photo_marks", "photo_settings", "photo_base", "region_settings")   # request keys that are the user's own
 

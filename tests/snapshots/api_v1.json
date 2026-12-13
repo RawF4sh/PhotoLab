@@ -310,6 +310,13 @@
     "query": [],
     "body": true
   },
+  "POST /api/v1/library/{action}": {
+    "path": [
+      "action"
+    ],
+    "query": [],
+    "body": true
+  },
   "POST /api/v1/pick": {
     "path": [],
     "query": [
@@ -346,6 +353,13 @@
     "path": [],
     "query": [],
     "body": false
+  },
+  "POST /api/v1/selections/{action}": {
+    "path": [
+      "action"
+    ],
+    "query": [],
+    "body": true
   },
   "POST /api/v1/style/accept": {
     "path": [],

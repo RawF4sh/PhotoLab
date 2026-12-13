@@ -204,6 +204,7 @@ export function showKeys() {
       el('option', { value: 'autoedit' }, 'AutoEdit'), el('option', { value: 'photo' }, 'Photoshop-style'));
     preset.value = state.photoKeys ? 'photo' : 'autoedit';
     const list = el('div', { class: 'keys' });
+    body.append(el('p',{class:'fine'},'From Photo, press Ctrl/Cmd + K to find a command.'));
     const search = el('input', {type:'search', placeholder:'Search keys or actions', 'aria-label':'Search shortcuts'});
     const fields = new Map();
     const note = el('small', {role:'status'});
@@ -216,6 +217,23 @@ export function showKeys() {
       note.textContent = next === defaultLetters ? 'Default tool keys restored.' : 'Tool keys updated.';
       paint();
     }
+    const importFile = el('input',{type:'file',accept:'.json,application/json',hidden:true});
+    importFile.onchange = async () => {
+      const file=importFile.files[0]; importFile.value='';
+      if(!file)return;
+      try {
+        if(file.size>4096) throw Error('Choose a shortcuts file under 4 KB.');
+        const data=JSON.parse(await file.text());
+        if (data?.version!==1 || !data.tools || Object.keys(data.tools).length!==letterTools.length)
+          throw Error('Choose an AutoEdit tool mapping.');
+        apply(data.tools);
+      } catch(e) {note.textContent=e instanceof SyntaxError?'Choose valid JSON.':e.message;}
+    };
+    const exportKeys = () => {
+      const blob=new Blob([JSON.stringify({version:1,tools:state.photoLetters},null,2)],{type:'application/json'});
+      const href=URL.createObjectURL(blob);
+      el('a',{href,download:'AutoEdit-shortcuts.json'}).click(); setTimeout(()=>URL.revokeObjectURL(href),1000);
+    };
     const customize = el('details', {class:'tool-letters'}, el('summary', null, 'Customize tool keys'),
       el('small', null, 'Use a different letter for each action. M is reserved for Mark.'),
       el('div', {class:'letter-grid'}, ...letterTools.map(([id,,title]) => {
@@ -229,7 +247,10 @@ export function showKeys() {
       el('div', {class:'letter-actions'},
         el('button', {type:'button', class:'primary', on:{click:() =>
           apply(Object.fromEntries([...fields].map(([id,input])=>[id,input.value.toLowerCase()]))) }}, 'Apply keys'),
-        el('button', {type:'button', class:'line', on:{click:()=>apply(defaultLetters)}}, 'Reset tool keys')), note);
+        el('button', {type:'button', class:'line', on:{click:()=>apply(defaultLetters)}}, 'Reset tool keys')),
+      el('div',{class:'letter-actions'},importFile,
+        el('button',{type:'button',class:'line',on:{click:()=>importFile.click()}},'Import keys'),
+        el('button',{type:'button',class:'line',on:{click:exportKeys}},'Export keys')),note);
     search.addEventListener('input', paint);
     function paint() {
       customize.hidden = !state.photoKeys;

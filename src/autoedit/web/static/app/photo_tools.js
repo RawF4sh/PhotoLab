@@ -204,6 +204,7 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
       delete regions[selected]; delete masks[selected]; selected = finding = ''; updatePhoto(path, { region_settings: regions, mask_refinements: masks });
     }, { class: 'link' });
     ui.objectSection = el('section', { class: 'editor-tool' }, ui.objectNote, ui.objectModeNote, ui.setup,
+      button('Select and mask…', () => editMask(), {class:'line', title:'Pick an individual object, draw and reuse masks'}),
       find, ui.select, ui.draw,
       el('div', {class:'editor-history'}, ui.deselect, ui.ignore), ui.objectList,
       el('div', { class: 'editor-history' }, ui.showAll, el('label', {class:'check'}, ui.maskOnly, 'Mask only')),
@@ -213,6 +214,13 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
       button('Done selecting', () => setMode('none'), { class: 'line' }),
       el('p', { class: 'fine' }, 'Brushes correct the selection on the uncropped frame. A found region is never widened by guesswork.'));
     return ui.objectSection;
+  }
+  async function editMask(id) {
+    try {
+      const { openSelections } = await import('./selections.js');
+      if (alive()) await openSelections({ el, api, path, request, alive, getPhoto, updatePhoto,
+        query: ui.objectName.value.trim() || selected, id });
+    } catch (error) { toast(error.message); }
   }
   function showRadius() { ui.radiusValue.textContent = (+ui.radius.value * 100).toFixed(1) + '%'; }
   const markYours = (input, value) => { for (const n of [input, value]) n.classList.toggle('yours', +input.value !== 0); };
@@ -630,6 +638,7 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
       showRadius();
     },
     showMasks(on, open) { showAll = !!on; regionsOpen = !!open; ui.showAll.setAttribute('aria-pressed', String(showAll)); paintSelection(); },
+    editMask,
     openObjects() {
       setMode('select');
       ui.objectName.focus({ preventScroll: true }); ui.objectSection.scrollIntoView({ block: 'nearest' });

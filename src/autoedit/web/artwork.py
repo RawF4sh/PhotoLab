@@ -1,4 +1,4 @@
-"""Local artwork documents and copy-only output. No pipeline or cloud calls."""
+"""Local artwork documents and copy-only output. Photo backgrounds use a separate local renderer."""
 from __future__ import annotations
 
 import base64
@@ -60,26 +60,58 @@ def _common(layer):
     _require(isinstance(layer.get("blend"), str) and layer["blend"] in artwork.BLENDS)
 
 
+def _folder(raw, nested=False):
+    _require(isinstance(raw, dict))
+    values = raw.copy()
+    parent = None
+    if not nested and "parent" in values:
+        parent = _folder(values.pop("parent"), nested=True)
+    _require(set(values) == {"id", "name", "visible"})
+    _string(values["name"], 100)
+    _require(values["name"].strip() and type(values["visible"]) is bool)
+    _require(type(values["id"]) is int and 0 < values["id"] < 2**31)
+    return artwork.LayerGroup(**values, parent=parent)
+
+
 def _members(layers):
-    """Validate the same contiguous, one-level groups for drafts and raster copies."""
-    seen = set()
-    previous = None
+    """Validate contiguous folder paths, including one level of nested folders."""
+    seen, previous = set(), []
     for item in layers:
         _common(item)
         layer = item.copy()
-        group = None
-        if "group" in layer:
-            raw = layer.pop("group")
-            _require(isinstance(raw, dict) and set(raw) == {"id", "name", "visible"})
-            _string(raw["name"], 100)
-            _require(raw["name"].strip() and type(raw["visible"]) is bool)
-            _require(type(raw["id"]) is int and 0 < raw["id"] < 2**31)
-            group = artwork.LayerGroup(**raw)
-            if group != previous:
-                _require(group.id not in seen, "Keep each group together in the layer stack.")
-                seen.add(group.id)
+        group = _folder(layer.pop("group")) if "group" in layer else None
+        chain = [] if not group else ([group.parent, group] if group.parent else [group])
+        for i, folder in enumerate(chain):
+            if previous[:i + 1] != chain[:i + 1]:
+                _require(folder.id not in seen, "Keep each group together in the layer stack.")
+                seen.add(folder.id)
         yield layer, group
-        previous = group
+        previous = chain
+
+
+def _strokes(items, remaining):
+    _require(isinstance(items, list) and len(items) <= 2000)
+    for stroke in items:
+        _require(isinstance(stroke, dict) and set(stroke) - {"dynamics"} == {"points", "size", "color", "erase"})
+        _color(stroke["color"])
+        _number(stroke["size"], 1, 4096)
+        _require(type(stroke["erase"]) is bool)
+        coords = stroke["points"]
+        _require(isinstance(coords, list) and 0 < len(coords) <= remaining)
+        remaining -= len(coords)
+        if "dynamics" in stroke:
+            d = stroke["dynamics"]
+            _require(isinstance(d, dict) and set(d) == {"flow", "opacity", "hardness", "spacing", "pressure"})
+            for key in ("flow", "opacity", "hardness", "spacing"):
+                _number(d[key], 0 if key == "hardness" else 1, 100)
+            _require(isinstance(d["pressure"], list) and len(d["pressure"]) == len(coords))
+            for pressure in d["pressure"]:
+                _number(pressure, 0, 1)
+        for point in coords:
+            _require(isinstance(point, list) and len(point) == 2)
+            for value in point:
+                _number(value, -1_000_000, 1_000_000)
+    return remaining
 
 
 def _document(layers):
@@ -92,12 +124,40 @@ def _document(layers):
             _number(layer.get(key), -100000, 100000)
         _number(layer.get("scale"), .05, 5)
         _number(layer.get("angle"), -180, 180)
+        for key in ("scaleX", "scaleY"):
+            _number(layer.pop(key, 1), .05, 5)
+        for key in ("flipX", "flipY", "maskOff", "clip", "locked"):
+            _require(type(layer.pop(key, False)) is bool)
+        if "label" in layer:
+            _color(layer.pop("label"))
+        if "link" in layer:
+            _string(layer.pop("link"), 48)
+        if "mask" in layer:
+            points = _strokes(layer.pop("mask"), points)
+        if "effects" in layer:
+            fx = layer.pop("effects")
+            _require(isinstance(fx, dict) and not set(fx) - {"shadow", "outline", "inner", "overlay"})
+            for effect in fx.values():
+                _require(isinstance(effect, dict) and set(effect) == {"color", "size", "opacity", "on"})
+                _color(effect["color"])
+                _require(type(effect["on"]) is bool)
+                _number(effect["size"], 1, 256)
+                _number(effect["opacity"], 0, 100)
         if layer.get("kind") == "text":
+            _number(layer.pop("leading", 1.15), .5, 5)
+            _number(layer.pop("tracking", 0), -100, 500)
             _require(set(layer) == common | {"text", "font", "color", "size", "bold", "align"})
             _string(layer["text"], 1000)
             _require(layer["font"] in ("sans", "mono") and layer["align"] in ("left", "center", "right"))
             _require(type(layer["bold"]) is bool)
             _number(layer["size"], 1, 4096)
+            _color(layer["color"])
+        elif layer.get("kind") == "shape":
+            _require(set(layer) == common | {"shape", "width", "height", "color", "weight"})
+            _require(layer["shape"] in ("rectangle", "ellipse", "line"))
+            for key in ("width", "height"):
+                _number(layer[key], 1, 16384)
+            _number(layer["weight"], 1, 4096)
             _color(layer["color"])
         elif layer.get("kind") == "image":
             _require(set(layer) == common | {"src", "width"})
@@ -105,19 +165,7 @@ def _document(layers):
             pixels -= _image(layer["src"], False, pixels)
         else:
             _require(layer.get("kind") == "paint" and set(layer) == common | {"strokes"})
-            _require(isinstance(layer["strokes"], list) and len(layer["strokes"]) <= 2000)
-            for stroke in layer["strokes"]:
-                _require(isinstance(stroke, dict) and set(stroke) == {"points", "size", "color", "erase"})
-                _color(stroke["color"])
-                _number(stroke["size"], 1, 4096)
-                _require(type(stroke["erase"]) is bool)
-                coords = stroke["points"]
-                _require(isinstance(coords, list) and 0 < len(coords) <= points)
-                points -= len(coords)
-                for point in coords:
-                    _require(isinstance(point, list) and len(point) == 2)
-                    for value in point:
-                        _number(value, -1_000_000, 1_000_000)
+            points = _strokes(layer["strokes"], points)
     return layers
 
 
@@ -130,6 +178,8 @@ def _rasters(layers, size):
     budget = 2 * MAX_PIXELS
     result = []
     for layer, group in _members(layers):
+        clip = layer.pop("clip", False)
+        _require(type(clip) is bool and (not clip or result), "Clipping requires a layer underneath.")
         _require(set(layer) == {"name", "x", "y", "png", "opacity", "blend", "visible"})
         x, y = layer["x"], layer["y"]
         im = _image(layer["png"], True, budget)
@@ -137,7 +187,7 @@ def _rasters(layers, size):
         _require(type(x) is int and type(y) is int and 0 <= x <= size[0] - im.width
                  and 0 <= y <= size[1] - im.height, "Layer falls outside the export.")
         result.append(artwork.Layer(layer["name"], im, x, y, int(layer["opacity"] * 255 / 100 + .5),
-                                    layer["blend"], layer["visible"], group))
+                                    layer["blend"], layer["visible"], group, clip))
     return result
 
 
@@ -210,7 +260,10 @@ def _export(source, base, payload):
     return {"path": out.name, "width": merged.width, "height": merged.height}
 
 
-def handle(action, payload, profile=None):
+def handle(action, payload, profile=None, configs_dir=None):
+    if "photo" in payload:
+        from . import backgrounds
+        return backgrounds.handle(action, payload, profile, configs_dir)
     source = _base(payload.get("path"))
     with source.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -221,18 +274,25 @@ def handle(action, payload, profile=None):
             return _save(file, source, profile, payload)
         _require(action in ("open", "export"))
         stream.seek(0)
-        with Image.open(stream, formats=["JPEG", "PNG", "WEBP", "TIFF"]) as im:
-            _require(max(im.size) <= 16384 and im.width * im.height <= MAX_PIXELS,
-                     "Choose an export up to 50 megapixels and 16,384 pixels per side.")
-            oriented = ImageOps.exif_transpose(im)
-            size = oriented.size
-            if action == "open":
-                oriented.thumbnail((2048, 2048), Image.Resampling.LANCZOS)
-            rgb = imageio._to_srgb(oriented).convert("RGB")
-    if action == "export":
-        return _export(source, rgb, payload)
+        if action == "export":
+            return _export(source, describe(stream, full=True), payload)
+        info = describe(stream)
     layers, revision = _read(file)
+    return dict(info, digest=digest, revision=revision, layers=layers)
+
+
+def describe(source, full=False):
+    with Image.open(source, formats=["JPEG", "PNG", "WEBP", "TIFF"]) as im:
+        _require(max(im.size) <= 16384 and im.width * im.height <= MAX_PIXELS,
+                 "Choose an export up to 50 megapixels and 16,384 pixels per side.")
+        oriented = ImageOps.exif_transpose(im)
+        size = oriented.size
+        if not full:
+            oriented.thumbnail((2048, 2048), Image.Resampling.LANCZOS)
+        rgb = imageio._to_srgb(oriented).convert("RGB")
+    if full:
+        return rgb
     buf = io.BytesIO()
     rgb.save(buf, format="JPEG", quality=94)
-    return {"width": size[0], "height": size[1], "digest": digest, "revision": revision, "layers": layers,
+    return {"width": size[0], "height": size[1],
             "preview": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")}

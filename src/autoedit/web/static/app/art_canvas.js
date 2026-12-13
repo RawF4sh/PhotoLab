@@ -2,7 +2,7 @@
 export const modes = ['normal','multiply','screen','overlay','darken','lighten','difference'];
 export const limit = 24;
 export const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
-export const shown = layer => !!layer?.visible && layer.group?.visible !== false;
+export const shown = layer => !!layer?.visible && layer.group?.visible !== false && layer.group?.parent?.visible !== false;
 
 // Some desktop windows can suspend animation frames while an export is running.
 // Draw the latest state once, even if the requested frame never arrives.
@@ -54,6 +54,9 @@ export function historyFor(layers) {
       }
       lastBatch = batch;
       forward.length = 0;
+      // Deleting or reordering a clipping base can leave a clipped bottom layer.
+      // Release it once so the preview and exported stack agree after another move.
+      if (layers[0]?.clip) layers=[{...layers[0],clip:false},...layers.slice(1)];
       now = {layers, index, whole};
     },
     patch(props, batch) {
@@ -67,12 +70,104 @@ export function historyFor(layers) {
   };
 }
 
+// Dabs are spaced by distance in layer coordinates, independent of event frequency.
+export function dabs(stroke, stamp) {
+  const {points, size, dynamics:d}=stroke;
+  const interval=Math.max(.5,size*d.spacing/100);
+  let left=interval, count=1;
+  stamp(...points[0],d.pressure[0]);
+  for(let i=1;i<points.length;i++){
+    const [x,y]=points[i-1], dx=points[i][0]-x, dy=points[i][1]-y;
+    const distance=Math.hypot(dx,dy);
+    for(;left<=distance;left+=interval){
+      if(++count>100000)throw Error('Use a shorter stroke or increase spacing.');
+      const t=left/distance;
+      stamp(x+dx*t,y+dy*t,d.pressure[i-1]*(1-t)+d.pressure[i]*t);
+    }
+    left-=distance;
+  }
+}
+
+function strokePath(c,stroke){
+  c.lineCap=c.lineJoin='round';
+  c.strokeStyle=c.fillStyle=stroke.color;
+  c.lineWidth=stroke.size;
+  if(stroke.dynamics){
+    const d=stroke.dynamics;
+    c.save(); c.globalAlpha=d.opacity*d.flow/10000;
+    dabs(stroke,(x,y,p)=>{
+      const r=stroke.size*Math.max(.05,p)/2;
+      if(d.hardness<100){
+        const gradient=c.createRadialGradient(x,y,r*d.hardness/100,x,y,r);
+        gradient.addColorStop(0,stroke.color);gradient.addColorStop(1,stroke.color+'00');
+        c.fillStyle=gradient;
+      }
+      c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();
+    });
+    c.restore();
+  }else{
+    c.beginPath();
+    if(stroke.points.length===1){c.arc(...stroke.points[0],stroke.size/2,0,Math.PI*2);c.fill();}
+    else {c.moveTo(...stroke.points[0]);for(const pt of stroke.points.slice(1))c.lineTo(...pt);c.stroke();}
+  }
+}
+
+function layerMask(c,layer){
+  if (layer.maskOff || !layer.mask?.length)return;
+  const matte=document.createElement('canvas');
+  matte.width=c.canvas.width;matte.height=c.canvas.height;
+  const m=matte.getContext('2d');
+  m.fillStyle='#fff';m.fillRect(0,0,matte.width,matte.height);
+  m.setTransform(c.getTransform());
+  for(const stroke of layer.mask){
+    m.globalCompositeOperation=stroke.erase?'destination-out':'source-over';
+    strokePath(m,stroke);
+  }
+  c.save();c.resetTransform();c.globalCompositeOperation='destination-in';c.drawImage(matte,0,0);c.restore();
+  matte.width=matte.height=1;
+}
+
+function effects(c,layer,scale){
+  if(!Object.values(layer.effects||{}).some(f=>f.on))return;
+  const alpha=document.createElement('canvas'), tmp=document.createElement('canvas');
+  alpha.width=tmp.width=c.canvas.width;alpha.height=tmp.height=c.canvas.height;
+  alpha.getContext('2d').drawImage(c.canvas,0,0);
+  const g=tmp.getContext('2d');
+  c.save(); c.resetTransform();
+  for(const key of ['overlay','inner','outline','shadow']){
+    const fx=layer.effects[key]; if(!fx?.on)continue;
+    const r=Math.max(.5,fx.size*scale);
+    g.globalCompositeOperation='source-over';g.clearRect(0,0,tmp.width,tmp.height);
+    g.fillStyle=fx.color;
+    if (key==='outline') {
+      for(let i=0;i<24;i++)g.drawImage(alpha,r*Math.cos(i*Math.PI/12),r*Math.sin(i*Math.PI/12));
+    } else if(key==='inner') {
+      g.fillRect(0,0,tmp.width,tmp.height);
+      g.globalCompositeOperation='destination-out';g.drawImage(alpha,r,r);
+    } else g.drawImage(alpha,0,0);
+    g.globalCompositeOperation='source-in';g.fillRect(0,0,tmp.width,tmp.height);
+    c.globalAlpha=fx.opacity/100;
+    c.globalCompositeOperation=['overlay','inner'].includes(key)?'source-atop':'destination-over';
+    if(key==='shadow') {
+      c.shadowColor=fx.color;c.shadowBlur=r;c.shadowOffsetX=r;c.shadowOffsetY=r;
+    }
+    c.drawImage(tmp,0,0);
+  }
+  c.restore();alpha.width=alpha.height=tmp.width=tmp.height=1;
+}
+
+export function axes(layer){
+  return [layer.scale*(layer.scaleX??1)*(layer.flipX?-1:1),layer.scale*(layer.scaleY??1)*(layer.flipY?-1:1)];
+}
+
 export function transform(layer, x, y, inverse = false) {
   const angle = layer.angle * Math.PI / 180 * (inverse ? -1 : 1);
   const cos = Math.cos(angle), sin = Math.sin(angle);
+  const [sx,sy]=axes(layer);
   if (inverse) { x -= layer.x; y -= layer.y; }
+  else {x*=sx;y*=sy;}
   const a = x * cos - y * sin, b = x * sin + y * cos;
-  return inverse ? [a / layer.scale, b / layer.scale] : [layer.x + a * layer.scale, layer.y + b * layer.scale];
+  return inverse ? [a/sx,b/sy] : [layer.x+a,layer.y+b];
 }
 
 export function adjusted(l, action, start, end, snap=false) {
@@ -123,12 +218,18 @@ export function transformedGroup(layers,frame) {
 export function rectangle(l, [left,top,right,bottom], w, h) {
   const points = [[left,top],[right,top],[right,bottom],[left,bottom]].map(p => transform(l,...p));
   const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
-  const x = clamp(Math.floor(Math.min(...xs))-2,0,w-1), y = clamp(Math.floor(Math.min(...ys))-2,0,h-1);
-  return {x, y, width:clamp(Math.ceil(Math.max(...xs))+2,x+1,w)-x,
-    height:clamp(Math.ceil(Math.max(...ys))+2,y+1,h)-y};
+  const margin=Math.ceil(Math.max(2,layerPadding(l)));
+  const x = clamp(Math.floor(Math.min(...xs))-margin,0,w-1), y = clamp(Math.floor(Math.min(...ys))-margin,0,h-1);
+  return {x, y, width:clamp(Math.ceil(Math.max(...xs))+margin,x+1,w)-x,
+    height:clamp(Math.ceil(Math.max(...ys))+margin,y+1,h)-y};
+}
+
+function layerPadding(l) {
+  return Math.max(2,...['outline','shadow'].map(k=>l.effects?.[k]?.on?l.effects[k].size*(k==='shadow'?4:1)+2:0));
 }
 
 function setFont(c, l) {
+  c.letterSpacing=(l.tracking||0)+'px';
   c.font = (l.bold ? '700' : '400') + ' ' + l.size + 'px "' + (l.font === 'mono' ? 'Geist Mono' : 'Instrument Sans') + '"';
   c.textBaseline = 'middle';
   c.textAlign = l.align;
@@ -138,6 +239,17 @@ function setFont(c, l) {
 // The same layout function measures and draws each layer. Everything is relative to its anchor.
 function content(c, layer, images, draw) {
   const l = layer;
+  if (l.kind==='shape'){
+    const x=l.width/2,y=l.height/2, pad=l.shape==='line'?l.weight/2:0;
+    if(draw){
+      c.fillStyle=c.strokeStyle=l.color;
+      if(l.shape==='ellipse'){c.beginPath();c.ellipse(0,0,x,y,0,0,2*Math.PI);c.fill();}
+      else if(l.shape==='line'){c.lineWidth=l.weight;c.beginPath();c.moveTo(-x,0);c.lineTo(x,0);c.stroke();}
+      else c.fillRect(-x,-y,l.width,l.height);
+    }
+    const bound=l.shape==='line'?pad:y;
+    return [-x,-bound,x,bound];
+  }
   if (l.kind === 'image') {
     const image = images.get(l.src);
     const w = l.width, h = w * image.naturalHeight / image.naturalWidth;
@@ -153,7 +265,7 @@ function content(c, layer, images, draw) {
     setFont(c,l);
     const lines = l.text.split('\n');
     lines.forEach((s,i) => {
-      const y = (i-(lines.length-1)/2) * 1.15 * l.size;
+      const y = (i-(lines.length-1)/2) * (l.leading??1.15) * l.size;
       if (draw) c.fillText(s,0,y);
       else {
         const m = c.measureText(s);
@@ -169,17 +281,7 @@ function content(c, layer, images, draw) {
         continue;
       }
       c.globalCompositeOperation = stroke.erase ? 'destination-out' : 'source-over';
-      c.strokeStyle = c.fillStyle = stroke.color;
-      c.lineWidth = stroke.size;
-      c.beginPath();
-      if (stroke.points.length === 1) {
-        c.arc(...stroke.points[0],stroke.size/2,0,Math.PI*2);
-        c.fill();
-      } else {
-        c.moveTo(...stroke.points[0]);
-        for (let i=1; i<stroke.points.length; i++) c.lineTo(...stroke.points[i]);
-        c.stroke();
-      }
+      strokePath(c,stroke);
     }
   }
   return left === Infinity ? [0,0,0,0] : [left,top,right,bottom];
@@ -197,17 +299,32 @@ export async function decode(src) {
 export function renderer(canvas, photo, width, height, images) {
   const ctx = canvas.getContext('2d');
   const tile = document.createElement('canvas'), c = tile.getContext('2d');
-  function raster(l, scale) {
+  function raster(l, scale, clipBase=null) {
     const rect = rectangle(l,content(c,l,images,false),width,height);
     tile.width = Math.ceil(rect.width * scale);
     tile.height = Math.ceil(rect.height * scale);
     c.scale(scale,scale);
     c.translate(l.x-rect.x,l.y-rect.y);
     c.rotate(l.angle * Math.PI / 180);
-    c.scale(l.scale,l.scale);
+    c.scale(...axes(l));
     c.imageSmoothingQuality = 'high';
     content(c,l,images,true);
+    layerMask(c,l);
+    effects(c,l,scale);
+    if(l.clip && clipBase){
+      c.resetTransform();c.globalCompositeOperation='destination-in';
+      c.globalAlpha=shown(clipBase.layer)?clipBase.layer.opacity/100:0;
+      c.drawImage(clipBase.alpha,(clipBase.x-rect.x)*scale,(clipBase.y-rect.y)*scale);
+    }
     return rect;
+  }
+  // Cache the preceding tile only when the following layer explicitly clips to it.
+  function below(layers,i,rect){
+    if(!layers[i+1]?.clip) return null;
+    const alpha=document.createElement('canvas');
+    alpha.width=tile.width;alpha.height=tile.height;
+    alpha.getContext('2d').drawImage(tile,0,0);
+    return {layer:layers[i],alpha,x:rect.x,y:rect.y};
   }
   const ratio = Math.min(1, 2048 / Math.max(width,height));
   canvas.width = Math.max(1,Math.round(width * ratio));
@@ -254,14 +371,20 @@ export function renderer(canvas, photo, width, height, images) {
       return close(knob)?'rotate':corners.some(close)?'scale':'move';
     },
     pick(layers,x,y) {
-      for (let i=layers.length-1;i>=0;i--) {
-        const l=layers[i];
-        if (!shown(l) || !l.opacity) continue;
+      function hit(l) {
+        if (!shown(l) || !l.opacity) return false;
         tile.width=tile.height=1;
         c.translate(l.x-Math.floor(x),l.y-Math.floor(y));
-        c.rotate(l.angle*Math.PI/180); c.scale(l.scale,l.scale);
+        c.rotate(l.angle*Math.PI/180); c.scale(...axes(l));
         content(c,l,images,true);
-        if (c.getImageData(0,0,1,1).data[3]) return i;
+        layerMask(c,l);
+        return c.getImageData(0,0,1,1).data[3]>0;
+      }
+      for (let i=layers.length-1;i>=0;i--) {
+        if (!hit(layers[i])) continue;
+        let base=i;
+        while (base>0 && layers[base].clip) base--;
+        if (base===i || hit(layers[base])) return i;
       }
       return -1;
     },
@@ -273,10 +396,12 @@ export function renderer(canvas, photo, width, height, images) {
     },
     draw(layers, index, outline, draft, groupId) {
       ctx.drawImage(photo,0,0,canvas.width,canvas.height);
-      let selected;
+      let selected, base;
       layers.forEach((l,i) => {
+        if (!shown(l) && !layers[i+1]?.clip) {base=null;return;}
+        const rect = raster(l,ratio,base);
+        if(!l.clip)base=below(layers,i,rect);
         if (!shown(l)) return;
-        const rect = raster(l,ratio);
         ctx.save();
         ctx.globalAlpha = l.opacity / 100;
         ctx.globalCompositeOperation = l.blend === 'normal' ? 'source-over' : l.blend;
@@ -302,15 +427,15 @@ export function renderer(canvas, photo, width, height, images) {
     export(layers) {
       let pixels = 0, bytes = 0;
       try {
-        return layers.map(l => {
+        return layers.map((l,i) => {
           const {name,opacity,blend,visible} = l;
-          const {x,y} = raster(l,1);
+          const {x,y}=raster(l,1);
           pixels += tile.width * tile.height;
           const png = tile.toDataURL('image/png');
           bytes += png.length;
           if (png === 'data:,' || pixels > 100000000 || bytes > 95*1024*1024)
             throw Error('Layers are too large to export. Try a smaller image or fewer layers.');
-          return {name,opacity,blend,visible,x,y,png,group:l.group};
+          return {name,opacity,blend,visible,x,y,png,group:l.group,clip:i>0 && !!l.clip};
         });
       } finally { tile.width = tile.height = 1; }
     },

@@ -10,8 +10,24 @@ export function span(layers, index, whole=true) {
   return {first,last};
 }
 
+// Only sibling folders may move inside a parent. Dropping an unrelated item above
+// a nested stack must never split that parent into two disconnected runs.
+export function outerSpan(layers, index) {
+  const parent=layers[index]?.group?.parent?.id;
+  if (!parent) return span(layers,index);
+  let first=index, last=index;
+  while (layers[first-1]?.group?.parent?.id===parent) first--;
+  while (layers[last+1]?.group?.parent?.id===parent) last++;
+  return {first,last};
+}
+
+function siblingBounds(layers,index) {
+  const group=span(layers,index), parent=outerSpan(layers,index);
+  return group.first!==parent.first || group.last!==parent.last ? parent : null;
+}
+
 export function nextId(layers) {
-  const taken=new Set(layers.map(l=>l.group?.id));
+  const taken=new Set(layers.flatMap(l=>[l.group?.id,l.group?.parent?.id]));
   let id=1;
   while (taken.has(id)) id++;
   return id;
@@ -28,18 +44,22 @@ export function ungrouped(layers, id) {
   return layers.map(l=>{
     if (l.group?.id!==id) return l;
     const {group,...child}=l;
-    return {...child,visible:group.visible && child.visible};
+    return {...child,visible:group.visible && group.parent?.visible!==false && child.visible};
   });
 }
 
 // A placed PSD or copied folder has its own ID space. Never join adjacent folders
 // by accident, even when the source and destination use the same name and ID.
 export function freshGroups(layers, items) {
-  const groups=new Map(), used=layers.slice();
+  const groups=new Map(), parents=new Map(), used=layers.slice();
   return items.map(l=>{
     if (!l.group) return l;
     if (!groups.has(l.group.id)) {
       const group={...l.group,id:nextId(used)};
+      if(group.parent){
+        if(!parents.has(group.parent.id)) parents.set(group.parent.id,{...group.parent,id:nextId([...used,{group}])});
+        group.parent=parents.get(group.parent.id);
+      }
       groups.set(l.group.id,group);
       used.push({group});
     }
@@ -51,6 +71,8 @@ export function canMove(layers, index, whole, direction) {
   if (!layers[index]) return false;
   const {first,last}=span(layers,index,whole);
   const neighbor=direction>0 ? last+1 : first-1;
+  const siblings=whole && siblingBounds(layers,index);
+  if (siblings) return neighbor>=siblings.first && neighbor<=siblings.last;
   const parent=!whole && layers[index].group;
   return !!layers[neighbor] && (!parent || layers[neighbor].group?.id===parent.id);
 }
@@ -59,8 +81,10 @@ export function reordered(layers, index, whole, direction, toEdge=false) {
   if (!canMove(layers,index,whole,direction)) return null;
   const {first,last}=span(layers,index,whole);
   const neighbor=direction>0 ? last+1 : first-1;
-  const across=span(layers,neighbor,whole || !layers[index].group);
-  const bounds=whole || !layers[index].group ? {first:0,last:layers.length-1} : span(layers,index);
+  const siblings=whole && siblingBounds(layers,index);
+  const topLevel=!siblings && (whole || !layers[index].group);
+  const across=topLevel ? outerSpan(layers,neighbor) : span(layers,neighbor,whole);
+  const bounds=siblings || (topLevel ? {first:0,last:layers.length-1} : span(layers,index));
   const delta=toEdge ? (direction>0 ? bounds.last-last : bounds.first-first)
     : direction*(across.last-across.first+1);
   const copy=layers.slice();
@@ -85,7 +109,10 @@ export function visibleRows(layers, folded) {
 export function relocated(layers, from, to, where) {
   if (!layers[from.index] || !layers[to.index]) return null;
   const source=span(layers,from.index,from.whole);
-  const target=span(layers,to.index,to.whole);
+  const siblings=from.whole && siblingBounds(layers,from.index);
+  if (siblings && (to.index<siblings.first || to.index>siblings.last)) return null;
+  const target=to.whole && !siblings && where!=='inside'
+    ? outerSpan(layers,to.index) : span(layers,to.index,to.whole);
   const dest=layers[to.index].group;
   if (where==='inside' && (!to.whole || !dest || from.whole)) return null;
   if (from.whole && dest && !to.whole) return null;
@@ -97,7 +124,7 @@ export function relocated(layers, from, to, where) {
   if (at>source.last) at-=picked.length;
   if (!from.whole && picked[0].group?.id!==group?.id) {
     const {group:prior,...layer}=picked[0];
-    if (prior && !prior.visible) layer.visible=false;
+    if (prior && (!prior.visible || prior.parent?.visible===false)) layer.visible=false;
     picked[0]=group ? {...layer,group} : layer;
   } else if (at===source.first) return null;
   result.splice(at,0,...picked);
