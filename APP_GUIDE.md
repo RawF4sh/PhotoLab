@@ -490,7 +490,8 @@ click) opens it, and Esc clears the selection while the panel shows that photo. 
 - **Changes for every photo**: a sentence, for example "darken the sky".
 - **Choose a recipe…** and **Plan a mixed folder**.
 - **Consistency** and **Same white balance**, as in Settings › Batch.
-- **Export as**: a preset (format, size, name, subfolder).
+- **Export as** sets the folder's preset (format, size, name, subfolder). Changing it marks
+  earlier exports as changed, including a companion JPEG hidden behind its RAW.
 
 **N ticked** has **Set scene**, the recipes, **Edit N photos** and **Clear**.
 
@@ -503,6 +504,8 @@ for this photo alone.
   and Cancel sit in the status line, which afterwards gives the counts, the time the run took and
   **Show exports**. Reload the window and reopen the project to see the latest completed run's
   counts and **Show exports** again while the app still has the run. A stopped run resumes.
+  If you already exported a companion JPEG in Photo, editing its RAW in Folder keeps the JPEG's
+  export and notes. The RAW takes the next free name, such as `IMG_001-2.jpg`.
   Photos that failed or need a look are listed, and one bad photo never stops the rest.
   Under every style it first evens those photos out: each moves a little toward the photos
   like it (Settings › Batch › **Consistency**), so an export can differ a little from the same

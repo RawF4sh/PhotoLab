@@ -203,6 +203,28 @@ async function fixture({ hash = '#/start', session = {}, gone = false, ended = f
     assert.equal(outputOf(jpeg), fromRaw ? undefined : out, 'opening the folder keeps the companion export separate');
   }
 
+  // A folder preset applies to the companion even when only its RAW has a tile.
+  {
+    const pair = await fixture({ listed: ['first.jpg'] });
+    const jpeg = pair.folderPath + '/first.jpg', out = pair.folderPath + '/AutoEdit Exports/first.jpg';
+    pair.saved.files[jpeg] = { out, status: 'finished', dirty: false };
+    pair.pick(pair.folderPath);
+    await pair.folder.loadFolderPath(pair.folderPath);
+    await pair.button('Choose folder').click(); await settle();
+    assert(!pair.main.state.files.some(f => f.path === jpeg));
+    pair.main.state.exportPreset = 'webp';
+    pair.project.folderSettingsChanged();
+    await pair.project.persistProject();
+    const post = pair.requests.filter(r => r.route.endsWith('/project') && r.opts.method === 'POST').at(-1);
+    const saved = JSON.parse(post.opts.body).project;
+    assert.equal(saved.folder.exportPreset, 'webp');
+    assert.equal(saved.files[jpeg].dirty, true, 'a hidden JPEG export is stale under the new preset');
+    await pair.folder.loadFolderPath(pair.folderPath, { photo: jpeg }); await settle();
+    const companion = pair.main.state.files.find(f => f.path === jpeg);
+    assert.equal(companion.exported, out);
+    assert.equal(companion.dirty, true);
+  }
+
   const own = await fixture();
   let finish;
   own.context.EventSource = class { addEventListener(name, fn) { if (name === 'done') finish = fn; } close() {} };

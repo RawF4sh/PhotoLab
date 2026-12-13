@@ -230,23 +230,31 @@ def output_paths(out_dir: str, image_name: str, fmt: str,
     return image_out, os.path.join(folder, f"{out_stem}.autoedit.json")
 
 
-def single_output_paths(out_dir: str, image_name: str, fmt: str, **kw) -> tuple[str, str]:
-    """`output_paths` for one photo exported on its own: replace only this photo's earlier export.
+def single_output_paths(out_dir: str, image_name: str, fmt: str,
+                        taken: set[str] | None = None, **kw) -> tuple[str, str]:
+    """Choose one photo's output, replacing only this photo's earlier export.
     A file AutoEdit did not write is never replaced (an image with no sidecar), and another
     photo's export (a sidecar naming another source, or none that can be read) is never replaced
-    either: that photo takes the next free name."""
-    taken: set[str] = set()
-    while True:
-        image, sidecar = output_paths(out_dir, image_name, fmt, taken, **kw)
-        if not os.path.exists(sidecar):
-            if os.path.exists(image):
-                raise ValueError(f"{image}: this export would overwrite a file AutoEdit did not write; "
-                                 "choose another output folder")
-            return image, sidecar
-        try:
-            with open(sidecar, encoding="utf-8") as fh:
-                owner = json.load(fh).get("image")
-        except (OSError, ValueError, AttributeError):
-            owner = None
-        if owner == os.path.basename(image_name):
-            return image, sidecar
+    either: that photo takes the next free name. A folder job shares `taken` across its photos."""
+    if taken is None:
+        taken = set()
+    skipped = set()
+    try:
+        while True:
+            image, sidecar = output_paths(out_dir, image_name, fmt, taken, **kw)
+            if not os.path.exists(sidecar):
+                if os.path.exists(image):
+                    raise ValueError(f"{image}: this export would overwrite a file AutoEdit did not write; "
+                                     "choose another output folder")
+                return image, sidecar
+            try:
+                with open(sidecar, encoding="utf-8") as fh:
+                    owner = json.load(fh).get("image")
+            except (OSError, ValueError, AttributeError):
+                owner = None
+            if owner == os.path.basename(image_name):
+                return image, sidecar
+            skipped.add(image)
+    finally:
+        # A skipped name may belong to a later photo in this same job.
+        taken.difference_update(skipped)

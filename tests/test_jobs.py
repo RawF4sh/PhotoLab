@@ -40,6 +40,33 @@ def test_job_runs_to_done_and_writes_outputs(tmp_path):
     assert os.path.isdir(str(out))
 
 
+def test_folder_job_keeps_a_same_stem_photo_export(tmp_path):
+    import json
+    from pathlib import Path
+    from autoedit.web import service
+
+    # Stand in for a RAW and its companion without needing a camera decoder in CI.
+    jpg, other = tmp_path / "frame.jpg", tmp_path / "frame.png"
+    _img(jpg)
+    _img(other)
+    out = tmp_path / "out"
+    opts = {"backend": "stub"}
+    first = service.run_one(str(jpg), str(out), opts)
+    original = {Path(first[key]): Path(first[key]).read_bytes() for key in ("image_out", "sidecar")}
+
+    def edit(*files):
+        job = _wait(jobs.start(str(tmp_path), [str(f) for f in files], str(out), opts))
+        assert job.status == "done" and not jobs.snapshot(job)["failed"], jobs.snapshot(job)
+        return [Path(item.out).name for item in job.items]
+
+    assert edit(other) == ["frame-2.jpg"]
+    assert all(path.read_bytes() == data for path, data in original.items())
+    assert json.loads((out / "frame-2.autoedit.json").read_text())["image"] == other.name
+    # The first item skips the JPEG's name. The JPEG can still reuse it later in the same run.
+    assert edit(other, jpg) == ["frame-2.jpg", "frame.jpg"]
+    assert json.loads((out / "frame.autoedit.json").read_text())["image"] == jpg.name
+
+
 def test_job_respects_output_format(tmp_path):
     d = tmp_path / "in"; d.mkdir()
     _img(d / "a.jpg")

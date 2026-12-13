@@ -108,6 +108,8 @@ export const redoPhoto = path => travel(path, false);
 
 export function folderSettingsChanged() {
   state.files.forEach(file => { if (file.exported) file.dirty = true; });
+  // A companion JPEG keeps its saved export even when only the RAW has a tile.
+  for (const file of Object.values(project.files)) if (file.out) file.dirty = true;
   scheduleProjectSave();
 }
 

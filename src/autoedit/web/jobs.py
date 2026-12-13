@@ -648,7 +648,7 @@ def _run(job: Job, configs_dir, profile=None, ai=None) -> None:
                     decision = f"used the local edit. {ai_reason}" if ai_status == "fallback" else ai_status
                     ai_notes.insert(0, f"Gemini ({ai.style}): {decision}")
                     result.audit["gemini_edit"] = {"style": ai.style, "status": ai_status}
-                image_out, sidecar = emit.output_paths(
+                image_out, sidecar = emit.single_output_paths(
                     job.out_dir, item.src, cfg_i.out_format, taken, name=cfg_i.out_name,
                     subdir=cfg_i.out_subdir, fields={"style": cfg_i.style, "n": i + 1},
                     sources=sources)
