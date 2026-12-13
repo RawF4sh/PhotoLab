@@ -8,6 +8,7 @@ decider = "rules"          # "rules" | "llm"
 emit = "baked"             # only "baked" exists (an editable XMP hand-off is not implemented)
 consistency = "brightness" # "bursts": bring frames of one framing to one level and white balance (F9, opt-in)
 denoise = false            # true: noise reduction on high-ISO frames, chroma first (F7, opt-in)
+gentle_nights = false      # opt in to reduced shadow lift on confirmed dark captures
 night_sky = false          # true: night frames keep their darkness, lose a town's glow and stuck pixels; denoise and sharpen spare the stars (F31, opt-in)
 backdrop = false           # true: even out a light backdrop and take it to a set white, see [backdrop] in rules.toml (F34, opt-in)
 consistency_wb = false     # true: a group of photos gets one white balance, the median cast of its frames (F34, opt-in)

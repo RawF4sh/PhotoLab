@@ -56,7 +56,7 @@ function control(f) {
   const get = () => f.type === 'bool' ? input.checked : f.type === 'number' ? (input.value === '' ? undefined : Number(input.value)) : input.value.trim();
   const kind = f.type === 'folder' ? 'folder' : f.pick;   // POST /pick: folder, file (photos) or json (any file)
   const pick = kind ? el('button', { type: 'button', class: 'line', on: { click: async () => {
-    try { const r = await api('/pick?kind=' + kind, {}); if (r.path) input.value = r.path; } catch (e) { toast(e.message); }
+    try { const r = await api('/pick?kind=' + kind, {}); if (r.path) { input.value = r.path; input.dispatchEvent(new Event('input', {bubbles:true})); } } catch (e) { toast(e.message); }
   } } }, 'Choose…') : null;
   const node = f.type === 'bool'
     ? el('div', { class: 'tfield check' }, input, el('label', { htmlFor: id }, f.label))
@@ -67,15 +67,36 @@ function control(f) {
 
 const dirField = (key = 'folder', text = 'Folder') => ({ key, label: text, type: 'folder', default: () => state.dir });
 
-// spec: {title, tool | run(vals, onLog), fields, primary, quiet?, body?(vals), path?(vals, result), then?(vals, result, out)}
+// spec: {title, tool | run(vals, onLog), fields, primary, check?, quiet?, body?(vals), path?(vals, result), then?(vals, result, out)}
 // One filled button per tool: forms beyond the first on a screen set quiet.
 function form(spec) {
   const cs = spec.fields.map(control), status = el('small', { class: 'tstatus', role: 'status' });
   const out = el('div', { class: 'tout' });
   const go_ = el('button', { type: 'button', class: spec.quiet ? 'line' : 'primary' }, spec.primary);
-  go_.addEventListener('click', async () => {
+  const values = () => {
     const vals = {};
     cs.forEach(c => { const v = c.get(); if (v !== '' && v !== undefined && !(typeof v === 'number' && Number.isNaN(v))) vals[c.key] = v; });
+    return vals;
+  };
+  let check, revision = 0;
+  if (spec.check) {
+    check = el('button', {type:'button', class:'line'}, spec.check.label);
+    for (const c of cs) c.node.addEventListener('input', () => { revision++; status.textContent = ''; });
+    check.addEventListener('click', async () => {
+      const start = revision;
+      check.disabled = go_.disabled = true;
+      out.replaceChildren(); status.classList.remove('bad'); status.textContent = 'Checking…';
+      try {
+        const message = await spec.check.run(values());
+        if (revision === start) status.textContent = message;
+      } catch (e) {
+        if (revision === start) { status.textContent = e.message; status.classList.add('bad'); }
+      } finally { check.disabled = go_.disabled = false; }
+    });
+  }
+  go_.addEventListener('click', async () => {
+    const vals = values();
+    if (check) check.disabled = true;
     go_.disabled = true; status.textContent = 'Working…'; out.replaceChildren();
     try {
       const onLog = m => { status.textContent = m; };
@@ -83,10 +104,12 @@ function form(spec) {
       status.textContent = '';
       showResult(out, r, spec.path && spec.path(vals, r));
       if (spec.then) out.append(spec.then(vals, r));
-    } catch (e) { status.textContent = e.message; status.classList.add('bad'); go_.disabled = false; return; }
-    status.classList.remove('bad'); go_.disabled = false;
+      status.classList.remove('bad');
+    } catch (e) { status.textContent = e.message; status.classList.add('bad'); }
+    finally { go_.disabled = false; if (check) check.disabled = false; }
   });
-  return el('section', { class: 'tform' }, spec.title ? el('h3', null, spec.title) : null, ...cs.map(c => c.node), go_, status, out);
+  const actions = check ? el('div', {class:'trow2'}, check, go_) : go_;
+  return el('section', { class: 'tform' }, spec.title ? el('h3', null, spec.title) : null, ...cs.map(c => c.node), actions, status, out);
 }
 
 /* ---- the tables ------------------------------------------------------------------------------ */
@@ -137,6 +160,17 @@ export function looksNode() {
 }
 
 // A Style saved from your own finished photos (F70): one form, and the saved Styles with a way to delete each.
+async function checkStylePairs({folder, finished}) {
+  if (!folder) return 'Choose your originals folder first.';
+  const {pairs, min_photos, needed} = await runTool('style_check', {folder, finished});
+  const count = pairs + (pairs === 1 ? ' candidate pair.' : ' candidate pairs.');
+  const minimum = ' Each scene needs ' + min_photos + (min_photos === 1 ? ' finished photo.' : ' finished photos.');
+  const hint = !pairs ? (finished ? ' Match separate files by name, such as IMG_1.jpg and IMG_1_edit.jpg.'
+    : ' Make an edit and export the photo, or choose a separate finished folder.')
+    : needed ? ' Add at least ' + needed + ' more from the same scene.' : ' Saving checks alignment and measures each scene.';
+  return count + minimum + hint;
+}
+
 function savedStylesNode() {
   const list = el('div');
   const load = async () => {
@@ -151,6 +185,7 @@ function savedStylesNode() {
   };
   load();
   return el('div', null, form({ title: 'Save a Style from your finished photos', tool: 'style_save', primary: 'Save the Style', quiet: true,
+    check: {label:'Check pairs', run:checkStylePairs},
     body: v => ({ ...v, backend: state.finder }),      // measured with the region finder the photos are edited with
     fields: [{ key: 'name', label: 'Name (lowercase letters, digits, underscores)', type: 'text' },
       { key: 'label', label: 'Shown as', type: 'text' },

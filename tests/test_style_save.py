@@ -607,3 +607,52 @@ def test_a_job_item_says_what_made_the_edit(tmp_path):
         "scene": "twilight", "scene_how": "user", "auto_simple": True, "style": "mine"}
     assert scene_report(render(kw, "auto", "daylight", fresh)[1]) == {"scene": "daylight", "scene_how": "user", "auto_simple": True}
     assert scene_report(render(kw, "standard", "daylight", fresh)[1]) == {"scene": "daylight", "scene_how": "user"}
+
+
+def test_finished_pairs_skip_disabled_and_cancelled_layers(tmp_path):
+    from autoedit.web import projects, service, tools_jobs
+
+    folder, profile = tmp_path / "shoot", tmp_path / "profile"
+    exports = folder / "AutoEdit Exports"
+    exports.mkdir(parents=True)
+    profile.mkdir()
+    service.approve_root(str(folder))
+    step = {"id": "one", "label": "Light", "global": {"exposure": .2}, "regions": {},
+            "on": True, "amount": 1, "origin": "manual"}
+    inputs = [{"edit_steps": [{**step, "on": False}]}, {"edit_steps": [{**step, "amount": 0}]},
+              {"edit_steps": [step], "sliders": {"exposure": -.2}}, {"edit_steps": [step]},
+              {"mask_refinements": {"sky": [{"mode": "ignore"}]}}, {"edit_steps": [step]}]
+    photos, files = {}, {}
+    for i, photo in enumerate(inputs):
+        source, out = folder / f"{i}.jpg", exports / f"{i}.jpg"
+        source.touch()
+        out.touch()
+        photos[str(source)] = photo
+        files[str(source)] = {"out": str(out), "status": "finished", "dirty": i == 5}
+    projects.save(str(folder), {"version": 1, "photos": photos, "files": files}, str(profile))
+    eligible = tools_jobs._finished_pairs(str(folder), str(profile))
+    assert {os.path.basename(o) for o, _, _ in eligible} == {"3.jpg", "4.jpg"}
+    result = tools_jobs.style_check({"folder": str(folder)}, None, str(profile), print)
+    assert result == {"pairs": 2, "min_photos": 12, "needed": 10}
+
+
+def test_style_check_counts_prior_to_inference_and_respects_profile(tmp_path):
+    from autoedit.web import service, tools_jobs
+
+    folder, edits, profile = (tmp_path / part for part in ("originals", "finished", "profile"))
+    for d in (folder, edits, profile):
+        d.mkdir()
+    for d in (folder, edits):
+        service.approve_root(str(d))
+    (folder / "photo.jpg").touch()  # no decodable data and no model needed for a count
+    (folder / "extra.jpg").touch()
+    (edits / "photo_edit.jpg").touch()
+    (profile / "style.toml").write_text("[save]\nmin_photos = 15\n", encoding="utf-8")
+    args = {"folder": str(folder), "finished": str(edits), "name": "mine"}
+    assert tools_jobs.style_check(args, None, str(profile), print) == {"pairs": 1, "min_photos": 15, "needed": 14}
+    assert tools_jobs.style_check({**args, "finished": str(folder)}, None, str(profile), print)["pairs"] == 0
+    with pytest.raises(ValueError, match="14 more"):
+        tools_jobs.style_save(args, None, str(profile), print)
+    assert not (profile / "styles.toml").exists()
+    with pytest.raises(PermissionError):
+        tools_jobs.start("style_check", {**args, "finished": str(tmp_path)}, None, str(profile))

@@ -13,7 +13,7 @@ const valueText = (op, value) => value === 0 ? 'No added change' : (value > 0 ? 
 
 const pct = x => { const n = (+x || 0) * 100; return (n < 10 && n !== 0 ? n.toFixed(1).replace(/\.0$/, '') : Math.round(n)) + ' %'; };
 
-export function createPhotoTools({ path, frame, displayImage, request, alive, onMode, refresh, onMasks }) {
+export function createPhotoTools({ path, frame, displayImage, request, alive, onMode, refresh, onMasks, onSelection }) {
   let mode = 'none', selected = '', finding = '', answer = null, definitions = [], objects = [], decoded = new Map();
   let decodeGeneration = 0, sourceReady = false, stroke = null, cropStart = null, cropDraft = null, aspect = 0;
   let nativeController = null, assistController = null, proposal = null, proposalSignature = '', appliedSuggestion = null, disposed = false;
@@ -105,8 +105,33 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
       pins.set(object.name, pin); pinLayer.append(pin);
     }
   }
+  function ignore(name, on) {
+    const edits = {...(getPhoto(path).mask_refinements || {})};
+    const marks = edits[name] || [];
+    if ((marks.at(-1)?.mode === 'ignore') === on) return;
+    if (on && (marks.length >= 100 || Object.values(edits).flat().length >= 256 ||
+        new Set([...Object.keys(edits),name]).size > 32)) {
+      toast('The selection limit has been reached. Reset a selection first.'); return;
+    }
+    if (on) edits[name] = [...marks, {mode:'ignore'}];
+    else if (marks.length > 1) edits[name] = marks.slice(0,-1);
+    else delete edits[name];
+    if (selected === name) { selected = ''; setMode('none'); }
+    updatePhoto(path, {mask_refinements:edits});
+    note(on ? nice(name) + ' ignored for this edit. Restore it in the edit stack.' : 'Restoring ' + nice(name) + '…');
+    refresh();
+  }
+  function deselect() {
+    selected = finding = '';
+    if (['select','add','subtract'].includes(mode)) setMode('none');
+    onSelection?.(); sync(); paintSelection();
+    note('Selection cleared. Your adjustments are unchanged.');
+  }
   function choose(name) {
-    selected = name; if (!sourceMode() || mode === 'crop') setMode('select');
+    if (getPhoto(path).mask_refinements?.[name]?.at(-1)?.mode === 'ignore') {
+      note('Restore this mask in the edit stack first.'); return;
+    }
+    selected = name; onSelection?.(); if (!sourceMode() || mode === 'crop') setMode('select');
     sync(); paintSelection();
     const object = objects.find(o => o.name === name);
     note(object && object.found !== false ? nice(object.label || object.name) + ' selected. Adjust it or refine its outline.' : 'This object was not found. Choose another detected object.');
@@ -147,12 +172,16 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
     ui.regionSliders = el('div', { class: 'sliders' });
     ui.regionTitle = el('h3', null, 'Choose an object');
     ui.regionControls = {};
+    ui.deselect = button('Deselect', deselect, {class:'line', disabled:true});
+    ui.ignore = button('Ignore mask', () => { if (selected) ignore(selected,true); },
+      {class:'line', disabled:true, title:'Exclude a mistaken selection from this edit. The share check still considers it.'});
     const reset = button('Reset this object', () => {
       if (!selected) return; const p = getPhoto(path), regions = { ...(p.region_settings || {}) }, masks = { ...(p.mask_refinements || {}) };
       delete regions[selected]; delete masks[selected]; selected = finding = ''; updatePhoto(path, { region_settings: regions, mask_refinements: masks });
     }, { class: 'link' });
     ui.objectSection = el('section', { class: 'editor-tool' }, ui.objectNote, ui.objectModeNote, ui.setup,
-      find, ui.select, ui.draw, ui.objectList,
+      find, ui.select, ui.draw,
+      el('div', {class:'editor-history'}, ui.deselect, ui.ignore), ui.objectList,
       el('div', { class: 'editor-history' }, ui.showAll, el('label', {class:'check'}, ui.maskOnly, 'Mask only')),
       ui.regionTitle, ui.regionInfo, ui.regionSliders, reset,
       el('div', { class: 'editor-history' }, ui.add, ui.subtract),
@@ -190,7 +219,8 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
       row.replaceChildren(dot, el('span', null, nice(object.label || object.name)), el('span', { class: 'mono' }, pct(object.coverage)));
       rows.set(object.name, row); ui.objectList.append(row);
     }
-    for (const object of objects.filter(o => o.found === false))
+    const ignored = getPhoto(path).mask_refinements || {};
+    for (const object of objects.filter(o => o.found === false && ignored[o.name]?.at(-1)?.mode !== 'ignore'))
       ui.objectList.append(el('p', { class: 'fine' }, nice(object.label || object.name) + ' · not in this photo'));
     const chosen = objects.find(o => o.name === selected);
     ui.draw.hidden = !((selected && chosen?.found === false) || !objects.some(o => o.found !== false));
@@ -226,6 +256,9 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
     ui.consent.checked = !!assistantOptions().allow_cloud; if (globalThis.document?.activeElement !== ui.key) ui.key.value = assistantOptions().api_key || '';   // not under the typing
     paintAsk();
     const p = getPhoto(path), found = objects.some(o => o.name === selected && o.found !== false);
+    ui.deselect.disabled = !selected;
+    ui.ignore.disabled = !found;
+    ui.ignore.textContent = found ? 'Ignore ' + nice(selected) + ' mask' : 'Ignore mask';
     ui.select.setAttribute('aria-pressed', String(mode === 'select'));
     for (const [name, control] of [['add', ui.add], ['subtract', ui.subtract]]) { control.disabled = !found; control.setAttribute('aria-pressed', String(mode === name)); }
     ui.regionTitle.textContent = selected ? nice(selected) : 'Choose an object';
@@ -317,7 +350,8 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
   function completeStroke() {
     if (!stroke) return;
     const refinements = { ...(getPhoto(path).mask_refinements || {}) }, current = refinements[selected] || [];
-    const allStrokes = Object.values(refinements).flat(), total = allStrokes.reduce((n, s) => n + s.points.length, 0);
+    if (current.at(-1)?.mode === 'ignore') { stroke = null; clearBrush(); return; }
+    const allStrokes = Object.values(refinements).flat(), total = allStrokes.reduce((n, s) => n + (s.points?.length || 0), 0);
     if (current.length >= 100 || allStrokes.length >= 256 || new Set([...Object.keys(refinements), selected]).size > 32 || total + stroke.points.length > 8192) { note('This photo reached the brush limit. Undo or reset an object before adding more strokes.'); stroke = null; clearBrush(); return; }
     refinements[selected] = [...current, stroke]; stroke = null; clearBrush(); updatePhoto(path, { mask_refinements: refinements });
   }
@@ -370,7 +404,7 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
   }
   function stop(event) { event.preventDefault(); event.stopImmediatePropagation(); }
   function down(event) {
-    if (event.button !== 0 || ['none', 'mark', 'neutral'].includes(mode) || event.target.closest?.('.editor-pin')) return;
+    if (frame.dataset.inspect || event.button !== 0 || ['none', 'mark', 'neutral'].includes(mode) || event.target.closest?.('.editor-pin')) return;
     stop(event); if (!sameView()) { note('Wait for the current view before placing a selection.'); return; }
     const p = point(event); if (!p) return;
     if (mode === 'select') { const name = hit(p); if (name) choose(name); else note(decoded.size ? 'No detected object at this point. Choose from the list or try another area.' : 'The masks are still loading. You can select an object from the list.'); }
@@ -390,7 +424,7 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
   }
   function cancel() { stroke = cropStart = cropDraft = null; clearBrush(); paintCrop(); }
   function keys(event) {
-    if (event.target !== frame || ['none', 'mark', 'neutral'].includes(mode)) return;
+    if (frame.dataset.inspect || event.target !== frame || ['none', 'mark', 'neutral'].includes(mode)) return;
     if (event.key === 'Escape') { stop(event); cancel(); setMode('none'); return; }
     const delta = { ArrowLeft: [-.01, 0], ArrowRight: [.01, 0], ArrowUp: [0, -.01], ArrowDown: [0, .01] }[event.key];
     if (mode === 'crop' && delta) {
@@ -532,6 +566,10 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
   resized?.observe(frame);
   return {
     panels, sourceNote: ui.sourceNote, acceptPreview, sync, setMode, sourceMode, outlineRegions,
+    get selected() { return selected; }, choose, deselect, ignore, checkStepCapacity,
+    swapBrush() {
+      if (mode === 'add' || mode === 'subtract') setMode(mode === 'add' ? 'subtract' : 'add');
+    },
     get drawing() { return !!(stroke || cropStart); },
     startBrush(next) {
       if (ui.add.disabled) {

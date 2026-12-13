@@ -56,15 +56,25 @@ async function check() {
       redoPhoto: noop, canUndo: () => false, canRedo: () => false,
       recordManualSave: noop, folderSettingsChanged: () => files.forEach(f => { if (f.exported) f.dirty = true; }), subscribeProject: fn => { projectEvent = fn; return noop; }, persistProject: async () => saveSucceeded },
     './photo_tools.js': { createPhotoTools: ({ onMode }) => ({ panels: Array.from({length:4}, () => el('details')), mode: 'none', setMode(m) { this.mode = m; onMode(m, m !== 'none'); }, detailButton: () => el('button'),
-      acceptPreview: noop, imageReady: noop, sync: noop, outlineRegions: noop, dispose: noop }) },
+      checkStepCapacity: noop, acceptPreview: noop, imageReady: noop, sync: noop, outlineRegions: noop, dispose: noop }) },
     './presets.js': { recipesContent: (_body, options) => { recipeTabs.push(options); } },
   };
   const module = new vm.SourceTextModule(fs.readFileSync(path.resolve(__dirname, '../../src/autoedit/web/static/app/photo.js'), 'utf8'), { context });
-  for (const name of ['editor_sidebar','editor_manual','scenes']) {
+  for (const name of ['editor_sidebar','editor_manual','scenes','studio']) {
     const part = new vm.SourceTextModule(fs.readFileSync(path.resolve(__dirname,'../../src/autoedit/web/static/app/'+name+'.js'),'utf8'), {context});
     await part.link(() => {}); await part.evaluate();
     routes['./'+name+'.js'] = part.namespace;
   }
+  const { rgbBins, historyText, defaultLetters, letterError } = routes['./studio.js'];
+  assert.equal(letterError(defaultLetters), '');
+  assert.match(letterError({...defaultLetters, zoom:'m'}), /Mark/);
+  assert.match(letterError({...defaultLetters, zoom:'b'}), /already assigned/);
+  assert.match(letterError({...defaultLetters, zoom:'?' }), /one letter/);
+  assert.equal(letterError({...defaultLetters, zoom:'b', add:'z'}), '');
+  const [red,green,blue] = rgbBins([1,2,255,255, 0,3,254,255, 44,55,66,0]);
+  assert.equal(red[0], 2); assert.equal(green[1], 2); assert.equal(blue[127], 2);
+  assert.equal(red.reduce((a,b)=>a+b), 2, 'transparent pixels do not add black');
+  assert.equal(historyText({}, {history:[{}],edit_steps:[{on:true}]}), 'Adjustment layers');
   // A region can cover several separate objects, with its centroid in empty space.
   const pin = alpha => {
     const pixels = Uint8ClampedArray.from(alpha.flatMap(a => [0, 0, 0, a]));
@@ -127,8 +137,15 @@ async function check() {
   assert.equal(screen.key({ key: 'm' }), false);
   assert.equal(previews().length, 0, 'opening, restoring or browsing a photo should never request a render');
   assert(tabs().every(Boolean), 'the eight tools');
-  assert.deepEqual(find(n => n['aria-label'] === 'Editing tools').children.map(n => n.children[0]), RAIL);
+  assert.deepEqual(find(n => n['aria-label'] === 'Editing tools').children.map(n => n['aria-label'] || n.children.at(-1)),
+    [...RAIL.slice(0,4), 'Brush', 'Erase', 'Hand', 'Zoom', ...RAIL.slice(4)]);
   assert(open('AI Edit'));
+  assert(button('Compare').disabled && button('New adjustment layer').disabled);
+  await button('Focus').fire('click');
+  assert.equal(frame.dataset.inspect,'focus');
+  assert(screen.key({key:'Escape',preventDefault:noop}));
+  assert.equal(frame.dataset.inspect,undefined);
+  assert.equal(previews().length,0,'inspecting an original is local');
   assert.equal(find(n => n['aria-label'] === 'View').hidden, true);
   assert.equal(screen.key({ key: 's', ctrlKey: true, preventDefault() {} }), true); await settle();
   assert.equal(toasts.at(-1), 'Run AI Edit or open Fine-tune first.');
@@ -146,6 +163,19 @@ async function check() {
   await view.fire('pointerleave'); assert.equal(view.dataset.showing, 'before', 'Original stays until another view is chosen');
   await button('Edited').fire('click'); assert.equal(view.dataset.showing, 'after');
   assert.equal(button('Run AI Edit').hidden, true);
+  await settle();
+  const beforeMode = [previews().length,writes.length];
+  await button('Compare').fire('click');
+  assert.equal(view.dataset.inspect,'compare');
+  assert.equal(find(n => n.role === 'slider').hidden,false);
+  await button('Focus').fire('click');
+  assert.equal(view.dataset.inspect,'focus');
+  await button('Studio').fire('click');
+  assert.equal(view.dataset.inspect,undefined);
+  await button('History').fire('click');
+  assert.equal(find(n => n.class === 'studio-history').hidden,false);
+  await button('Properties').fire('click');
+  await settle(); assert.deepEqual([previews().length,writes.length],beforeMode,'view changes do not edit or render');
   await button('Before / after').fire('click');
   const divider = find(n => n.role === 'slider');
   assert.equal(divider.hidden, false);
@@ -162,6 +192,45 @@ async function check() {
   assert.equal(find(n => n.children.includes('Full resolution…') || n.textContent === 'Full resolution…').tag, 'button');
   await button('Explain').fire('click');
   screen.unmount(); activePhoto = {};
+  // Exercise the Studio sheet through the mounted screen. A layer must be present
+  // in the normal preview and export requests, including the target and amount.
+  {
+    const previousFile = files[1]; files[1] = {...previousFile};
+    const opts = [{op:'exposure', name:'Exposure', min:-1, max:1, step:.05}];
+    stepsAnswer = {editor:{sliders:opts}, objects:[{name:'sky',label:'Sky',found:true,coverage:.4}]};
+    activePhoto = {ai_enabled:true};
+    screen.mount(root, {index:1}); await settle(); await flush();
+    await button('Explain').fire('click'); await settle();
+    assert(button('New adjustment layer').disabled, 'no layer edits while inspecting Explain');
+    await button('AI Edit').fire('click'); await settle();
+    assert(!button('New adjustment layer').disabled, 'returning from Explain restores the cached edit controls');
+    await button('New adjustment layer').fire('click');
+    assert.equal(opened.title, 'New adjustment layer');
+    const field = id => inside(opened.body).find(n => n.id === 'layer-'+id);
+    await button('Add layer').fire('click');
+    assert.equal(opened.closed,false,'empty layers cannot be committed');
+    field('name').value = 'Sky shade';
+    field('target').value = 'sky';
+    field('strength').value = .5;
+    field('exposure').value = -.4;
+    await button('Add layer').fire('click');
+    assert.equal(opened.closed,true);
+    assert.equal(activePhoto.edit_steps[0].origin,'manual');
+    assert.equal(activePhoto.edit_steps[0].regions.sky.exposure,-.4);
+    projectEvent({path:files[1].path,type:'change'}); await flush(); await settle();
+    assert.equal(previews().at(-1).edit_steps[0].amount,.5);
+    await ctrlS();
+    assert.equal(requests.filter(([route])=>route==='/run-one').at(-1)[1].edit_steps[0].regions.sky.exposure,-.4);
+    await button('Sky shade').fire('click');
+    assert.equal(field('target').value,'sky');
+    field('strength').value = .8;
+    await button('Update layer').fire('click');
+    assert.equal(activePhoto.edit_steps[0].amount,.8);
+    await button('Sky shade').fire('click');
+    await button('Delete layer').fire('click');
+    assert.equal(activePhoto.edit_steps,undefined);
+    screen.unmount(); stepsAnswer=undefined; activePhoto={}; files[1]=previousFile; requests.length=0;
+  }
   // A photo that waits for a look opens on its edit: a review or failed mark, a missing recipe object, the Review queue.
   const shared = routes['./main.js'].state;
   for (const flag of [{ status: 'review' }, { status: 'failed' }, { recipeReview: 'Object not found: coat' }, { queue: true }]) {
@@ -430,6 +499,7 @@ async function check() {
   context.history = { replaceState: (_state, _title, hash) => { context.location.hash = hash; } };
   const pickers = [];
   const shell = {
+    './studio.js': routes['./studio.js'],
     './folder.js': { openFolderDialog: () => pickers.push('folder'), openPhotoDialog: () => pickers.push('photo'),
       loadFolderPath: noop, loadPhotoPath: noop, dropped: noop,
       folder: { mount: noop }, noteSummary: noop, pendingReceipt: noop, followReceipt: noop },
@@ -473,7 +543,10 @@ async function check() {
     await arrive({decider:'llm', allow_cloud:true}, {ai_enabled:true, local_only:true});
     assert(previews().length && previews().every(b => b.decider === 'rules' && b.allow_cloud === false));
     await navigate('#/start');
-    await arrive({decider:'llm', allow_cloud:true}, {ai_enabled:true});
+    await arrive({decider:'llm', allow_cloud:true}, {ai_enabled:true,edit_steps:[
+      {id:'layer-1',origin:'manual',label:'Saved offset',on:true,amount:.5,global:{exposure:.2},regions:{}}]});
+    assert(find(n => n['aria-label'] === 'Enable Saved offset').disabled, 'a saved layer waits for the edit tools');
+    assert(button('Saved offset').disabled, 'a saved layer cannot open an editor before a preview');
     shared.photoKeys = true;
     for (const key of ['b', 'c', 'e', 'w', 'q']) await press(key);
     await press('s', { metaKey: true }); await settle();
@@ -529,6 +602,12 @@ async function check() {
     await press('\\'); assert.equal(canvas.dataset.showing, 'after');
     await press('q'); assert.equal(button('Masks')['aria-pressed'], 'true');
     await press('q', { repeat: true }); assert.equal(button('Masks')['aria-pressed'], 'true');
+    shared.photoLetters = {...defaultLetters, crop:'r'};
+    await sheet.fire('close'); await settle();
+    assert.equal(button('Crop')['aria-keyshortcuts'], 'R');
+    await press('c'); assert(!open('Crop'));
+    await press('r'); assert(open('Crop'));
+    shared.photoLetters = defaultLetters;
     await press('c'); assert(open('Crop'));
     await press('w'); assert(open('Regions'));
     shared.photoKeys = false;
@@ -731,6 +810,10 @@ async function check() {
   narrow.matches = true;
   screen.mount(root, { index: 1 });
   assert.deepEqual(order(), small);
+  await button('Panels').fire('click');
+  assert.equal(button('Panels')['aria-expanded'],'true');
+  await button('Close properties').fire('click');
+  assert.equal(button('Panels')['aria-expanded'],'false');assert.equal(focused,button('Panels'));
   narrow.matches = false; narrowChange(); assert.deepEqual(order(), wide);
   screen.unmount(); assert.equal(narrowChange, null);
   // Looks: three tabs built when first shown, the gallery, the folder look and the second strength slider.
@@ -804,6 +887,20 @@ async function check() {
   for (let i = 0; i < 50; i++) made.resizeBrush(1);
   assert.equal(+radius.value, +radius.max);
   assert.equal(sizeLabel.textContent, '20.0%');
+  const changesBefore = writes.length;
+  made.swapBrush(); assert.equal(made.mode,'add');
+  made.swapBrush(); assert.equal(made.mode,'subtract');
+  made.deselect(); assert.equal(made.mode,'none'); assert.equal(made.selected,'');
+  assert.equal(writes.length,changesBefore,'deselecting keeps all adjustments');
+  made.choose('sky');
+  const prior = { mode:'add', radius:.1, points:[[.2,.3]] };
+  activePhoto.mask_refinements = {sky:[prior]};
+  await inside(made.panels[1]).find(n => n.textContent === 'Ignore sky mask').fire('click');
+  assert.equal(made.selected, ''); assert.equal(made.mode,'none');
+  assert.equal(activePhoto.mask_refinements.sky.at(-1).mode,'ignore');
+  made.ignore('sky',false);
+  assert.equal(activePhoto.mask_refinements.sky.length,1);
+  assert.equal(activePhoto.mask_refinements.sky[0],prior);
   const panel = made.panels[3], parts = () => inside(panel);
   const missing = () => parts().find(n => n.tag === 'p' && (String(n.textContent).startsWith('To ask') || String(n.children[0]).startsWith('To ask')));
   const key = parts().find(n => n.id === 'gemini-session-key'), tick = parts().find(n => n.type === 'checkbox');

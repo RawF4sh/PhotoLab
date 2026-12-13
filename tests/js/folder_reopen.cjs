@@ -25,6 +25,7 @@ class Element {
   }
   get textContent() { return this.children.map(c => typeof c === 'object' ? c.textContent : String(c)).join(''); }
   set textContent(value) { this.replaceChildren(value); }
+  get options() { return this.children; }
   get isConnected() { return this.tagName === 'BODY' || !!this.parentNode?.isConnected; }
   addEventListener(event, fn) { this.events[event] = fn; }
   setAttribute(key, value) { this[key] = value; }
@@ -41,7 +42,7 @@ class Element {
   }
 }
 
-async function fixture({ hash = '#/start', session = {}, gone = false, ended = false, listed = [] } = {}) {
+async function fixture({ hash = '#/start', session = {}, gone = false, ended = false, listed = [], access = false } = {}) {
   const events = {};
   let lastJob;
   const folderPath = '/photos/saved-shoot', photoPath = folderPath + '/second.jpg';
@@ -50,7 +51,7 @@ async function fixture({ hash = '#/start', session = {}, gone = false, ended = f
       history: [{ sliders: {} }], future: [] },
   }, files: {}, last_index: 1 };
   const before = JSON.stringify(saved), requests = [], timers = new Map();
-  let timer = 0, approved = !!session['autoedit.automatic.job'], picked = null, failure = null, scenes = null;
+  let timer = 0, approved = access || !!session['autoedit.automatic.job'], picked = null, failure = null, scenes = null;
   const body = new Element('body');
   for (const id of ['bar', 'view', 'sheet', 'toast']) { const element = new Element('div'); element.id = id; body.append(element); }
   const document = { body, createElement: tag => new Element(tag), addEventListener() {},
@@ -73,6 +74,8 @@ async function fixture({ hash = '#/start', session = {}, gone = false, ended = f
         return answer(200, [{ raw: 'first.dng', pixel: 'first.jpg' }, { pixel: 'second.jpg' }]);
       }
       if (route.pathname.endsWith('/pick')) { if (picked) approved = true; return answer(200, { path: picked }); }
+      if (route.pathname.endsWith('/genres')) return answer(200, []);
+      if (route.pathname.endsWith('/schema')) return answer(200, { settings: [] });
       if (route.pathname.endsWith('/local-styles')) return answer(200, { styles: [{ id: 'standard', label: 'Simple' }] });
       if (route.pathname.endsWith('/project')) {
         assert(approved, 'reading/writing a saved project must wait for the picker');
@@ -166,6 +169,21 @@ async function fixture({ hash = '#/start', session = {}, gone = false, ended = f
   assert(lost.toast.includes('AutoEdit closed after this export started.'));
   assert.equal(lost.session['autoedit.automatic.job'], undefined);
   assert.equal(lost.main.state.dir, '');
+  // Reload a completed job on Folder. The tab remembers the path but cannot grant access.
+  {
+    const dir = '/photos/saved-shoot';
+    const session = { 'autoedit.folder.last': dir, 'autoedit.automatic.finished': JSON.stringify({[dir]:'auto-job'}) };
+    const reopened = await fixture({ hash:'#/folder', session:{...session}, access:true, ended:true, listed:['second.jpg'] });
+    await settle();
+    assert.equal(reopened.main.state.dir,dir,'a Folder reload stays in the completed project');
+    assert.equal(reopened.view.find(n => n.textContent === 'Show exports').hidden,false);
+    assert.match(reopened.view.textContent,/1 photo in AutoEdit Exports/);
+    assert(!reopened.requests.some(r => r.route.endsWith('/jobs') && r.opts.method === 'POST'));
+    const restarted = await fixture({ hash:'#/folder', session:{...session} });
+    await settle();
+    assert(!restarted.main.state.dir && !restarted.sheet.open);
+    assert(!restarted.requests.some(r => /\/(project|pick|jobs)/.test(r.route)));
+  }
   // Old links still land somewhere.
   assert.equal((await fixture({ hash: '#/automatic' })).context.location.hash, '#/start');
   assert.equal((await fixture({ hash: '#/edit/0' })).context.location.hash, '#/photo/0');

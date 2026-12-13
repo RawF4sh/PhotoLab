@@ -284,3 +284,73 @@ def test_union_line():
     assert s["alarm_seven"] == 1 and s["alarm_any"] == 2
     text = m.render(s)
     assert "any kind, at the recommended scores: 2 of 20" in text and "of the seven" in text and "1 of 20" in text
+
+
+def test_label_load_respects_imports_and_explicit_clears(tmp_path):
+    import shutil
+    import subprocess
+
+    if not shutil.which("node"):
+        pytest.skip("Node is needed to exercise the generated page")
+    m = _mod()
+    ph = tmp_path / "ph"
+    _photos(ph, ["a.jpg"])
+    page, _, _ = m.label_page(str(ph), str(tmp_path / "out"), {"a.jpg": {"badge": 1}})
+    content = pathlib.Path(page).read_text(encoding="utf-8")
+    script = content.split("<script>")[1].split("</script>")[0]
+    # Run the actual startup script, including storage failures and a deliberately cleared row.
+    subprocess.run(["node", "-e", """
+const assert = require('node:assert/strict')
+const fields = [{value:'badge',checked:true},{value:'seen',checked:false}]
+const row = {getAttribute:()=> 'a.jpg',querySelectorAll:()=>fields,querySelector:()=>fields[1]}
+const document = {body:row,querySelectorAll:s=>s==='.photo'?[row]:[],
+  getElementById:()=>({addEventListener(){}}),addEventListener(){}}
+const localStorage = {getItem:()=>null}
+""" + script + """
+assert(fields[0].checked && !fields[1].checked)
+for(const data of ['{}','bad json','{"a.jpg":"badge"}','{"a.jpg":null}']){
+  localStorage.getItem=()=>data;load();assert(fields[0].checked && !fields[1].checked)
+}
+localStorage.getItem=()=>'{"a.jpg":[]}';load();assert(!fields[0].checked)
+localStorage.getItem=()=>'{"a.jpg":["seen"]}';load();assert(fields[1].checked && !fields[0].checked)
+"""], check=True)
+    m.label_page(str(ph), str(tmp_path / "out"), {"a.jpg": {"badge": 0}})
+    key = lambda s: s.split('data-folder="')[1].split('"')[0]
+    assert key(content) != key(pathlib.Path(page).read_text(encoding="utf-8"))
+
+
+def test_candidate_dispute_uses_measured_words_and_explicit_config(tmp_path):
+    m = _mod()
+    ph = tmp_path / "ph"
+    _photos(ph, ["a.jpg"])
+    results = tmp_path / "results.jsonl"
+    results.write_text(json.dumps({"image": "a.jpg", "proxy": [_f("badge", .9, "lanyard")]}), encoding="utf-8")
+    for i, config in enumerate([None, _SRC.parent / "data/reveal_candidates.toml",
+                                config_path("reveal.toml", packaged_fallback=True)]):
+        out = tmp_path / str(i)
+        args = ["label", str(ph), "--out", str(out), "--results", str(results)]
+        if config:
+            args += ["--config", str(config)]
+        assert m.main(args) == 0
+        assert (out / "crops/0001-badge-1.jpg").exists() == (i < 2)
+
+
+def test_score_only_this_runs_successful_files(tmp_path):
+    m = _mod()
+    ph = tmp_path / "ph"
+    _photos(ph, ["a.jpg", "b.jpg", "c.jpg"])
+    names = ["a.jpg", "gone.jpg", "b.jpg", "c.jpg"]
+    labels = tmp_path / "labels.csv"
+    labels.write_text("image,seen,badge\n" + "".join(n + ",1,0\n" for n in names), encoding="utf-8")
+    cache = tmp_path / "results.jsonl"
+    cache.write_text("".join(json.dumps({"image": n, "proxy": [],
+                                        "words": [] if n == "b.jpg" else reveal.words(_cfg())}) + "\n"
+                             for n in names), encoding="utf-8")
+    m.sam3_ready = lambda: True
+    m.make_segmenter = lambda _: object()
+    m.DiskMaskCache = lambda *_: None
+    m.load_image = lambda _: (_ for _ in ()).throw(OSError())
+    for extra, total in [([], 2), (["--limit", "2"], 1)]:
+        assert m.main(["run", str(ph), "--labels", str(labels), *extra]) == 0
+        assert f"Photos used: {total}." in (tmp_path / "report.md").read_text(encoding="utf-8")
+    assert len(m.read_results(str(cache))) == 4

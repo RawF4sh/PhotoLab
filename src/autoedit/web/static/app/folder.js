@@ -109,7 +109,7 @@ async function findExports(files, output) {
   }
 }
 
-export async function loadFolderPath(path, { photo } = {}) {
+export async function loadFolderPath(path, { photo, restoring = false } = {}) {
   if (running() || state.starting) {   // a started batch keeps its folder; ponytail: no background handle, so refuse instead of losing Pause and Cancel
     if (path === state.dir) go('folder');
     else toast(running() ? 'A batch is running. Cancel or finish it before opening another folder.' : 'A batch is starting. Try again in a moment.');
@@ -120,7 +120,9 @@ export async function loadFolderPath(path, { photo } = {}) {
   try {
     if (await persistProject() === false) { toast('Your changes could not be saved. Keep this folder open and try again.'); return; }
     const g = await api('/groups?dir=' + encodeURIComponent(path)).catch(e => {
-      if (e.status === 403 && e.code === 'forbidden') reopenFolder(path, photo);
+      if (e.status === 403 && e.code === 'forbidden') {
+        if (!restoring) reopenFolder(path, photo);
+      }
       else toast(e.message);
       return null;
     });

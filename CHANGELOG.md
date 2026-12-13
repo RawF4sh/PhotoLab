@@ -7,6 +7,19 @@ All notable changes to this project are documented here. Format follows
 
 ### Added
 
+- Search the keyboard reference, reassign nine tool letters, check for conflicts or reset the
+  Photoshop-style preset. X switches between Brush and Erase. Ctrl/Cmd+D clears the selection.
+- **Tools → Your style → Check pairs** counts candidates before loading a model or saving a Style.
+  It reports the minimum still needed. Saving checks the actual scenes and alignment.
+- Photo opens in **Studio**. A tool rail, a local RGB histogram, **Properties**, **History**
+  and an edit stack surround the picture. **Compare** and **Focus** temporarily hide the panels.
+  The Photoshop-style preset adds F for Focus and Ctrl/Cmd+Shift+N for a new adjustment layer.
+- Add, rename, disable or delete adjustment layers for a whole photo or a detected region.
+  Correct a selection with Brush and Erase, or ignore and restore the mask. The same changes
+  follow the photo through project save, preview, Folder and export.
+- **Gentler night shadows** is an optional trial under Image quality and `--gentle-nights`.
+  It starts off and preserves the existing review checks.
+
 - Choose **Settings → Keyboard shortcuts…** or press **?** for a Photoshop-style preset.
   The new keys select regions, adjust mask brushes, crop, zoom and pan. Ctrl/Cmd+S saves the
   project and Ctrl/Cmd+Shift+S opens Export. AutoEdit's original keys remain the default.
@@ -103,6 +116,12 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- Reloading Folder in the same tab restores the completed run's counts and **Show exports**.
+  A fresh app session still requires access to the folder.
+- Your style skips disabled, zero-strength and cancelled adjustments and counts mask corrections.
+  A file cannot serve as its own finished version.
+- The reveal evaluation page keeps imported ticks and shows disputes for candidate terms.
+  Scoring includes only successful or reusable measurements for the requested files.
 - At 100%, Photo keeps the area you were inspecting when the sharper preview arrives.
 - Brush size shows the actual starting value of the slider.
 - After a reload, **Show export** and the **Edited** grid keep the last export in a preset

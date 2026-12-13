@@ -50,7 +50,11 @@ def check(value):
         if strokes > MAX_TOTAL_STROKES:
             raise ValueError(f"a photo takes at most {MAX_TOTAL_STROKES} refinement strokes")
         checked = []
-        for item in items:
+        for i, item in enumerate(items):
+            # A final marker parks the original strokes until Restore or Undo.
+            if item == {"mode": "ignore"} and i == len(items) - 1:
+                checked.append({"mode": "ignore"})
+                continue
             if not isinstance(item, dict) or set(item) != {"mode", "radius", "points"}:
                 raise ValueError("a refinement stroke requires mode, radius and points")
             if item["mode"] not in ("add", "subtract"):
@@ -78,9 +82,13 @@ def apply(raw, refinements, meta, shape):
     if not refinements:
         return raw, []
     by_name = {mask.name: mask for mask in raw}
-    replacements, notes = {}, []
+    replacements, notes, ignored = {}, [], set()
     h, w = shape
     for concept, strokes in refinements.items():
+        if strokes and strokes[-1]["mode"] == "ignore":
+            ignored.add(concept)
+            notes.append(f"selection correction: ignored {concept} for this edit")
+            continue
         original, cm = by_name.get(concept), meta_for(concept, meta)
         if (original is None or not original.mask.any() or original.score < cm.min_score
                 or float(original.mask.mean()) < cm.min_coverage):
@@ -101,4 +109,4 @@ def apply(raw, refinements, meta, shape):
         changed = float(np.mean(arr != original.mask))
         notes.append(f"selection correction: {concept}, {len(strokes)} brush strokes changed {changed * 100:.2f}% "
                      "of the source frame before overlap arbitration")
-    return [replacements.get(mask.name, mask) for mask in raw], notes
+    return [replacements.get(mask.name, mask) for mask in raw if mask.name not in ignored], notes

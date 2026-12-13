@@ -137,6 +137,11 @@ label = "Reduce noise"
 group = "quality"
 help = "Smooths grain in dark, high-ISO photos while keeping edges."
 
+[setting.gentle_nights]
+label = "Gentler night shadows"
+group = "quality"
+help = "Try half the usual shadow lift on dark captures with exposure metadata. Night sky rules take priority. Review warnings stay on."
+
 [setting.night_sky]
 label = "Night sky"
 group = "quality"

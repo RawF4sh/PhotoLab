@@ -116,6 +116,7 @@ class RunConfig(BaseModel):
     light_shaping: bool = False  # a soft warm glow where the sun is (F18); off → the sun glow move does not exist
     snap_edges: bool = False  # region masks that stop just short of the frame edge are extended to it (F39); off → masks as segmented
     denoise: bool = False  # noise reduction (F7); off → the rule set is not loaded and the op is dropped after decide
+    gentle_nights: bool = False  # F71 trial, independent of F31 and the review thresholds
     night_sky: bool = False  # night sky tools (F31): night frames take the night rules; off → the rule set is not loaded and the ops are dropped after decide
     grain: float | None = Field(default=None, ge=0.0, le=100.0)  # film grain on the written picture (F23); None = the look's own, 0 = none
     grain_size: float = Field(default=1.0, ge=0.5, le=4.0)  # one grain clump in two-thousandths of the export's long edge
@@ -350,6 +351,7 @@ class GlobalStatsModel(BaseModel):
     # Explicit availability separates an older/hand-built zero-filled model from a newly computed
     # photo whose measured percentile/detail can legitimately be exactly zero (e.g. clipped black).
     pro_stats_valid: float = 0.0
+    after_dark: float = 0.0  # F71. One only when the optional treatment applies.
     # Pro-tone signals (0.0 defaults preserve older sidecar validation; rules gate on
     # `pro_stats_valid`, never on the measured value itself):
     veil: float = 0.0         # TRUE atmospheric haze (bright+smooth+desat+not-white) — unlike

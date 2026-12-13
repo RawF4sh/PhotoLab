@@ -293,7 +293,10 @@ scene, measured from finished photos.
   [--recursive] [--backend stub|sam3|auto]`. A finished photo is matched to its original by file
   name (`IMG_1.jpg`, `IMG_1_edit.jpg`). In the app: Tools › Your style › **Save a Style from your
   finished photos**. Leave **Finished photos** empty to use the photos of the folder that you
-  changed in Photo and exported since.
+  changed in Photo and exported since. **Check pairs** counts candidates without running the
+  editor or saving a Style. It shows how many more are needed at a minimum. A scene can still
+  fall short after alignment and scene checks. Disabled layers, offsets that cancel out and
+  outdated exports cannot qualify a photo on their own. Mask corrections count as edits.
 - **What is measured:** each finished photo and Simple's edit of its original, on the same
   pixels: the frame, the sky and the land. Photos are grouped by the scene Auto reads from the
   original, or by `--scene`. A pair that was cropped, is not the same picture, cannot be read or
@@ -367,6 +370,14 @@ touched. `--consistency-wb` evens white balance within a group as F9 evens brigh
 `--colour-report` prints and records how far each photo's subject colour is from its group's.
 `autoedit adjust --neutral X,Y|none` changes the pick of one photo. Settings in `[neutral]`, `[backdrop]`
 and `[consistency]` of `rules.toml`.
+
+### Gentler night shadows (F71, experimental)
+
+Try **Settings → Image quality → Gentler night shadows** or `autoedit run` with
+`--gentle-nights`. The switch starts off. When exposure metadata and the measured light
+indicate a dark capture, the rules apply half the usual global shadow lift and reduce the
+matching black adjustment. The sidecar records the choice. Missing exposure metadata leaves
+the edit alone. **Night sky** takes priority on frames it recognises. Review warnings still apply.
 
 ### 8b10. Night sky tools (F31)
 
@@ -505,8 +516,9 @@ for this photo alone.
 
 - **Edit N photos**: edits the ticked photos, or all of them when none is ticked. Progress, Pause
   and Cancel sit in the status line, which afterwards gives the counts, the time the run took and
-  **Show exports**. Reload the window and reopen the project to see the latest completed run's
-  counts and **Show exports** again while the app still has the run. A stopped run resumes.
+  **Show exports**. Reloading Folder in the same tab restores the project, the latest completed
+  run's counts and **Show exports** while the app still has the run. After a restart, use
+  **Choose folder again** on Projects. Use **Finish it** to resume a stopped run.
   If you already exported a companion JPEG in Photo, editing its RAW in Folder keeps the JPEG's
   export and notes. The RAW takes the next free name, such as `IMG_001-2.jpg`.
   Photos that failed or need a look are listed, and one bad photo never stops the rest.
@@ -553,8 +565,30 @@ for this photo alone.
 One workspace for one photo, whether you open it from a Folder tile or from Projects.
 The tool rail is on the left (along the bottom on a narrow screen), the photo in the middle with
 its views above it and **Say what to change** below it, the chosen tool's controls on the right,
-and the folder's filmstrip at the bottom. The top bar has previous and next, **Undo**, **Redo**
+and the filmstrip at the bottom for a folder of photos. The top bar has previous and next, **Undo**, **Redo**
 and **Export…**.
+
+**Studio** is the editing view. The **Properties** panel follows the selected tool. On a narrow
+screen use **Panels** to open it and **Escape** to return to the picture. The RGB histogram
+samples the displayed preview on this computer. Its caption gives the preview width. In a
+split view it measures the edited side.
+
+Choose **Compare** for a draggable before/after split, or **Focus** to hide the tools. Choose
+**Studio** or press **Escape** to return to the previous view. Switching views keeps the edit.
+
+After **Run AI Edit**, use the **Edit stack** below Properties.
+
+- Choose a mask to see its outline and controls. Use **Brush** to add to the selection and
+  **Erase** to subtract. For a mistaken selection choose **Ignore** in Regions. The stack
+  offers **Restore** with the previous strokes. This affects editing only. The reveal check
+  and hiding still consider the original detection.
+- Choose **+ Layer**, name it, choose the whole photo or a found mask, then move a slider.
+  **Add layer** applies the offsets at the chosen strength. Select its name to change the target,
+  update the values or delete the layer. Untick it to disable it while keeping its values.
+  Enabled offsets share the slider limits and travel with the project into Photo and Folder exports.
+  The original stays locked. Fine-tune keeps its separate editing stage.
+- **History** shows this photo's changes. Use **Step back** or **Step forward** to move through
+  them. **Properties** returns to the current controls.
 
 A photo with an edit of its own, one marked for review or as failed, and every photo in the review
 queue opens on its edit; the status line gives the reason. Another photo opens on its original with
@@ -564,17 +598,23 @@ Ask Gemini wait for it.
 
 Press **?** outside a text field or choose **Settings → Keyboard shortcuts…** to switch
 presets. **AutoEdit** keeps the original keys. **Photoshop-style** applies in this browser or
-desktop profile. It leaves Fine-tune's embedded editor with its own keys.
+desktop profile. It leaves Fine-tune's embedded editor with its own keys. Search by action or
+key. In **Customize tool keys**, assign one letter per tool and choose **Apply keys**.
+You can swap two letters together. M is reserved for Mark. **Reset tool keys** restores
+the letters in this table. The choice stays in this profile.
 
 | Photoshop-style keys | Action |
 |---|---|
 | Ctrl/Cmd + O, Ctrl/Cmd + Shift + O | Open a photo, open a folder |
 | Ctrl/Cmd + S, Ctrl/Cmd + Shift + S | Save the project, open the Export sheet |
+| F, Escape | Toggle Focus, leave the inspection view or close an open panel |
+| Ctrl/Cmd + Shift + N | New adjustment layer. Use **+ Layer** if the browser reserves the keys |
 | Z, Ctrl/Cmd + 0, Ctrl/Cmd + 1 | Toggle zoom, fit the view, show the preview at 100% |
 | H, Space + drag | Pan at 100%, temporarily pan with the zoomed photo focused |
 | Backslash, Q | Toggle the original, toggle the masks |
 | C, W | Draw a crop, select a region in the photo |
 | B, E | Add to or subtract from a selected mask |
+| X, Ctrl/Cmd + D | Switch between Brush and Erase, deselect without removing edits |
 | [ and ] | Shrink or enlarge the active brush |
 | Ctrl/Cmd + Z, Ctrl/Cmd + Shift + Z | Undo, redo |
 

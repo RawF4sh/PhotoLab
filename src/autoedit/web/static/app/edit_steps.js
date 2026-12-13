@@ -81,7 +81,7 @@ export function changesPanel(path) {
       if (list.children[i] !== row.element) list.insertBefore(row.element, list.children[i] || null);
       row.enabled.checked = step.on;
       row.title.textContent = step.label;
-      row.origin.textContent = step.origin === 'recipe' ? 'Recipe' : 'Suggested';
+      row.origin.textContent = step.origin === 'manual' ? 'Adjustment layer' : step.origin === 'recipe' ? 'Recipe' : 'Suggested';
       row.summary.textContent = adjustments(step);
       row.reason.textContent = step.note || ''; row.reason.hidden = !step.note;
       row.amount.setAttribute('aria-label', 'Amount for ' + step.label);

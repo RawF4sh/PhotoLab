@@ -2,6 +2,7 @@
 import { openFolderDialog, openPhotoDialog, loadFolderPath, loadPhotoPath, dropped, folder, noteSummary, pendingReceipt, followReceipt } from './folder.js';
 import { home } from './modes.js';
 import { screen as photo } from './photo.js';
+import { letterTools, defaultLetters, letterError } from './studio.js';
 import { openSettings, applySurround, applyHelp } from './settings.js';
 import { rememberPhoto } from './project.js';
 import { openShare } from './share.js';
@@ -14,10 +15,12 @@ export const store = {
   set(k, v) { try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); o[k] = v; localStorage.setItem(KEY, JSON.stringify(o)); } catch (_) { /* storage blocked */ } },
 };
 
+const storedLetters = store.get('photoLetters', null);
 export const state = {
   dir: '', files: [], look: '', genre: '', strength: null, runText: '', exportPreset: '', folderSliders: {}, lastPhoto: 0,
   finder: store.get('finder', 'auto'), settings: store.get('settings', {}), job: null,
   photoKeys: store.get('photoKeys', false) === true,
+  photoLetters: letterError(storedLetters) ? defaultLetters : storedLetters,
 };
 
 // Older settings sheets could store a manually entered key. Keys are session-only now;
@@ -176,6 +179,9 @@ async function render() {
   if (current && current.unmount) current.unmount();
   const root = $('#view'); root.replaceChildren(); setBar();
   current = screens[target];
+  if (target === 'folder') {
+    try { sessionStorage.setItem('autoedit.folder.last', state.dir); } catch (_) { /* storage is optional */ }
+  }
   if (target === 'photo') {
     const index = Number(idx) || 0;
     rememberPhoto(index);
@@ -198,14 +204,42 @@ export function showKeys() {
       el('option', { value: 'autoedit' }, 'AutoEdit'), el('option', { value: 'photo' }, 'Photoshop-style'));
     preset.value = state.photoKeys ? 'photo' : 'autoedit';
     const list = el('div', { class: 'keys' });
+    const search = el('input', {type:'search', placeholder:'Search keys or actions', 'aria-label':'Search shortcuts'});
+    const fields = new Map();
+    const note = el('small', {role:'status'});
+    function apply(next) {
+      const error = letterError(next);
+      if (error) { note.textContent = error; return; }
+      state.photoLetters = next;
+      store.set('photoLetters',next);
+      for (const [id,input] of fields) input.value = next[id].toUpperCase();
+      note.textContent = next === defaultLetters ? 'Default tool keys restored.' : 'Tool keys updated.';
+      paint();
+    }
+    const customize = el('details', {class:'tool-letters'}, el('summary', null, 'Customize tool keys'),
+      el('small', null, 'Use a different letter for each action. M is reserved for Mark.'),
+      el('div', {class:'letter-grid'}, ...letterTools.map(([id,,title]) => {
+        const input = el('input', {type:'text', maxLength:1, spellcheck:false, autocomplete:'off',
+          value:state.photoLetters[id].toUpperCase(), 'aria-label':'Key for ' + title});
+        input.addEventListener('focus', () => input.select());
+        input.addEventListener('input', () => { note.textContent = ''; });
+        fields.set(id,input);
+        return el('label',null,input,title);
+      })),
+      el('div', {class:'letter-actions'},
+        el('button', {type:'button', class:'primary', on:{click:() =>
+          apply(Object.fromEntries([...fields].map(([id,input])=>[id,input.value.toLowerCase()]))) }}, 'Apply keys'),
+        el('button', {type:'button', class:'line', on:{click:()=>apply(defaultLetters)}}, 'Reset tool keys')), note);
+    search.addEventListener('input', paint);
     function paint() {
+      customize.hidden = !state.photoKeys;
       const keys = state.photoKeys
         ? [['Ctrl/Cmd + O', 'Open a photo'], ['Ctrl/Cmd + Shift + O', 'Open a folder'],
           ['Ctrl/Cmd + S', 'Save the project'], ['Ctrl/Cmd + Shift + S', 'Open Export…'],
-          ['Z', 'Switch between Fit and 100%'], ['Ctrl/Cmd + 0 / 1', 'Fit / 100% of the preview'],
-          ['H', 'Pan at 100%'], ['Space + drag', 'Pan temporarily on the zoomed photo'],
-          ['\\', 'Switch between original and edited'], ['C', 'Draw a crop'], ['W', 'Select a region'],
-          ['B / E', 'Add to / subtract from the selected mask'], ['[ / ]', 'Shrink / enlarge the brush'], ['Q', 'Toggle masks']]
+          ['Ctrl/Cmd + Shift + N', 'New adjustment layer'], ['Ctrl/Cmd + D', 'Deselect the active region'],
+          ['Ctrl/Cmd + 0 / 1', 'Fit / 100% of the preview'], ['Space + drag', 'Pan temporarily on the zoomed photo'],
+          ['\\', 'Switch between original and edited'], ['[ / ]', 'Shrink / enlarge the brush'],
+          ...letterTools.map(([id,,title]) => [state.photoLetters[id].toUpperCase(),title])]
         : [['Ctrl/Cmd + O', 'Open a folder'], ['Ctrl/Cmd + S', 'Export this photo'], ['B (hold)', 'Show the original']];
       keys.push(['Ctrl/Cmd + Z', 'Undo a photo change'], ['Ctrl/Cmd + Shift + Z', 'Redo a photo change'],
         ['M', 'Mark an oval'], ['Enter on the photo', 'Place an oval with Mark on. Move it with the arrows, resize with Shift + arrows.'],
@@ -213,7 +247,10 @@ export function showKeys() {
         ['Enter', 'Open the photo or send what you typed'], ['Shift + click', 'Select a range of checkboxes'],
         ['Ctrl/Cmd + Enter', 'In Folder, edit the ticked photos or all when none are ticked'],
         ['Esc', 'Cancel the current tool or go back'], ['?', 'Keyboard shortcuts']);
-      list.replaceChildren(...keys.flatMap(([k, v]) => [el('kbd', null, k), el('span', null, v)]));
+      const term = search.value.trim().toLowerCase();
+      const found = keys.filter(([k, v]) => !term || (k + ' ' + v).toLowerCase().includes(term));
+      if (!found.length) { list.replaceChildren(el('span', null, 'No matching shortcuts.')); return; }
+      list.replaceChildren(...found.flatMap(([k, v]) => [el('kbd', null, k), el('span', null, v)]));
     }
     preset.addEventListener('change', () => {
       state.photoKeys = preset.value === 'photo';
@@ -222,7 +259,7 @@ export function showKeys() {
     });
     paint();
     body.append(el('section', null, el('label', { htmlFor: preset.id }, 'Shortcut preset'), preset,
-      el('small', null, 'Photo tools work after the edit opens. Fine-tune uses its own keys inside the editor.')), list);
+      el('small', null, 'Photo tools work after the edit opens. Fine-tune uses its own keys inside the editor.')), customize, search, list);
   });
 }
 const typing = e => e.target.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox');
@@ -270,6 +307,13 @@ function lastPhoto() {
 }
 
 function handoffs(followed) {
+  if (arrived === 'folder' && !followed && !state.dir) {
+    let dir;
+    try { dir = sessionStorage.getItem('autoedit.folder.last'); } catch (_) { return; }
+    // Restore through the ordinary permission check. A fresh server stays on Projects.
+    if (dir) loadFolderPath(dir, { restoring:true }).catch(error => toast(error.message));
+    return;
+  }
   // The old start hashes, workspace and editor, lead to Projects as any unknown name does.
   if (['start', 'workspace', 'editor'].includes(arrived)) {
     try {

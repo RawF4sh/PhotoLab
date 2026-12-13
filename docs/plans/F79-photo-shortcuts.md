@@ -1,6 +1,6 @@
 # F79. Photo keyboard shortcuts
 
-Status: done locally on 2026-12-13. Size S. See [the feature plan](../FEATURE_PLAN.md).
+Status: landed in 7353630 on 2026-12-13. Size S. See [the feature plan](../FEATURE_PLAN.md).
 
 ## Goal
 
@@ -24,6 +24,17 @@ render options. The default remains AutoEdit.
 - Preserve form editing, dialogs, keyboard navigation and the embedded editor's own input.
   No shortcut starts cloud editing. No new pixel operations, defaults or quality thresholds.
   Only tools AutoEdit implements get shortcuts.
+- [F80](F80-photo-workspace.md) adds F to enter or leave Focus and Ctrl/Cmd+Shift+N to
+  create an adjustment layer. Both have clickable controls for hosts that capture the keys.
+
+## Studio extension
+
+Search the reference and customize the nine single-letter tool actions. The tool rail hints,
+shortcut reference and dispatch all use `letterTools` from studio.js. Assignments apply as a set
+so two keys can be swapped. Invalid or conflicting choices leave the current map alone. M stays
+reserved for Mark. Reset restores these tool letters only. A malformed stored map uses the
+defaults. The optional preset adds X for switching the active brush and Ctrl/Cmd+D for clearing a
+region selection while preserving adjustments. Modifier shortcuts and Fine-tune stay separate.
 
 ## Checks
 

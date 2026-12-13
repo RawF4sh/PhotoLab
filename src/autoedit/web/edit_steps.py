@@ -79,8 +79,8 @@ def check(value, table):
         seen.add(identifier)
         if not _text(entry["label"], 60, required=True):
             raise ValueError("an edit_steps label requires 1 to 60 characters")
-        if entry["origin"] not in ("suggested", "recipe") or type(entry["on"]) is not bool:
-            raise ValueError("a change needs a suggested or recipe origin and an on/off state")
+        if entry["origin"] not in ("suggested", "recipe", "manual") or type(entry["on"]) is not bool:
+            raise ValueError("a change needs a suggested, recipe or manual origin and an on/off state")
         amount = entry["amount"]
         if type(amount) not in (int, float) or not 0 <= amount <= 2:
             raise ValueError("a change amount must be between 0 and 2")

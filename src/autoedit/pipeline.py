@@ -217,6 +217,7 @@ class Pipeline:
     neutral_cfg: dict = field(default_factory=lambda: dict(neutral_mod.DEFAULTS))  # [neutral] of rules.toml, checked (F34)
     backdrop_cfg: dict | None = None  # [backdrop] of rules.toml, checked; None when the clean backdrop is off (F34)
     reveal: "reveal_mod.Config | None" = None  # the list of things the reveal check looks for; None when the check is off (F21)
+    after_dark_cfg: dict = field(default_factory=dict)
     night_cfg: dict = field(default_factory=dict)  # [night_sky] of rules.toml, checked (F31)
 
     @classmethod
@@ -319,6 +320,7 @@ class Pipeline:
             neutral_cfg=rules_mod.block(rules, "neutral", neutral_mod.DEFAULTS, neutral_mod.RANGES),
             backdrop_cfg=(rules_mod.block(rules, "backdrop", backdrop_mod.DEFAULTS, backdrop_mod.RANGES)
                           if cfg.backdrop else None),
+            after_dark_cfg=rules_mod.block(rules, "after_dark", night.AFTER_DARK_DEFAULTS, night.AFTER_DARK_RANGES),
             night_cfg=rules_mod.block(rules, "night_sky", night.DEFAULTS, night.RANGES),
             reveal=pipe_reveal,
         )
@@ -511,6 +513,8 @@ class Pipeline:
         if px:   # once, at the root: regions, instruction cells and marks all see the same masks. New arrays: cached masks are shared and never written into.
             snap = set(concepts) | set(instructions.extra_concepts(adjs + self._all_habits(), concepts))
             raw = [replace(rm, mask=snap_to_edges(rm.mask, px)) if rm.name in snap else rm for rm in raw]
+        # Ignoring a mistaken editing region must never remove a reveal or hide candidate.
+        unedited_masks = raw
         raw, refinement_notes = refine_masks.apply(raw, cfg.mask_refinements, self.meta, proxy.rgb.shape[:2])
         stage_timings["segment"] = (time.perf_counter() - stage_started) * 1000
         stage_started = time.perf_counter()
@@ -540,6 +544,10 @@ class Pipeline:
         # Night sky (F31): with the run setting on, a night frame takes the scene "night", whose rules
         # are the [opt_in.night_sky.night.*] blocks; any other frame keeps the usual scene.
         night_frame = cfg.night_sky and night.is_night(gstats, self.night_cfg)
+        if cfg.gentle_nights and not night_frame and night.is_after_dark(gstats, proxy.exif, self.after_dark_cfg):
+            gstats.after_dark = 1.0
+            if candidate_stats is not None:
+                candidate_stats[0].after_dark = 1.0
         sc = scene_mod.classify(gstats, present, region_stats, override=cfg.scene or ("night" if night_frame else None))
         detected_light = None
         auto_scene = ""
@@ -590,12 +598,14 @@ class Pipeline:
         to_hide: list = []
         if self.reveal is not None:   # beside stats and scene: a reveal mask is never a region, so nothing is edited by it (F21)
             stage_started = time.perf_counter()
-            reveal_rep = reveal_mod.report(raw, self.reveal, sc.name, getattr(self.segmenter, "open_vocabulary", False),
+            ignored = {n for n, marks in cfg.mask_refinements.items() if marks and marks[-1]["mode"] == "ignore"}
+            check_masks = raw + [m for m in unedited_masks if m.name in ignored] if ignored else raw
+            reveal_rep = reveal_mod.report(check_masks, self.reveal, sc.name, getattr(self.segmenter, "open_vocabulary", False),
                                     path, cfg.metadata, cfg.out_format)
             stage_timings["reveal"] = (time.perf_counter() - stage_started) * 1000
             if cfg.hide:
                 if reveal_rep.picture == "checked":
-                    to_hide = reveal_mod.hide_candidates(raw, self.reveal, sc.name, cfg.hide)
+                    to_hide = reveal_mod.hide_candidates(check_masks, self.reveal, sc.name, cfg.hide)
                     if not to_hide:
                         reveal_rep.hide_note = f"hide asked for {', '.join(cfg.hide)}: none was found, nothing was hidden"
                 else:

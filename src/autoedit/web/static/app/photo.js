@@ -2,6 +2,7 @@
 // Ported from the Lab (lab.html, F38); request bodies are the Lab's. Text is never parsed as markup.
 import { el, api, state, store, nice, thumbUrl, loadPhotoPath, go, toast, getSchema, setBar, openSheet, baseName } from './main.js';
 import { createManualPanel } from './editor_manual.js';
+import { createStudio, letterTools, defaultLetters } from './studio.js';
 import { createEditorSidebar } from './editor_sidebar.js';
 import { runOptions, openSettings, row } from './settings.js';
 import { runTool, looksNode } from './tools.js';
@@ -240,7 +241,7 @@ function fit() {
 function setZoom(on) {
   if (v.zoom === on) return;
   v.zoomAnchor = on ? { x: .5, y: .5 } : null;
-  v.zoom = on; v.u.zoom.setAttribute('aria-pressed', String(on)); fit();
+  v.zoom = on; v.u.zoom.setAttribute('aria-pressed', String(on)); fit(); v.studio?.display();
 }
 function setPan(on) {
   v.space = on;
@@ -294,6 +295,7 @@ function showing() {
   u.tag.hidden = !v.editing || s === 'after';
   u.tag.textContent = s === 'before' ? (v.view === 'how' ? 'Before this step' : 'Original') : "AutoEdit's edit";
   u.orig.setAttribute('aria-pressed', String(original));
+  v.studio?.display();
 }
 function setHold(on) { if (!v?.editing || v.hold === on) return; v.hold = on; showing(); }
 const markYours = (on, ...nodes) => { for (const n of nodes) n.classList.toggle('yours', on); };
@@ -391,6 +393,7 @@ function wireFrame() {   // drag draws an oval while marking; otherwise holding 
       splitPointer = e.pointerId; f.setPointerCapture(e.pointerId); handle.focus({ preventScroll: true });
       e.preventDefault(); moveSplit(e); return;
     }
+    if (v.studio?.inspecting) { if (v.zoom) startPan(e); return; }
     if ((v.marking || v.picking) && v.tools && !v.tools.ready) { e.preventDefault(); say('Opening the uncropped photo. Place your mark when it is ready.'); return; }
     if (v.picking) {
       const p = pt(e); if (p) { e.preventDefault(); setNeutral(p.map(n => Math.round(n * 1e4) / 1e4)); setPicking(false); }
@@ -525,7 +528,7 @@ function setView(name) {
   u.which.hidden = name !== 'try' || !(v.tried && v.tried.compare);
   u.panels.how.hidden = name !== 'how'; u.panels.try.hidden = name !== 'try';
   if (name === 'edit') paintEdit(); else if (name === 'how') paintHow(); else paintTry();
-  showing(); refresh();
+  showing(); v.studio?.sync(); refresh();  // a cached preview may not trigger another paint
 }
 function paintEdit() {
   const j = v.answer, u = v.u;
@@ -556,12 +559,13 @@ function yours() {
   const p = getPhoto(v.file.path), g = p.photo_geometry, set = o => Object.entries(o || {}).filter(([, x]) => x);
   const sliders = set(p.sliders === undefined ? state.folderSliders : p.sliders);
   const regions = Object.entries(p.region_settings || {}).map(([name, ops]) => [name, set(ops)]).filter(([, ops]) => ops.length);
-  const parts = [['Sentences and marks', v.list.length], ['Recipe and suggested changes', (p.edit_steps || []).filter(s => s.on).length],
+  const parts = [['Sentences and marks', v.list.length], ['Layers, recipes and suggestions', (p.edit_steps || []).filter(s => s.on).length],
     ['Whole-photo sliders', sliders.length], ['Regions with sliders', regions.length], ['Framing', g && (g.crop || g.angle) ? 1 : 0]].filter(([, n]) => n);
   return { count: parts.reduce((a, [, n]) => a + n, 0), title: parts.map(([name, n]) => name + ': ' + n).join(', ') || 'Nothing of yours yet', sliders, regions };
 }
 const exportWord = file => !file.exported ? 'Not exported yet' : file.dirty ? 'Changed since the last export' : 'Export is current';
 function paintStrip() {
+  v.studio?.sync();
   const u = v.u, steps = v.editing ? v.moves : [], mine = v.editing ? yours() : null, fine = v.editing && !!getPhoto(v.file.path).manual;
   const word = exportWord(v.file);
   const key = JSON.stringify([steps.map(s => [s.title || s.kind, s.moved]), mine?.count, mine?.title, fine, word]);
@@ -643,7 +647,7 @@ function paintHow() {
   });
   const p = getPhoto(v.file.path);
   for (const step of p.edit_steps || []) {
-    ch.append(el('li', null, (step.origin === 'recipe' ? 'Recipe' : 'Gemini') + ' · ' + step.label +
+    ch.append(el('li', null, (step.origin === 'manual' ? 'Adjustment layer' : step.origin === 'recipe' ? 'Recipe' : 'Gemini') + ' · ' + step.label +
       (step.on ? ' · ' + pct(step.amount) : ' · Off'), step.reason ? el('p',null, step.reason) : null));
   }
   for (const [target, values] of [['Light', mine.sliders], ...mine.regions.map(([name, ops]) => [nice(name), ops])]) {
@@ -1314,6 +1318,7 @@ function filmstrip() {
 function toggleOriginal() { v.split = false; v.latch = !v.latch; showing(); }
 function keyHints() {
   const { exportButton, orig, frame } = v.u;
+  v.studio.keyHints(state.photoKeys ? state.photoLetters || defaultLetters : null);
   exportButton.title = state.photoKeys ? 'Open Export… (Ctrl/Cmd + Shift + S)' : 'Export this photo (Ctrl/Cmd + S)';
   orig.title = state.photoKeys ? 'Toggle original (\\)' : 'Hold B to see the original';
   if (v.editing) frame.setAttribute('aria-label', 'Photo preview. ' +
@@ -1363,8 +1368,25 @@ function photoKey(e) {
     }
     return true;
   }
-  if (isTyping(e.target) || v.u.native.active || v.leavingManual || v.tools?.drawing || e.shiftKey) return false;
+  if (isTyping(e.target) || v.u.native.active || v.leavingManual || v.tools?.drawing) return false;
+  if (mod && e.shiftKey && key === 'n') {
+    e.preventDefault();
+    if (!e.repeat && !v.studio.inspecting) v.studio.layer();
+    return true;
+  }
+  if (e.shiftKey) return false;
+  const letters = state.photoLetters || defaultLetters;
+  const tool = !mod && letterTools.find(([id]) => letters[id] === key)?.[0];
+  if (tool === 'focus') {
+    e.preventDefault();
+    if (!e.repeat) v.studio.mode(v.studio.inspecting ? 'studio' : 'focus');
+    return true;
+  }
+  if (v.studio.inspecting && tool !== 'zoom' && !['0','1',' '].includes(key)) return false;
   if (mod) {
+    if (key === 'd' && v.tools?.selected) {
+      e.preventDefault(); v.tools.deselect(); return true;
+    }
     if (key !== '0' && key !== '1') return false;
     e.preventDefault(); setZoom(key === '1'); return true;
   }
@@ -1372,19 +1394,20 @@ function photoKey(e) {
     if (e.target !== v.u.frame || !v.zoom) return false;
     e.preventDefault(); setPan(true); return true;
   }
-  if (!['z', 'h', 'w', 'c', 'b', 'e', 'q', '[', ']', '\\'].includes(key)) return false;
+  if (!tool && !['[', ']', '\\'].includes(key)) return false;
   e.preventDefault();
   if (e.repeat && key !== '[' && key !== ']') return true;
-  if (key === 'z') setZoom(!v.zoom);
-  else if (key === 'h') {
+  if (tool === 'zoom') setZoom(!v.zoom);
+  else if (tool === 'pan') {
     v.tools?.setMode('none'); setZoom(true); v.u.frame.focus({ preventScroll: true });
   } else if (!v.editing) {
     toast('Run AI Edit first to use this tool.');
   } else if (key === '\\') toggleOriginal();
-  else if (key === 'q') toggleMasks();
+  else if (tool === 'masks') toggleMasks();
   else if (key === '[' || key === ']') v.tools.resizeBrush(key === '[' ? -1 : 1);
-  else if (key === 'c') v.select('crop', 'crop');
-  else v.select('isolate', { w: 'select', b: 'add', e: 'subtract' }[key]);
+  else if (tool === 'crop') v.select('crop', 'crop');
+  else if (tool === 'swap') v.tools.swapBrush();
+  else v.select('isolate', tool === 'isolate' ? 'select' : tool);
   return true;
 }
 
@@ -1610,6 +1633,8 @@ export const screen = {
     const workspace = el('div', { class: 'pv unified-editor' }, u.sidebar.rail, compareTools(),
       el('div', { class: 'pv-stage' }, u.busy, u.canvas, u.opening, bay),
       u.sidebar.aside, under, u.edits, u.strip = filmstrip());
+    me.studio = createStudio({el, me, space:workspace, getPhoto, updatePhoto, openSheet, nice, toast,
+      zoom:setZoom, show:showing, travel, alive:() => v === me});
     root.append(workspace);
     keyHints();
     // Narrow, the inspector and the rail show last (editor.css), so they come last in the Tab order too.
@@ -1635,6 +1660,7 @@ export const screen = {
         tellMasks();
         u.manualNotice.hidden = !getPhoto(file.path).manual;
         workspace.dataset.tool = id;
+        if (request > 1) me.studio.selected(id);
         if (id === 'adjust') {
           if (me.tools?.mode && me.tools.mode !== 'none') me.tools.setMode('none');
           const photo = getPhoto(file.path);
@@ -1660,8 +1686,9 @@ export const screen = {
     function startEditing() {
       if (v !== me || me.editing) return;
       me.editing = true; me.list = loadEntries(file.path); me.ai = !!getPhoto(file.path).ai_enabled;
-      me.tools = createPhotoTools({ path: file.path, frame: u.frame, displayImage: u.after, request: previewBody, alive: () => v === me, refresh: schedulePreview, onMasks: toggleMasks,
+      me.tools = createPhotoTools({ onSelection:() => me.studio.sync(), path: file.path, frame: u.frame, displayImage: u.after, request: previewBody, alive: () => v === me, refresh: schedulePreview, onMasks: toggleMasks,
         onMode: (mode, unframed) => {
+          me.studio.display();
           me.marking = mode === 'mark'; me.picking = mode === 'neutral';
           if (mode !== 'none' && (me.split || me.latch)) { me.split = me.latch = false; showing(); }
           u.mark.setAttribute('aria-pressed', String(me.marking)); if (u.grey) u.grey.setAttribute('aria-pressed', String(me.picking));
@@ -1683,7 +1710,7 @@ export const screen = {
       refresh();
     }
     u.startEditing = startEditing;
-    u.before.addEventListener('load', () => { u.opening.hidden = true; });
+    u.before.addEventListener('load', () => { u.opening.hidden = true; if (v === me) me.studio.display(); });
     u.before.addEventListener('error', () => {
       if (v !== me) return;
       u.opening.hidden = false; u.opening.textContent = 'Could not open this preview.';
@@ -1701,7 +1728,7 @@ export const screen = {
       syncEditControls(); drawChips(); paintNeutral(); copyState(); me.tools.sync(); paintStrip();
       u.saved.textContent = 'Changes ready. Export again to update the saved copy.'; schedulePreview();
     });
-    u.after.addEventListener('load', () => { if (v === me) { fit(); if (me.tools) { me.tools.imageReady(); paintNeutral(); } } });
+    u.after.addEventListener('load', () => { if (v === me) { fit(); me.studio.display(); if (me.tools) { me.tools.imageReady(); paintNeutral(); } } });
     me.ro = new ResizeObserver(fit); me.ro.observe(u.canvas);
     me.settingsKey = JSON.stringify(runOptions());
     me.sheetClose = e => {   // also a change in the Looks tab's folder rows
@@ -1733,7 +1760,7 @@ export const screen = {
     u.sidebar.show(arrival); workspace.dataset.tool = arrival;   // before the edit starts: Fine-tune renders no preview
     // Browsing must not send or bill: a preview that would use the cloud waits for the click.
     if (!sends(options()) && (hasLocalStage(existing) || state.reviewQueue || file.recipeReview || ['review', 'failed'].includes(file.status))) startEditing();
-    selectSection(arrival);
+    selectSection(arrival); me.studio.sync();
   },
   beforeLeave() { return v?.leavingManual || (v?.u.native?.active ? v.u.native.leave() : null); },
   focus() { if (v && v.u.sidebar.active() !== 'adjust') v.u.frame.focus({ preventScroll: true }); },
@@ -1753,7 +1780,9 @@ export const screen = {
   },
   key(e) {
     if (!v || !v.u.say || e.isComposing || e.defaultPrevented) return false;
+    if (e.key === 'Escape' && v.studio.escape()) { e.preventDefault(); return true; }
     if (state.photoKeys && photoKey(e)) return true;
+    if (v.studio.inspecting && !['ArrowLeft','ArrowRight'].includes(e.key)) return false;
     if (!state.photoKeys && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
       e.preventDefault(); v.u.exportCurrent(); return true;
     }

@@ -341,6 +341,15 @@
       "advanced": false
     },
     {
+      "key": "gentle_nights",
+      "label": "Gentler night shadows",
+      "group": "quality",
+      "type": "bool",
+      "default": false,
+      "help": "Try half the usual shadow lift on dark captures with exposure metadata. Night sky rules take priority. Review warnings stay on.",
+      "advanced": false
+    },
+    {
       "key": "night_sky",
       "label": "Night sky",
       "group": "quality",

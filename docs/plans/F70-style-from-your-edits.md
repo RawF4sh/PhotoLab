@@ -2686,3 +2686,18 @@ Its five points, all taken:
    when both photos were exported and one of them is to look at: the count is of finished photos
    only (`folder.js`). It did before F70. Fixed since: the line counts the photos to look at too,
    as Automatic does (`tests/js/folder_scenes.cjs`).
+
+## Decisions taken without the owner on 2026-12-13
+
+Offer **Check pairs** beside **Save the Style**. Both use the same eligible files and profile
+minimum. Checking only inspects file identities and project metadata. The number still needed
+is a lower bound until Save compares framing and measures scenes. Refuse to start inference
+when the total alone cannot meet the minimum. Leave the learning thresholds unchanged.
+
+## Result of the Studio check
+
+The previous project filter counted disabled and zero-strength layers, including cancelled
+offsets, and missed brush-only corrections. Evaluate active offsets using the export fold.
+Require distinct, approved files and a current export. With two licensed originals and one
+export, the check reported one candidate and at least eleven more needed. Selecting the originals
+as their own finished folder returned zero. No personal Style was saved.
