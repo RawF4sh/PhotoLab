@@ -607,17 +607,31 @@ An artwork copy uses the full export dimensions. No additional AI pass is requir
   choose Normal, Multiply, Screen, Overlay, Darken, Lighten or Difference. **Move** drags the
   selection. **Transform** resizes from a corner and rotates from the round handle. Shift snaps
   rotation to 15° increments. **Apply** records one change. **Cancel** leaves the layer as it was.
+- To move a title and subtitle together, select one and Shift-click the other. Name the group
+  and choose **Create group**. The folder button also lets you pick the top and bottom layers.
+  Everything between them stays in its original order. Groups cannot contain other groups.
+- Select the folder row to move, transform, duplicate, reorder or delete all its layers.
+  Transform uses the centre of the visible bounds and moves the hidden layers too. The arrow
+  folds the list. The folder eye hides the contents and remembers each layer's visibility.
+  **Ungroup** on a hidden folder leaves all of its layers hidden.
+- Select a layer inside a folder to edit it or add another layer above it in the same folder.
+  With the folder selected, a new layer goes above the folder. Placed PSDs always go outside
+  the current folder. Undo reverses a group edit in one step.
+- Drag a name to a line to reorder layers. Drop a layer on a highlighted folder to move it
+  inside. You can also use the **Group** field in the layer properties. Choose **No group**
+  to take a layer out. An empty folder disappears.
 - **Save** keeps live text, brush strokes and placed images in the local profile. Reopen Artwork
   with the same export path and file contents to resume. Replacing that export starts a separate
   document. Keep your base file if you plan to return to the layers.
 - **Export copy** writes a new file under **Artwork** beside the export. PNG combines visible
-  pixels. PSD includes hidden layers and turns each title into a raster layer. Both use 8-bit
+  pixels. PSD keeps groups and hidden layers and turns each title into a raster layer. Both use 8-bit
   sRGB. The selection outline and handles stay out of the file. Save separately to edit text later.
 
 Artwork supports up to 24 layers, 50 megapixels and 16,384 pixels per side. A saved document
 can contain up to 64 MB including encoded images. PSD placement reads 8-bit RGB v1 pixel layers
-using raw or RLE compression. Convert groups, effects, masks, type and smart objects to ordinary
-pixel layers in the source editor first. A placed PSD includes its background as an image layer.
+using raw or RLE compression. Use one level of Pass Through groups at 100% opacity. Flatten
+nested groups and convert effects, masks, type and smart objects to ordinary pixel layers in
+the source editor first. A placed PSD includes its background as an image layer.
 Use sRGB inputs for predictable colour. Very large layers may exceed the device's canvas limits.
 
 | In Artwork | Action |
@@ -631,7 +645,11 @@ Use sRGB inputs for predictable colour. Very large layers may exceed the device'
 | Ctrl/Cmd + T, Enter, Escape | Transform, apply, cancel |
 | Arrows, Shift + arrows | Nudge 1 or 10 pixels |
 | Ctrl/Cmd + J, Ctrl/Cmd + Shift + N, Delete | Duplicate, add a paint layer, delete |
-| Ctrl/Cmd + [ or ] | Lower or raise the layer |
+| Ctrl/Cmd + G, Ctrl/Cmd + Shift + G | Group adjacent layers, ungroup |
+| Alt/Option + [ or ] | Select the row below or above, skipping folded layers |
+| Alt/Option + comma or period | Select the bottom or top row |
+| Ctrl/Cmd + [ or ] | Lower or raise a layer or group |
+| Ctrl/Cmd + Shift + [ or ] | Send to back or front within the current group or stack |
 | Ctrl/Cmd + 0, 1, + or − | Fit, 100%, zoom in or out |
 | Ctrl/Cmd + H | Toggle selection edges |
 | Ctrl/Cmd + Z, Ctrl/Cmd + Shift + Z | Undo or redo |

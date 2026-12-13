@@ -15,6 +15,103 @@ async function load(name) {
 (async()=>{
   const {historyFor, transform, adjusted, rectangle, modes} = await load('art_canvas');
   const {readPlanes, unpack} = await load('art_psd');
+  const {span,groupRange,ungrouped,reordered,freshGroups,moved,canMove,visibleRows,stackCommand,relocated}=await load('art_groups');
+  const {shown,groupFrame,transformedGroup,previewQueue}=await load('art_canvas');
+  const frames=[],timers=[];
+  let paints=0;
+  const preview=previewQueue(()=>paints++,{
+    requestAnimationFrame:f=>frames.push(f),setTimeout:f=>timers.push(f),
+    cancelAnimationFrame(){},clearTimeout(){},
+  });
+  preview.request();preview.request();
+  assert.equal(frames.length,1,'coalesce repeated redraws');
+  timers[0]();
+  assert.equal(paints,1,'a missing first frame must not leave a blank canvas');
+  preview.request();frames[0]();
+  assert.equal(paints,1,'ignore late callbacks even after another edit');
+  frames[1]();timers[1]();
+  assert.equal(paints,2,'normal frame renders just once');
+  preview.request();preview.cancel();frames[2]();timers[2]();
+  assert.equal(paints,2,'closing the editor cancels both pending callbacks');
+  const plain=['A','B','C','D','E'].map((name,i)=>({name,x:i*10,y:30-i,visible:i!==1}));
+  const grouped=groupRange(groupRange(plain,1,2,'Ink'),3,4,'Ink');
+  const names=items=>items.map(l=>l.name).join('');
+  assert.deepEqual(span(grouped,2),{first:1,last:2});
+  assert.deepEqual(span(grouped,1,false),{first:1,last:1});
+  assert.throws(()=>groupRange(grouped,0,2,'Nested'));
+  assert(!plain[1].group);
+  assert(!canMove(grouped,2,false,1));
+  assert.equal(reordered(grouped,1,false,-1),null);
+  assert.equal(names(reordered(grouped,2,false,-1).layers),'ACBDE');
+  const across=reordered(grouped,2,true,1);
+  assert.equal(across.index,4);
+  assert.equal(names(across.layers),'ADEBC');
+  assert.deepEqual(reordered(across.layers,4,true,-1).layers,grouped);
+  assert.equal(names(reordered(grouped,0,false,1).layers),'BCADE');
+  assert.equal(names(reordered(grouped,0,false,1,true).layers),'BCDEA');
+  assert.equal(names(reordered(grouped,4,true,-1,true).layers),'DEABC');
+  assert.equal(names(reordered(grouped,2,false,-1,true).layers),'ACBDE');
+  assert.deepEqual(visibleRows(grouped,new Set([1])).map(r=>[r.index,r.whole]),
+    [[4,true],[4,false],[3,false],[2,true],[0,false]]);
+  assert.deepEqual(stackCommand({code:'BracketRight',key:'}',metaKey:true,shiftKey:true}),
+    {select:false,direction:1,edge:true});
+  assert.deepEqual(stackCommand({code:'Comma',key:'≤',altKey:true}),{select:true,direction:-1,edge:true});
+  assert.deepEqual(stackCommand({code:'BracketRight',key:'‘',altKey:true}),{select:true,direction:1,edge:false});
+  assert.equal(stackCommand({code:'BracketRight',key:']',altKey:true,ctrlKey:true}),null);
+  assert.equal(stackCommand({code:'BracketLeft',key:'['}),null);
+  const imported=freshGroups(grouped,grouped);
+  assert.deepEqual(imported.map(l=>l.group?.id),[undefined,3,3,4,4]);
+  const hidden=grouped.map(l=>l.group?.id===1 ? {...l,group:{...l.group,visible:false}} : l);
+  assert(!shown(hidden[2]) && hidden[2].visible);
+  const one=index=>({index,whole:false}), folder=index=>({index,whole:true});
+  const joined=relocated(grouped,one(0),folder(2),'inside');
+  assert.equal(names(joined.layers),'BCADE');
+  assert.equal(joined.layers[2].group.id,1);
+  const above=relocated(joined.layers,one(2),folder(2),'above');
+  assert.equal(names(above.layers),'BCADE');
+  assert(!('group' in above.layers[2]),'detaching the top member can preserve stack order');
+  const detach=relocated(hidden,one(2),folder(2),'above');
+  assert(!detach.layers[2].visible);
+  assert.equal(names(relocated(grouped,folder(4),folder(2),'below').layers),'ADEBC');
+  assert.equal(relocated(grouped,folder(2),folder(4),'inside'),null,'reject nesting');
+  assert.equal(relocated(grouped,folder(2),one(4),'above'),null,'cannot split a folder');
+  assert.equal(relocated(grouped,one(0),one(0),'above'),null,'self drop is a no-op');
+  assert.deepEqual(ungrouped(hidden,1).map(l=>l.visible),[true,false,false,true,true]);
+  assert.deepEqual(ungrouped(ungrouped(grouped,1),2),plain);
+  const drag=moved(grouped,1,100,-100,40,40);
+  assert.deepEqual(drag.map(l=>[l.x,l.y]),[[0,30],[30,1],[40,0],[30,27],[40,26]]);
+  const stack=historyFor(grouped);
+  stack.select(2,true);
+  assert.equal(stack.current,undefined);
+  stack.patch({x:500});
+  assert.equal(stack.layers,grouped);
+  stack.change(moved(grouped,1,1,0,40,40),2,'drag',true);
+  stack.change(drag,2,'drag',true);
+  stack.undo();
+  assert.equal(stack.layers,grouped);
+  assert.equal(stack.group.name,'Ink');
+  stack.redo();
+  assert.equal(stack.layers,drag);
+  stack.select(1);
+  assert(!stack.group);
+  assert.equal(stack.current.name,'B');
+  const pair=groupRange([
+    {x:10,y:20,scale:1,angle:150,visible:true,opacity:80},
+    {x:20,y:25,scale:2,angle:0,visible:false,opacity:90},
+    {x:35,y:30,scale:.5,angle:0,visible:true,opacity:80},
+  ],0,1,'Logo');
+  const bounds=l=>({x:l.x-5,y:l.y-5,width:10,height:10});
+  const frame=groupFrame(pair,1,bounds);
+  assert.deepEqual(frame.origin,[10,20],'hidden members do not move the pivot');
+  assert.equal(groupFrame(hidden,1,bounds),null);
+  assert.equal(adjusted(frame,'scale',[20,20],[500,20]).scale,2.5);
+  assert.equal(adjusted(frame,'scale',[20,20],[10,20]).scale,.05);
+  const result=transformedGroup(pair,{...frame,x:11,y:22,scale:2,angle:90});
+  assert.equal(result[0].angle,-120);
+  assert.deepEqual([result[0].x,result[0].y],[11,22]);
+  assert(Math.abs(result[1].x-1)<1e-9 && result[1].y===42 && result[1].scale===4);
+  assert(!result[1].visible && result[2]===pair[2]);
+  assert.deepEqual(transformedGroup(pair,frame),pair,'cancelling a draft preserves the original coordinates');
   const edit = historyFor([{name:'One',x:10,y:5,angle:90,scale:2}]);
   assert.equal(edit.dirty,false);
   assert.equal(edit.canUndo,false);
@@ -68,5 +165,32 @@ async function load(name) {
     file.writeUInt32BE(100000000,18);
     assert.throws(()=>readPlanes(file,1,()=>{}));
   }
-  console.log('Artwork history, coordinates, clipping, raw and PackBits PSD decoding pass.');
+  // Minimal folder boundaries and a one-pixel raster, in bottom-to-top PSD order.
+  const u32=n=>{const b=Buffer.alloc(4);b.writeUInt32BE(n);return b;};
+  const block=body=>Buffer.concat([u32(body.length),body]);
+  function rec(divider,mode='pass',flags=0,opacity=255) {
+    const data=Buffer.alloc(18);
+    const channels=Buffer.alloc(divider?0:18);
+    if (!divider) {
+      data.writeUInt32BE(1,8);data.writeUInt32BE(1,12);data.writeUInt16BE(3,16);
+      for(let i=0;i<3;i++){channels.writeInt16BE(i,6*i);channels.writeUInt32BE(3,6*i+2);}
+    }
+    const extra=[Buffer.alloc(8),Buffer.from([3,73,110,107])];
+    if (divider) extra.push(Buffer.from('8BIMlsct'),block(Buffer.concat([u32(divider),Buffer.from('8BIM'+mode)])));
+    return Buffer.concat([data,channels,Buffer.from('8BIMnorm'),Buffer.from([opacity,0,flags,0]),block(Buffer.concat(extra))]);
+  }
+  function decodeFolder(...items) {
+    const data=Buffer.concat([Buffer.from([0,items.length]),...items,Buffer.from([0,0,1,0,0,2,0,0,3])]);
+    const file=Buffer.concat([header.subarray(0,34),block(block(data))]);
+    const result=[];
+    readPlanes(file,6,(r,rgba)=>result.push([r.group,r.visible,...rgba]));
+    return result;
+  }
+  const start=rec(3), pixel=rec(0), end=rec(1,'pass',0x1a);
+  assert.deepEqual(decodeFolder(start,pixel,end),[[{id:1,name:'Ink',visible:false},true,1,2,3,255]]);
+  assert.deepEqual(decodeFolder(start,pixel,rec(2)),[[{id:1,name:'Ink',visible:true},true,1,2,3,255]]);
+  for (const broken of [[start,end],[start,pixel],[pixel,end],[start,start,pixel,end,end],
+    [start,pixel,rec(1,'norm')],[start,pixel,rec(1,'pass',0,100)],[start,pixel,rec(9)]])
+    assert.throws(()=>decodeFolder(...broken));
+  console.log('Artwork groups, folder records, history, coordinates, clipping, raw and PackBits PSD decoding pass.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

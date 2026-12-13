@@ -111,6 +111,7 @@ scenes in the app. Two need the owner: installers, and a Style from your own edi
 | F81 | Artwork layers | L | built and checked locally 2026-12-13. Text, placed images, paint, blending and layered PSD on a current export. [Spec and checks](plans/F81-artwork.md) |
 | F82 | Understand a missed selection | S | built and checked locally 2026-12-13. Show detection evidence, reuse a known selection or try a different name. [Spec and checks](plans/F82-selection-misses.md) |
 | F83 | Direct canvas editing | M | built and checked locally 2026-12-13. Transform handles, eyedropper and layer picking. [Spec and checks](plans/F83-canvas-tools.md) |
+| F84 | Artwork layer groups | M | built and checked locally 2026-12-13. Fold, reorder, move and transform groups. Preserve single-level PSD folders. [Spec and checks](plans/F84-artwork-groups.md) |
 
 Size: S is a few files and one short spec; M is a new op or module with its tests; L is a new
 subsystem. Status values: planned, spec, building, checking, done. Two more exist since the
@@ -1263,3 +1264,7 @@ plan said:
 | F83 (2026-12-13) Transform around the anchor, then record one change. Sample the local preview without handles | Preserve proportions, undo and the exported base | Artwork canvas |
 | F81 Bound layered documents at 64 MB and raster requests at 96 MB. Accept raw or RLE 8-bit RGB PSD planes | The original limit prevented reuse of a full-size test PSD | Artwork service and art_psd.js |
 | F83 Keep zoom and the two colour swatches local to an Artwork session. Use D to reset and X to swap | Leave Photo and its mask keys unchanged | Artwork tools |
+| F84 (2026-12-13) Single-level pass-through groups, adjacent members, independent eye switches, local folding | Grouping must preserve layer order and visible pixels | Artwork document and layer dock |
+| F84 Write PSD folder markers and reject unsupported groups on import | Keep editable pixel layers and avoid changing how blends combine | Artwork PSD reader and writer |
+| F84 Follow visible rows for keyboard selection. Transform the entire group around its visible bounds | Keep a folded stack navigable and preserve alignment when hidden layers return | Artwork keyboard and canvas |
+| F84 Use direct dragging and a Group field for moving layers between folders | Keep touch and keyboard access and preserve the visibility of extracted layers | Layers panel |

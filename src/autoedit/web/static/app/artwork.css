@@ -98,3 +98,25 @@ body:has(.art-workspace[open]) { overflow:hidden; }
 .art-colors button:last-child { bottom:6px; left:1px; }
 @media (max-width:719px) { .art-colors { display:none; } }
 @media (max-width:940px) { .art-context button { padding-inline:5px; } .art-context { gap:3px; padding:0 5px; } }
+
+/* Folder rows keep the eye column aligned with ungrouped layers. */
+.art-workspace aside > .art-section > .art-actions { gap:2px; }
+.art-workspace aside > .art-section > .art-actions button { padding-inline:5px; }
+.art-workspace aside button[aria-label="New paint layer"] { white-space:nowrap; }
+@media (max-height:540px) and (max-width:719px) {
+  .art-workspace aside > .art-section > .art-actions button { padding-inline:4px; }
+}
+.art-list { grid-template-columns:minmax(0,1fr); }
+.art-list .art-folder { gap:2px; }
+.art-list .art-folder button[aria-pressed] { font-weight:600; }
+.art-list .art-folder button[aria-pressed] .studio-icon { background:var(--accent); }
+.art-list .art-folder button[aria-expanded] { padding-inline:3px; }
+.art-list .art-folder [aria-expanded=false] .studio-icon { transform:rotate(-90deg); }
+.art-list .art-member { padding-inline-start:23px; border-inline-start:1px solid var(--line-2); margin-inline-start:14px; }
+.art-list .art-muted button[aria-pressed=false] { color:var(--text-2); }
+.art-list [data-drag] { opacity:.65; }
+.art-list [data-drop=above] { box-shadow:inset 0 2px var(--accent); }
+.art-list [data-drop=below] { box-shadow:inset 0 -2px var(--accent); }
+.art-list [data-drop=inside] { border-radius:5px; box-shadow:inset 0 0 0 2px var(--accent); }
+.art-workspace dialog[aria-label="Group layers"] label { display:grid; grid-template-columns:87px minmax(0,1fr); }
+.art-workspace dialog[aria-label="Group layers"] label :is(input,select) { width:100%; }

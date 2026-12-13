@@ -10,6 +10,9 @@ All notable changes to this project are documented here. Format follows
 - **Artwork** opens on a current AI or Fine-tune export. Compose editable type, paint and
   placed images, sample colours, resize and rotate layers, and use seven blend modes. Save
   locally, export a PNG or layered 8-bit PSD, and place compatible RGB PSD pixel layers.
+- **Layer groups** keep related artwork together. Move, scale, rotate, duplicate or hide a
+  group in one step. Navigate the stack with the keyboard. Compatible PSD files retain
+  a single level of Pass Through folders. Drag layers between folders or use the Group field.
 - **Regions** explains missing masks using the active score and area limits. A repeated search
   reuses the selected result without writing an empty adjustment into the project.
 
@@ -122,6 +125,8 @@ All notable changes to this project are documented here. Format follows
 
 ### Fixed
 
+- Artwork can draw the photo and later edits even when a desktop window stops delivering
+  animation frames. Closing the editor cancels pending redraws.
 - Reloading Folder in the same tab restores the completed run's counts and **Show exports**.
   A fresh app session still requires access to the folder.
 - Your style skips disabled, zero-strength and cancelled adjustments and counts mask corrections.

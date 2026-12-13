@@ -32,6 +32,8 @@ const paths = {
   pan:'M7 12V5a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-13 4l-4-7q0-3 3-1l2 2z',
   zoom:'M10 3a7 7 0 1 0 .01 0M15 15l6 6M10 7v6m-3-3h6',
   stack:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+  folder:'M2 5h8l2 2h10v13H2zM2 10h20',
+  ungroup:'M8 20H2V5h7l2 2h10v4M2 10h10M17 13v9M13 18l4 4 4-4',
   lock:'M6 10h12v11H6zM8 10V7a4 4 0 0 1 8 0v3',
   transform:'M3 3h4v4H3zM17 3h4v4h-4zM17 17h4v4h-4zM3 17h4v4H3zM7 5h10m2 2v10M17 19H7m-2-2V7',
   sample:'M8 11l5-5 5 5-5 5-5 4H4v-4zM11 4l9 9M15 7l4-4 2 2-4 4',

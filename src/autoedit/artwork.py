@@ -6,6 +6,7 @@ straight alpha on each raster and a separate layer opacity, as in a PSD.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import groupby
 from struct import pack
 from typing import BinaryIO
 
@@ -17,6 +18,13 @@ BLENDS = {"normal": b"norm", "multiply": b"mul ", "screen": b"scrn",
           "difference": b"diff"}
 
 
+@dataclass(frozen=True)
+class LayerGroup:
+    id: int
+    name: str
+    visible: bool
+
+
 @dataclass
 class Layer:
     name: str
@@ -26,6 +34,7 @@ class Layer:
     opacity: int = 255
     blend: str = "normal"
     visible: bool = True
+    group: LayerGroup | None = None
 
 
 def _blend(mode, dst, src):
@@ -50,7 +59,7 @@ def composite(base: Image.Image, layers: list[Layer]) -> Image.Image:
     """Work in short strips, so a full-frame layer needs no frame-sized float arrays."""
     result = base.copy()
     for layer in layers:
-        if not layer.visible or not layer.opacity:
+        if not layer.visible or not layer.opacity or (layer.group and not layer.group.visible):
             continue
         x, y, w, h = layer.x, layer.y, *layer.image.size
         for top in range(0, h, 128):
@@ -69,19 +78,36 @@ def _block(data):
     return pack(">I", len(data)) + data
 
 
-def _record(layer: Layer) -> bytes:
+def _record(layer: Layer, divider: int) -> bytes:
     im = layer.image
     ids = (0, 1, 2, -1) if im.mode == 'RGBA' else (0, 1, 2)
     x, y = layer.x, layer.y
     rect = pack(">iiiiH", y, x, y + im.height, x + im.width, len(ids))
     channels = b"".join(pack(">hI", band, 2 + im.width * im.height) for band in ids)
-    flags = pack(">BBBB", layer.opacity, 0, 0 if layer.visible else 2, 0)
+    flags = (0 if layer.visible else 2) | (0x18 if divider else 0)
     legacy = layer.name.encode("mac_roman", "replace")[:255]
     pascal = bytes([len(legacy)]) + legacy
     unicode = layer.name.encode("utf-16-be")
     extra = bytes(8) + pascal + bytes(-len(pascal) % 4)
     extra += b"8BIMluni" + _block(pack(">I", len(unicode) // 2) + unicode)
-    return rect + channels + b"8BIM" + BLENDS[layer.blend] + flags + _block(extra)
+    blend = b"pass" if divider == 1 else BLENDS[layer.blend]
+    if divider:
+        section = pack(">I", divider) + (b"8BIMpass" if divider == 1 else b"")
+        extra += b"8BIMlsct" + _block(section)
+    return rect + channels + b"8BIM" + blend + pack(">BBBB", layer.opacity, 0, flags, 0) + _block(extra)
+
+
+def _stack(base, layers):
+    """PSD stores the end marker below the members and the folder above them."""
+    yield Layer("Background", base), 0
+    empty = Image.new("RGBA", (0, 0))
+    for group, members in groupby(layers, key=lambda layer: layer.group):
+        if group:
+            yield Layer("</Layer group>", empty), 3
+        for layer in members:
+            yield layer, 0
+        if group:
+            yield Layer(group.name, empty, visible=group.visible), 1
 
 
 def write_psd(out: BinaryIO, base: Image.Image, layers: list[Layer], merged: Image.Image, icc: bytes | None):
@@ -90,22 +116,23 @@ def write_psd(out: BinaryIO, base: Image.Image, layers: list[Layer], merged: Ima
     Calculate channel lengths up front. Only one plane at a time is materialized.
     Records and channel data both run from the background to the front.
     """
-    stack = [Layer("Background", base), *layers]
+    stack = list(_stack(base, layers))
     out.write(b"8BPS" + pack(">H6xHIIHH", 1, 3, base.height, base.width, 8, 3))
     out.write(_block(b""))  # Color mode data
     resources = b""
     if icc:
         resources = b"8BIM" + pack(">H2x", 1039) + _block(icc) + bytes(len(icc) % 2)
     out.write(_block(resources))
-    records = pack(">h", len(stack)) + b"".join(map(_record, stack))
+    records = pack(">h", len(stack)) + b"".join(_record(layer, kind) for layer, kind in stack)
     n = len(records) + sum(len(im.getbands()) * (2 + im.width * im.height)
-                           for im in (layer.image for layer in stack))
+                           for im in (layer.image for layer, _ in stack))
     out.write(pack(">II", 8 + n + n % 2, n + n % 2))
     out.write(records)
-    for layer in stack:
+    for layer, divider in stack:
         for band in layer.image.getbands():
             out.write(bytes(2))  # Uncompressed channel
-            out.write(layer.image.getchannel(band).tobytes())
+            if not divider:
+                out.write(layer.image.getchannel(band).tobytes())
     out.write(bytes(n % 2 + 4))  # Even layer info, empty global mask
     out.write(bytes(2))
     for band in "RGB":

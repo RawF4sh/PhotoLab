@@ -60,13 +60,34 @@ def _common(layer):
     _require(isinstance(layer.get("blend"), str) and layer["blend"] in artwork.BLENDS)
 
 
+def _members(layers):
+    """Validate the same contiguous, one-level groups for drafts and raster copies."""
+    seen = set()
+    previous = None
+    for item in layers:
+        _common(item)
+        layer = item.copy()
+        group = None
+        if "group" in layer:
+            raw = layer.pop("group")
+            _require(isinstance(raw, dict) and set(raw) == {"id", "name", "visible"})
+            _string(raw["name"], 100)
+            _require(raw["name"].strip() and type(raw["visible"]) is bool)
+            _require(type(raw["id"]) is int and 0 < raw["id"] < 2**31)
+            group = artwork.LayerGroup(**raw)
+            if group != previous:
+                _require(group.id not in seen, "Keep each group together in the layer stack.")
+                seen.add(group.id)
+        yield layer, group
+        previous = group
+
+
 def _document(layers):
     _require(isinstance(layers, list) and len(layers) <= MAX_LAYERS)
     pixels = 2 * MAX_PIXELS
     points = 100_000
     common = {"name", "kind", "opacity", "visible", "blend", "x", "y", "angle", "scale"}
-    for layer in layers:
-        _common(layer)
+    for layer, _ in _members(layers):
         for key in ("x", "y"):
             _number(layer.get(key), -100000, 100000)
         _number(layer.get("scale"), .05, 5)
@@ -108,8 +129,7 @@ def _rasters(layers, size):
     _require(isinstance(layers, list) and 0 < len(layers) <= MAX_LAYERS)
     budget = 2 * MAX_PIXELS
     result = []
-    for layer in layers:
-        _common(layer)
+    for layer, group in _members(layers):
         _require(set(layer) == {"name", "x", "y", "png", "opacity", "blend", "visible"})
         x, y = layer["x"], layer["y"]
         im = _image(layer["png"], True, budget)
@@ -117,7 +137,7 @@ def _rasters(layers, size):
         _require(type(x) is int and type(y) is int and 0 <= x <= size[0] - im.width
                  and 0 <= y <= size[1] - im.height, "Layer falls outside the export.")
         result.append(artwork.Layer(layer["name"], im, x, y, int(layer["opacity"] * 255 / 100 + .5),
-                                    layer["blend"], layer["visible"]))
+                                    layer["blend"], layer["visible"], group))
     return result
 
 

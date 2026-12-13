@@ -2,12 +2,38 @@
 export const modes = ['normal','multiply','screen','overlay','darken','lighten','difference'];
 export const limit = 24;
 export const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+export const shown = layer => !!layer?.visible && layer.group?.visible !== false;
+
+// Some desktop windows can suspend animation frames while an export is running.
+// Draw the latest state once, even if the requested frame never arrives.
+export function previewQueue(draw, clock=window) {
+  let pending;
+  function cancel() {
+    if (!pending) return;
+    clock.cancelAnimationFrame(pending.frame);
+    clock.clearTimeout(pending.timer);
+    pending=null;
+  }
+  function request() {
+    if (pending) return;
+    const task={};
+    pending=task;
+    function paint() {
+      if (pending!==task) return;
+      cancel();
+      draw();
+    }
+    task.frame=clock.requestAnimationFrame(paint);
+    task.timer=clock.setTimeout(paint,120);
+  }
+  return {request,cancel};
+}
 
 export function historyFor(layers) {
-  let now = {layers, index:layers.length - 1}, saved = layers, group;
+  let now = {layers, index:layers.length - 1}, saved = layers, lastBatch;
   const back = [], forward = [];
   function go(from, to) {
-    group = null;
+    lastBatch = null;
     if (!from.length) return;
     to.push(now);
     now = from.pop();
@@ -15,19 +41,20 @@ export function historyFor(layers) {
   return {
     get layers() { return now.layers; },
     get index() { return now.index; },
-    get current() { return now.layers[now.index]; },
+    get current() { return now.whole ? undefined : now.layers[now.index]; },
+    get group() { return now.whole ? now.layers[now.index]?.group : undefined; },
     get dirty() { return now.layers !== saved; },
     get canUndo() { return !!back.length; },
     get canRedo() { return !!forward.length; },
-    select(index) { group = null; now = {...now, index}; },
-    change(layers, index, batch) {
-      if (!batch || batch !== group) {
+    select(index, whole=false) { lastBatch = null; now = {...now, index, whole}; },
+    change(layers, index, batch, whole=false) {
+      if (!batch || batch !== lastBatch) {
         back.push(now);
         if (back.length > 60) back.shift();
       }
-      group = batch;
+      lastBatch = batch;
       forward.length = 0;
-      now = {layers, index};
+      now = {layers, index, whole};
     },
     patch(props, batch) {
       if (!this.current) return;
@@ -35,8 +62,8 @@ export function historyFor(layers) {
     },
     undo() { go(back, forward); },
     redo() { go(forward, back); },
-    end() { group = null; },
-    saved(layers) { saved = layers; group = null; },
+    end() { lastBatch = null; },
+    saved(layers) { saved = layers; lastBatch = null; },
   };
 }
 
@@ -52,12 +79,45 @@ export function adjusted(l, action, start, end, snap=false) {
   const [x,y] = start, [u,v] = end;
   if (action === 'scale') {
     const radius = Math.max(1,Math.hypot(x-l.x,y-l.y));
-    return {...l,scale:clamp(Math.round(100*l.scale*Math.hypot(u-l.x,v-l.y)/radius)/100,.05,5)};
+    const scale=Math.round(100*l.scale*Math.hypot(u-l.x,v-l.y)/radius)/100;
+    return {...l,scale:clamp(scale,l.minScale??.05,l.maxScale??5)};
   }
   const delta = Math.atan2(v-l.y,u-l.x) - Math.atan2(y-l.y,x-l.x);
   const step = snap ? 15 : 1;
   const degrees = step*Math.round((l.angle+delta*180/Math.PI)/step);
   return {...l,angle:(degrees+900)%360-180};
+}
+
+function union(a,b) {
+  if (!a) return b;
+  const x=Math.min(a.x,b.x), y=Math.min(a.y,b.y);
+  return {x,y,width:Math.max(a.x+a.width,b.x+b.width)-x,
+    height:Math.max(a.y+a.height,b.y+b.height)-y};
+}
+
+export function groupFrame(layers,id,bounds) {
+  const members=layers.filter(l=>l.group?.id===id);
+  let rect;
+  for (const l of members) {
+    if (!shown(l) || !l.opacity || (l.kind==='paint' && !l.strokes.length)) continue;
+    rect=union(rect,bounds(l));
+  }
+  if (!rect) return null;
+  const {width,height}=rect, x=rect.x+width/2, y=rect.y+height/2;
+  const scales=members.map(l=>l.scale);
+  return {kind:'group',id,x,y,origin:[x,y],angle:0,scale:1,width,height,
+    minScale:.05/Math.min(...scales),maxScale:5/Math.max(...scales)};
+}
+
+export function transformedGroup(layers,frame) {
+  // Start from the unchanged anchors for each draft. No resampling or cumulative rounding.
+  return layers.map(l=>{
+    if (l.group?.id!==frame.id) return l;
+    const [x,y]=transform(frame,l.x-frame.origin[0],l.y-frame.origin[1]);
+    const angle=l.angle+frame.angle;
+    return {...l,x,y,scale:clamp(l.scale*frame.scale,.05,5),
+      angle:angle>180 ? angle-360 : angle< -180 ? angle+360 : angle};
+  });
 }
 
 export function rectangle(l, [left,top,right,bottom], w, h) {
@@ -154,7 +214,9 @@ export function renderer(canvas, photo, width, height, images) {
   canvas.height = Math.max(1,Math.round(height * ratio));
   const unit = () => width / Math.max(1,canvas.getBoundingClientRect().width);
   function handles(layer) {
-    let [x,y,r,b] = content(c,layer,images,false);
+    let [x,y,r,b] = layer.kind==='group'
+      ? [-layer.width/2,-layer.height/2,layer.width/2,layer.height/2]
+      : content(c,layer,images,false);
     const pad = 5*unit()/layer.scale;
     x-=pad; y-=pad; r+=pad; b+=pad;
     const corners = [[x,y],[r,y],[r,b],[x,b]].map(p=>transform(layer,...p));
@@ -183,6 +245,9 @@ export function renderer(canvas, photo, width, height, images) {
     ctx.restore();
   }
   return {
+    frame(layers,id) {
+      return groupFrame(layers,id,l=>rectangle(l,content(c,l,images,false),width,height));
+    },
     handle(layer,x,y) {
       const {corners,knob}=handles(layer);
       const close=([a,b])=>Math.hypot(a-x,b-y)<=14*unit();
@@ -191,7 +256,7 @@ export function renderer(canvas, photo, width, height, images) {
     pick(layers,x,y) {
       for (let i=layers.length-1;i>=0;i--) {
         const l=layers[i];
-        if (!l.visible || !l.opacity) continue;
+        if (!shown(l) || !l.opacity) continue;
         tile.width=tile.height=1;
         c.translate(l.x-Math.floor(x),l.y-Math.floor(y));
         c.rotate(l.angle*Math.PI/180); c.scale(l.scale,l.scale);
@@ -206,28 +271,31 @@ export function renderer(canvas, photo, width, height, images) {
         clamp(Math.floor(y*ratio),0,canvas.height-1),1,1).data;
       return '#'+Array.from(data.slice(0,3),n=>n.toString(16).padStart(2,'0')).join('');
     },
-    draw(layers, index, outline, edit=false) {
+    draw(layers, index, outline, draft, groupId) {
       ctx.drawImage(photo,0,0,canvas.width,canvas.height);
       let selected;
       layers.forEach((l,i) => {
-        if (!l.visible) return;
+        if (!shown(l)) return;
         const rect = raster(l,ratio);
         ctx.save();
         ctx.globalAlpha = l.opacity / 100;
         ctx.globalCompositeOperation = l.blend === 'normal' ? 'source-over' : l.blend;
         ctx.drawImage(tile,rect.x*ratio,rect.y*ratio);
         ctx.restore();
-        if (i === index) selected = rect;
+        if (groupId ? l.group?.id===groupId && l.opacity && (l.kind!=='paint' || l.strokes.length) : i===index)
+          selected=union(selected,rect);
       });
-      if (edit && selected) drawHandles(layers[index]);
+      if (draft) drawHandles(draft);
       else if (outline && selected && selected.width > 5 && selected.height > 5) {
         const {x,y,width:w,height:h} = selected;
         ctx.save();
         ctx.scale(ratio,ratio);
-        ctx.lineWidth = 1.5/ratio;
-        ctx.strokeStyle = '#101316aa'; ctx.strokeRect(x,y,w,h);
-        ctx.setLineDash([8/ratio,6/ratio]);
-        ctx.strokeStyle = '#fff'; ctx.strokeRect(x,y,w,h);
+        const px=unit(), pad=4*px;
+        const border=[x-pad,y-pad,w+2*pad,h+2*pad];
+        ctx.lineWidth = Math.max(1/ratio,px);
+        ctx.strokeStyle = '#101316cc'; ctx.strokeRect(...border);
+        ctx.setLineDash([5*px,4*px]);
+        ctx.strokeStyle = '#fff'; ctx.strokeRect(...border);
         ctx.restore();
       }
     },
@@ -242,7 +310,7 @@ export function renderer(canvas, photo, width, height, images) {
           bytes += png.length;
           if (png === 'data:,' || pixels > 100000000 || bytes > 95*1024*1024)
             throw Error('Layers are too large to export. Try a smaller image or fewer layers.');
-          return {name,opacity,blend,visible,x,y,png};
+          return {name,opacity,blend,visible,x,y,png,group:l.group};
         });
       } finally { tile.width = tile.height = 1; }
     },

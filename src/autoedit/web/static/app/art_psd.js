@@ -62,21 +62,20 @@ function planes(input, bands, pixels, w, h) {
 function record(input) {
   const top=input.int(), left=input.int(), height=input.int()-top, width=input.int()-left;
   const count=input.short();
-  check([3,4].includes(count),'Choose RGB pixel layers without masks.');
+  check([0,3,4].includes(count),'Choose RGB pixel layers without masks.');
   const channels=Array.from({length:count},()=>({id:input.signed(),size:input.size()}));
-  check(channels.map(c=>c.id).sort().join() === (count===4 ? '-1,0,1,2':'0,1,2'),'Unsupported PSD channels.');
+  if (count) check(channels.map(c=>c.id).sort().join() === (count===4 ? '-1,0,1,2':'0,1,2'),'Unsupported PSD channels.');
   check(input.key()==='8BIM');
-  const blend=keys[input.key()];
-  check(blend,'This PSD contains an unsupported blend mode.');
+  const keyMode=input.key(), blend=keys[keyMode];
   const opacity=input.byte()*100/255;
   check(!input.byte(),'Release PSD clipping groups before placing.');
   const flags=input.byte();input.byte();
-  check(!(flags&16),'Convert adjustment layers to pixels first.');
   const extra=input.block();
   check(extra.size()===0,'Apply PSD masks before placing.');
   extra.block();
   const length=extra.byte();
   let name=new TextDecoder('macintosh').decode(extra.take(length));
+  let divider, sectionMode;
   extra.take((3-length%4)%4);
   while (extra.remaining()>=12) {
     check(extra.key()==='8BIM');
@@ -86,12 +85,46 @@ function record(input) {
       const chars=value.size();
       name=new TextDecoder('utf-16be').decode(value.take(Math.min(100,chars)*2));
     }
-    check(!['lsct','lsdk','lrFX','lfx2','vmsk','vsms','SoLd','SoLE','TySh','tySh'].includes(key),
-      'Convert groups, effects, objects and type to pixel layers before placing.');
+    if (key==='lsct' || key==='lsdk') {
+      check(divider===undefined && [4,12,16].includes(size));
+      divider=value.size();
+      check(divider<=3);
+      if (size>=12) {
+        check(value.key()==='8BIM');
+        sectionMode=value.key();
+      }
+      if (size===16) check(value.size()===0,'Convert PSD scene groups to pixel layers first.');
+    }
+    check(!['lrFX','lfx2','vmsk','vsms','SoLd','SoLE','TySh','tySh'].includes(key),
+      'Convert effects, objects and type to pixel layers before placing.');
+  }
+  if (divider) {
+    check(width===0 && height===0);
+    if (divider!==3) check(opacity===100 && (sectionMode || keyMode)==='pass',
+      'Set PSD groups to Pass Through at 100% opacity before placing.');
+  } else {
+    check(count && !(flags&16),'Convert adjustment layers to pixels first.');
+    check(blend,'This PSD contains an unsupported blend mode.');
   }
   check(Math.abs(top)<=32768 && Math.abs(left)<=32768);
   return {name:name.replaceAll('\0','').slice(0,100)||'Layer',visible:!(flags&2),opacity,blend,
-    top,left,width,height,channels};
+    top,left,width,height,channels,divider};
+}
+
+function folders(records) {
+  let first=null, id=0;
+  for (const [index,r] of records.entries()) {
+    if (r.divider===3) {
+      check(first===null,'Move nested PSD groups to the top level before placing.');
+      first=index+1;
+    } else if (r.divider) {
+      check(first!==null && index>first,'Remove empty or incomplete PSD groups before placing.');
+      const group={id:++id,name:r.name.trim()||'Group',visible:r.visible};
+      for (let i=first;i<index;i++) records[i].group=group;
+      first=null;
+    }
+  }
+  check(first===null);
 }
 
 export function readPlanes(bytes, available, onLayer) {
@@ -108,10 +141,17 @@ export function readPlanes(bytes, available, onLayer) {
   const mask=input.block();
   const info=mask.remaining() ? mask.block() : null;
   const count=info?.remaining() ? Math.abs(info.signed()) : 0;
-  check(Math.max(count,1)<=available,'This PSD has more layers than the document can hold.');
+  const full='This PSD has more layers than the document can hold.';
+  check(Math.max(count,1)<=available*3,full);
   const records=count ? Array.from({length:count},()=>record(info)) :
     [{name:'Background',opacity:100,blend:'normal',visible:true,width:w,height:h,top:0,left:0}];
+  check(records.filter(r=>!r.divider).length<=available,full);
+  folders(records);
   for (const r of records) {
+    if (r.divider) {
+      for (const channel of r.channels) info.take(channel.size);
+      continue;
+    }
     const {width,height}=r;
     dimensions(width,height);
     remaining-=width*height;check(remaining>=0,'Choose a smaller PSD.');
@@ -145,7 +185,7 @@ export async function readPSD(file, w, h, available) {
       check(src!=='data:,' && bytes<63*1024*1024,'The placed layers exceed the editable document size. Try a smaller PSD.');
       result.push({kind:'image',src,width:Math.max(1,r.width*scale),angle:0,scale:1,
         x:w/2+(r.left+r.width/2-sw/2)*scale,y:h/2+(r.top+r.height/2-sh/2)*scale,
-        name:r.name,opacity:r.opacity,blend:r.blend,visible:r.visible});
+        name:r.name,opacity:r.opacity,blend:r.blend,visible:r.visible,...(r.group?{group:r.group}:{})});
     });
   } finally {canvas.width=canvas.height=1;}
   return result;

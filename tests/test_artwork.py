@@ -136,3 +136,43 @@ def test_artwork_guard_and_local_routes(tmp_path):
     assert client.post(url, json=body, headers={"Origin": "https://example.invalid"}).status_code == 403
     assert client.post(url, json=body, headers={"Content-length": "200000000"}).status_code == 413
     assert client.post(url, json=body).json()["width"] == 7
+
+
+def test_groups_round_trip_and_hidden_folder_keeps_child_switches(tmp_path):
+    path, profile = _scene(tmp_path)
+    info = artwork.handle("open", {"path": str(path)}, profile)
+    group = dict(id=4, name="Titles 雪", visible=False)
+    item = dict(name="Ink", kind="paint", visible=True, opacity=50, blend="screen",
+                x=2, y=1, angle=0, scale=1, strokes=[], group=group)
+    layers = [item, dict(item, name="Other", visible=False)]
+    payload = dict(path=str(path), digest=info["digest"], layers=layers, revision="")
+    artwork.handle("save", payload, profile)
+    assert artwork.handle("open", {"path": str(path)}, profile)["layers"] == layers
+    payload["layers"] = [_raster(group=group), _raster(group=group, visible=False, name="Other")]
+    psd = Path(artwork.handle("export", dict(payload, format="psd"), profile)["path"])
+    with Image.open(psd) as doc, Image.open(path) as original:
+        assert doc.tobytes() == original.tobytes()
+        assert [r[0] for r in doc.layers][:4] == ["Background", "</Layer group>", "Title", "Other"]
+        assert len(doc.layers) == 5
+    data = psd.read_bytes()
+    assert data.count(b"8BIMlsct") == 2
+    assert data.index(b"8BIMlsct\x00\x00\x00\x04\x00\x00\x00\x03") < data.index(b"Title")
+    assert b"8BIMlsct\x00\x00\x00\x0c\x00\x00\x00\x01" + b"8BIMpass" in data
+    assert group["name"].encode("utf-16-be") in data
+    group["visible"] = True
+    png = artwork.handle("export", dict(payload, format="png"), profile)
+    with Image.open(png["path"]) as flat:
+        assert flat.getpixel((2, 1)) == (250, 160, 80)
+
+
+def test_groups_cannot_split_or_conflict():
+    group = dict(id=4, name="Titles", visible=True)
+    left = _raster(group=group)
+    for invalid in [None, {}, dict(group, visible=1), dict(group, id=True), dict(group, id=0),
+                    dict(group, name=""), dict(group, parent=2), dict(group, name="Other")]:
+        with pytest.raises(ValueError):
+            artwork._rasters([left, _raster(group=invalid)], (7, 5))
+    with pytest.raises(ValueError):
+        artwork._rasters([left, _raster(), left], (7, 5))
+    # Two different groups can have the same name. Their identity is independent.
+    assert len(artwork._rasters([left, _raster(group=dict(group, id=5))], (7, 5))) == 2
