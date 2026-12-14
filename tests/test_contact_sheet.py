@@ -122,3 +122,30 @@ def test_overlapping_render_workers_publish_one_complete_cache_entry(tmp_path):
         results = [pool.submit(cs._render, pipe, str(src), str(cache)) for _ in range(2)]
         assert all(pathlib.Path(result.result()[0]).is_file() for result in results)
     assert len(runs) == 1 and len(list(cache.glob("*.autoedit.json"))) == 1
+
+
+def _configs_copy(dst, **files):
+    shutil.copytree(pathlib.Path(paths.configs_dir()), dst)
+    for name, text in files.items():
+        (dst / name).write_text(text, encoding="utf-8")
+    return str(dst)
+
+
+def test_run_toml_in_an_arm_switches_denoise_on(tmp_path):
+    cs = _module()
+    plain = _configs_copy(tmp_path / "plain")
+    assert cs._arm_config(plain, "stub", None).denoise is False
+    with_run = _configs_copy(tmp_path / "run", **{"run.toml": "[run]\ndenoise = true\n"})
+    assert cs._arm_config(with_run, "stub", None).denoise is True
+    # a folder's defaults.toml alone still cannot (the loader is unchanged, O5)
+    d = pathlib.Path(paths.configs_dir()) / "defaults.toml"
+    text = d.read_text(encoding="utf-8").replace("denoise = false", "denoise = true")
+    via_defaults = _configs_copy(tmp_path / "defaults", **{"defaults.toml": text})
+    assert cs._arm_config(via_defaults, "stub", None).denoise is False
+
+
+def test_cache_name_differs_when_only_run_toml_differs(tmp_path):
+    cs = _module()
+    a = _configs_copy(tmp_path / "a")
+    b = _configs_copy(tmp_path / "b", **{"run.toml": "[run]\ndenoise = true\n"})
+    assert cs._config_id(a, "stub") != cs._config_id(b, "stub")

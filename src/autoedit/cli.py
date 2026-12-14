@@ -42,7 +42,7 @@ def _flatten(d: dict) -> dict:
         if src in dec:
             kw[dst] = dec[src]
     for k in ("style", "scene", "auto_unreleased", "prompt", "edit", "preset", "look", "intensity", "palette", "palette_strength",
-              "decider", "emit", "consistency", "levels", "denoise", "gentle_nights", "night_sky", "highlight_hold", "highlight_detail", "light_shaping", "snap_edges", "reveal_check", "hide", "hide_method",
+              "decider", "emit", "consistency", "levels", "denoise", "gentle_nights", "fault_check", "measured_noise", "knee_follows_lift", "night_sky", "highlight_hold", "highlight_detail", "light_shaping", "snap_edges", "reveal_check", "hide", "hide_method",
               "translator", "grain", "grain_size", "lut", "lut_amount", "history", "genre", "straighten", "neutral", "wb", "backdrop",
               "consistency_wb", "colour_report"):
         if k in run:
@@ -167,6 +167,9 @@ def load_run_config(args) -> RunConfig:
         "out_aspect": getattr(args, "aspect", None),
         "denoise": getattr(args, "denoise", None),
         "gentle_nights": getattr(args, "gentle_nights", None),
+        "fault_check": getattr(args, "fault_check", None),
+        "measured_noise": getattr(args, "measured_noise", None),
+        "knee_follows_lift": getattr(args, "knee_follows_lift", None),
         "night_sky": getattr(args, "night_sky", None),
         "grain": getattr(args, "grain", None),
         "grain_size": getattr(args, "grain_size", None),
@@ -309,6 +312,13 @@ def _add_run_flags(p: argparse.ArgumentParser) -> None:
                    help="reduce colour and luma noise on high-ISO frames, chroma first (opt-in)")
     p.add_argument("--gentle-nights", action="store_true", default=None,
                    help="halve the normal shadow lift on after-dark captures with EXIF (opt-in trial)")
+    p.add_argument("--fault-check", dest="fault_check", action="store_true", default=None,
+                   help="judge each finished photo with the pixel check and blend a failing one back toward the original until it passes (opt-in)")
+    p.add_argument("--measured-noise", dest="measured_noise", action="store_true", default=None,
+                   help="decide noise reduction and sharpening from the noise measured in the photo and the whole planned lift, "
+                        "not from its EXIF ISO (opt-in; noise reduction itself still needs --denoise)")
+    p.add_argument("--knee-follows-lift", dest="knee_follows_lift", action="store_true", default=None,
+                   help="the highlight knee also widens with the lift that goes past the photo's headroom, so bright tones keep room under white (opt-in)")
     p.add_argument("--night-sky", dest="night_sky", action="store_true", default=None,
                    help="night sky tools: night frames keep their darkness, a town's glow comes off the sky, stuck pixels are repaired, "
                         "and noise reduction and sharpening spare the stars (opt-in; the astro pack sets it)")

@@ -22,6 +22,7 @@ import tempfile
 import numpy as np
 
 from .captures import sha256_file, stable_hash, verify_sources, discover_captures, assert_separate_output
+from .concepts import load_sam3_thresholds
 from .contract import RunConfig
 from .imageio import Image, load_image, downscale_long_edge, camera_preview, save_image
 from .quality import assess_pixels, load_quality_config
@@ -655,7 +656,7 @@ def evaluate(run_dir: str | Path, split: str, *, suite: str = "primary", max_px:
                             row["consistency"] = info
                         image = cached_decode(processing_entry, engine.decode_options(), cache, max_px, half_size=half_size)
                         decode_ms = (time.perf_counter()-decode_tick)*1000
-                        segkey = (cfg.backend, cfg.device)
+                        segkey = (cfg.backend, cfg.device, tuple(sorted(load_sam3_thresholds(cfg.concepts_path).items())))
                         if segkey in shared_segmenters:
                             engine.segmenter = shared_segmenters[segkey]
                         render_tick = time.perf_counter()

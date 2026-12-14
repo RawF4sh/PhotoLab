@@ -6,6 +6,9 @@ shoot_pull = 0.5
 # quality.toml) is not taken under this level by the fit, in any channel: a step that would is
 # refused, as a step that clips is. 0 turns the hold off.
 white_hold = 0.98
+# The most a JPEG, an 8-bit picture or a RAW file without noise reduction is lifted, in EV, whatever the
+# goal asks (a style's own limit still wins when lower). Optional: a file without it means 2.0.
+lift_cap = 2.0
 
 # Frames of one folder taken close together share their light. A frame that says daylight only by
 # default (no sky in the picture, or a clipped one) takes mist or sunset when the frames around it

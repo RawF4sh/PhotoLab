@@ -206,3 +206,42 @@ def test_sam3_picks_one_thing_by_its_side():
     assert int(left.mask.sum()) == 9 and left.mask[:3, :3].all() and left.instance_count == 1
     assert int(bottom.mask.sum()) == 9 and bottom.mask[3:, 3:].all()
     assert s._processor.texts == ["thing", "thing"]       # the word, never the position's name
+
+
+def test_thresholds_come_from_concepts_toml_and_reach_the_segmenter(tmp_path):
+    from autoedit.concepts import load_sam3_thresholds
+    from autoedit import paths
+    import autoedit.segment as segment
+
+    want = {"score_threshold": 0.4, "mask_threshold": 0.5, "side_share": 0.25}
+    assert load_sam3_thresholds(paths.config_paths(None, None)["concepts_path"]) == want
+    bare = tmp_path / "c.toml"
+    bare.write_text("[preset.a]\nconcepts = []\n")
+    assert load_sam3_thresholds(str(bare)) == want
+    bare.write_text("[segmenter.sam3]\nside_share = 0.1\n")
+    assert load_sam3_thresholds(str(bare)) == {**want, "side_share": 0.1}
+    import inspect
+    d = inspect.signature(Sam3Segmenter.__init__).parameters
+    assert {k: d[k].default for k in want} == want
+
+    got = {}
+    with patch("autoedit.segment.sam3.Sam3Segmenter", lambda **kw: got.update(kw)):
+        segment.make_segmenter("sam3", "cpu", score_threshold=0.3)
+    assert got == {"model_id": "facebook/sam3", "device": "cpu", "score_threshold": 0.3}
+
+
+def test_a_bad_remedy_value_names_its_table(tmp_path):
+    import shutil
+    from autoedit.contract import RunConfig
+    from autoedit.paths import configs_dir
+    from autoedit.pipeline import Pipeline
+    d = tmp_path / "c"
+    shutil.copytree(configs_dir(), d)
+    p = d / "rules.toml"
+    p.write_text(p.read_text(encoding="utf-8").replace("fail_strength = 0.35", "fail_strength = 1.5", 1), encoding="utf-8")
+    try:
+        Pipeline.build(RunConfig(backend="stub", rules_path=str(p)))
+    except ValueError as e:
+        assert "[banding.remedy]" in str(e), e
+    else:
+        raise AssertionError("an out-of-range fail_strength was accepted")

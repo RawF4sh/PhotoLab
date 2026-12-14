@@ -21,10 +21,10 @@ import numpy as np
 
 from . import (backdrop as backdrop_mod, hide as hide_mod, reveal as reveal_mod, compose, consistency, emit, geometry, instructions, intent as intent_mod, light as light_mod, looks as looks_mod,
                lut as lut_mod, neutral as neutral_mod, night, palette as palette_mod, policies, rules as rules_mod, scene as scene_mod, stats as stats_mod)
-from .concepts import load_concepts, meta_for
+from .concepts import load_concepts, load_sam3_thresholds, meta_for
 from .contract import AUTO_MAX_STRENGTH, Adjustment, HiddenRegion, Result, RunConfig
 from .decide import DecisionContext, make_decider
-from .decide.base import Decider
+from .decide.base import FALLBACK_REASONS, Decider
 from .edit import style_target
 from .edit.mask import snap_to_edges
 from .edit import apply_image, banding, build_alpha, gates, ops, par, reference as ref_match, linear_alpha
@@ -134,6 +134,41 @@ def _retry_auto_faults(render):
     return checked
 
 
+def _pull_back(source: np.ndarray, output: np.ndarray, masks: dict, limits: dict,
+               held: str | None = None, bw: bool = False) -> tuple[np.ndarray, dict]:
+    """F132: judge the full-size render against the decoded source; blend a failing one toward it.
+
+    The blend and its factors are those of quality_runner.render_safe. `held` names a reason not to
+    pull back ("hand"): the faults are reported only. A full black and white (`bw`) is blended toward
+    the source's luma, so it stays neutral; it is still judged against the source.
+    """
+    first = quality.assess_pixels(source, output, masks, limits)
+    audit = {"failures": list(first["failures"]), "strength": 1.0, "attempts": [], "held": None}
+    prepared = None
+    if first["passed"]:
+        return output, audit
+    if any(name.startswith("source_") for name in first["failures"]):
+        audit["held"] = "source"      # the original itself cannot be read: nothing to judge against
+        return output, audit
+    if held:
+        audit["held"] = held
+        return output, audit
+    base = np.repeat(luma(source)[..., None], 3, axis=-1) if bw else source
+    for factor in sorted(set(limits["remediation_factors"]) | {0.0}, reverse=True):
+        if factor >= 1.0:
+            continue
+        candidate = base.copy() if factor == 0 else base * np.float32(1.0 - factor) + output * np.float32(factor)
+        if prepared is None:          # the source's statistics, once: each blend is judged against them
+            prepared = quality.prepare_quality_source(source, masks, limits)
+        check = quality.assess_pixels(source, candidate, masks, limits, prepared=prepared)
+        audit["attempts"].append({"strength": factor, "failures": list(check["failures"])})
+        if check["passed"]:
+            audit["strength"] = factor
+            return candidate.astype(np.float32, copy=False), audit
+    audit["held"] = "unresolved"      # only a black and white can get here: factor 0 of a colour photo is the source
+    return output, audit
+
+
 def _config_digest(cfg: RunConfig) -> str:
     """A short hash of the config files a run reads, so a re-render can tell that they changed."""
     h = hashlib.blake2b(digest_size=8)
@@ -147,7 +182,7 @@ def _config_digest(cfg: RunConfig) -> str:
 
 
 # Run settings that switch on an opt-in rule set of the same name in rules.toml.
-_OPT_IN_RULES = ("levels", "denoise", "night_sky", "highlight_detail")
+_OPT_IN_RULES = ("levels", "denoise", "night_sky", "highlight_detail", "measured_noise", "knee_follows_lift")
 _TRANSLATIONS = instructions._TRANSLATIONS   # the process cache of translated clauses lives next to its helper
 
 # Never written into a sidecar: local paths and the secret. `adjust` takes the config paths from
@@ -168,6 +203,16 @@ _DEFAULT_CHROMA_MAX = 0.30
 # gate (rules.toml [quality_gate].preserve_terms overrides this list).
 _DEFAULT_PRESERVE_TERMS = ("moody", "dark", "night", "low key", "low-key", "silhouette",
                           "preserve exposure", "keep exposure")
+
+
+# Tuning values read from rules.toml by Pipeline.build (F143); the defaults are the values these were before.
+_REMEDY_DEFAULTS = {"fail_strength": 0.35, "reduce_strength": 0.55, "reduce_score_cap": 0.80,
+                    "fail_score_cap": 0.70, "metric_long_edge": 1280}
+_REMEDY_RANGES = {"fail_strength": (0.0, 1.0), "reduce_strength": (0.0, 1.0), "reduce_score_cap": (0.0, 1.0),
+                  "fail_score_cap": (0.0, 1.0), "metric_long_edge": (64, 8192)}
+_GUARD_VALUES = {"neutral_allowance": 0.02, "palette_neutral_allowance": 0.10}
+_REFERENCE_DEFAULTS = {"max_finish_strength": 0.72, "band_top": 0.48, "band_peak": 0.70, "band_bottom": 0.93}
+_REFERENCE_RANGES = {k: (0.0, 1.0) for k in _REFERENCE_DEFAULTS}
 
 
 def _vertical_band_alpha(full_hw: tuple[int, int], top: float, peak: float, bottom: float) -> np.ndarray:
@@ -220,6 +265,10 @@ class Pipeline:
     reveal: "reveal_mod.Config | None" = None  # the list of things the reveal check looks for; None when the check is off (F21)
     after_dark_cfg: dict = field(default_factory=dict)
     night_cfg: dict = field(default_factory=dict)  # [night_sky] of rules.toml, checked (F31)
+    remedy_cfg: dict = field(default_factory=lambda: dict(_REMEDY_DEFAULTS))  # [banding.remedy] of rules.toml, checked (F143)
+    guard_cfg: dict = field(default_factory=lambda: dict(_GUARD_VALUES))  # the neutral allowances of [guard], checked (F143)
+    reference_cfg: dict = field(default_factory=lambda: dict(_REFERENCE_DEFAULTS))  # [reference] of rules.toml, checked (F143)
+    lift_cap: float = 2.0  # [auto] lift_cap of auto.toml: the most EV a JPEG, an 8-bit picture or an undenoised RAW is lifted (F143)
 
     @classmethod
     def build(cls, cfg: RunConfig) -> "Pipeline":
@@ -299,7 +348,7 @@ class Pipeline:
             auto_population=style_target.population(cfg.targets_path, auto_targets) if auto_targets else {},
             compose_moves=moves,
             light_cfg=compose.load_light_config(cfg.compose_path) if any(m.at == "light" for m in moves) else {},
-            segmenter=make_segmenter(cfg.backend, cfg.device),
+            segmenter=make_segmenter(cfg.backend, cfg.device, **load_sam3_thresholds(cfg.concepts_path)),
             decider=decider,
             guard_ops=guard_ops,
             chroma_max=chroma_max,
@@ -323,8 +372,18 @@ class Pipeline:
                           if cfg.backdrop else None),
             after_dark_cfg=rules_mod.block(rules, "after_dark", night.AFTER_DARK_DEFAULTS, night.AFTER_DARK_RANGES),
             night_cfg=rules_mod.block(rules, "night_sky", night.DEFAULTS, night.RANGES),
+            remedy_cfg=rules_mod.block({"banding.remedy": (rules.get("banding") or {}).get("remedy")}, "banding.remedy",
+                                        _REMEDY_DEFAULTS, _REMEDY_RANGES),
+            guard_cfg=rules_mod.block(rules, "guard", _GUARD_VALUES, {k: (0.0, 1.0) for k in _GUARD_VALUES}),
+            reference_cfg=rules_mod.block(rules, "reference", _REFERENCE_DEFAULTS, _REFERENCE_RANGES),
+            lift_cap=float(auto_cfg["auto"].get("lift_cap", 2.0)) if auto_cfg else 2.0,
             reveal=pipe_reveal,
         )
+
+    def _midground_band(self, hw: tuple[int, int]) -> np.ndarray:
+        """Where the reference's midground lift applies: [reference] band_top, band_peak, band_bottom."""
+        c = self.reference_cfg
+        return _vertical_band_alpha(hw, top=c["band_top"], peak=c["band_peak"], bottom=c["band_bottom"])
 
     def vocab(self) -> instructions.Vocab:
         """The instructions vocabulary, loaded on first use (a run without --edit never reads it)."""
@@ -495,6 +554,10 @@ class Pipeline:
             if _retry_inputs is not None:
                 _retry_inputs["images"] = img, proxy, given_proxy
         decoded = img
+        # F140: the source's own noise, read on the picture at its decoded size (a downscale averages
+        # it away). A picture handed in, or a RAW file's half-size development, is not measured: 0.
+        source_noise = (stats_mod.source_noise(img.rgb)
+                        if image is None and not img.decode_info.get("half_size") else 0.0)
         if on_stage is not None:
             on_stage("candidate_decode", img.rgb)
         adjs = [a.model_copy() for a in (*self.adjustments, *(adjustments or []))]
@@ -539,6 +602,9 @@ class Pipeline:
         if candidate_regions is not None:
             coverage = {r.name: float(r.coverage) for r in candidate_regions.regions}
             candidate_stats = stats_mod.compute(proxy, candidate_regions.union, coverage)
+        gstats.noise_levels = source_noise
+        if candidate_stats is not None:
+            candidate_stats[0].noise_levels = source_noise
         stage_timings["stats"] = (time.perf_counter() - stage_started) * 1000
         present = set(region_stats.keys())
         stage_started = time.perf_counter()
@@ -637,6 +703,8 @@ class Pipeline:
             # copied before the normal pipeline applies rules, fits and editorial adjustments.
             if "decision" not in _retry_inputs:
                 _retry_inputs["decision"] = self.decider.decide(ctx)
+                _retry_inputs["fallback"] = ctx.fallback
+            ctx.fallback = _retry_inputs["fallback"]    # a retry keeps the first answer, and why it was the rules'
             baseline_global, baseline_regions = _retry_inputs["decision"]
             global_settings = dict(baseline_global)
             region_settings = {name: dict(settings) for name, settings in baseline_regions.items()}
@@ -745,7 +813,9 @@ class Pipeline:
             palette_strength = min(palette_scale, palette_strength)
         palette_arg = ((palette_obj, palette_strength) if palette_obj is not None else None)
         chroma_neutral_allowance = (
-            0.02 + 0.10 * min(1.0, max(0.0, palette_arg[1])) if palette_arg is not None else 0.02
+            self.guard_cfg["neutral_allowance"]
+            + self.guard_cfg["palette_neutral_allowance"] * min(1.0, max(0.0, palette_arg[1]))
+            if palette_arg is not None else self.guard_cfg["neutral_allowance"]
         )
         if palette_obj is not None and palette_auto_reason:
             palette_note = f"palette: auto {pal_name} ({palette_arg[1]:.0%}) — {palette_auto_reason}"
@@ -778,7 +848,7 @@ class Pipeline:
         measures = []       # F63: each goal measure of Auto's fit, and why its control stopped
         if target:
             if not is_raw(path) or img.source_bits <= 8 or not cfg.denoise:
-                limits["exposure"] = min(2.0, limits.get("exposure", 2.0))
+                limits["exposure"] = min(self.lift_cap, limits.get("exposure", self.lift_cap))
             held_regions = [(build_alpha(r.mask, proxy.rgb.shape[:2], meta_for(r.name, self.meta).feather_px),
                              region_settings.get(r.name, {})) for r in resolved.regions
                             if target.get(r.name, {}).get("hold")]
@@ -1177,7 +1247,7 @@ class Pipeline:
             if "reference_midground_lift" in reference_comp_settings:
                 comp.append((
                     "reference_midground_lift",
-                    _vertical_band_alpha(full_hw, top=0.48, peak=0.70, bottom=0.93),
+                    self._midground_band(full_hw),
                     reference_comp_settings["reference_midground_lift"],
                 ))
             if "reference_mountain_highlight" in reference_comp_settings:
@@ -1240,13 +1310,13 @@ class Pipeline:
             # reused across every assess() call this photo (it depends only on the unchanged
             # source), never recomputed per candidate.
             if self.banding:
-                band_s_small = downscale_long_edge(Image(rgb=img.rgb), 1280).rgb
+                band_s_small = downscale_long_edge(Image(rgb=img.rgb), self.remedy_cfg["metric_long_edge"]).rgb
                 band_smooth = banding.smooth_region_mask(luma(band_s_small))
-                e_small = downscale_long_edge(Image(rgb=out_rgb), 1280).rgb
+                e_small = downscale_long_edge(Image(rgb=out_rgb), self.remedy_cfg["metric_long_edge"]).rgb
                 bscore, baction, _cov = banding.assess(
                     band_s_small, e_small, self.banding, smooth=band_smooth)
                 if baction in ("reduce", "fail"):
-                    red = 0.35 if baction == "fail" else 0.55
+                    red = self.remedy_cfg["fail_strength"] if baction == "fail" else self.remedy_cfg["reduce_strength"]
 
                     gs2 = banding.damp_settings(global_settings, red)
                     gs2.update(cfg.control_locks)
@@ -1317,7 +1387,7 @@ class Pipeline:
 
                 if ref_proxy is None:
                     ref_proxy = self._get_ref_proxy()
-                finish_strength = min(float(cfg.reference_strength), 0.72)
+                finish_strength = min(float(cfg.reference_strength), self.reference_cfg["max_finish_strength"])
                 out_rgb = color_transfer(out_rgb, ref_proxy.rgb, finish_strength)
                 ref_note = (f"reference match → {os.path.basename(cfg.reference)} "
                             f"(strength {finish_strength:.2f})")
@@ -1336,7 +1406,7 @@ class Pipeline:
                 post_mid, post_mid_report = midground_lift_to_reference(
                     edit_proxy.rgb, ref_proxy.rgb, strength=cfg.reference_strength * 0.85)
                 if post_mid:
-                    alpha = _vertical_band_alpha(out_rgb.shape[:2], top=0.48, peak=0.70, bottom=0.93)
+                    alpha = self._midground_band(out_rgb.shape[:2])
                     lifted = apply_ops(out_rgb, post_mid)
                     out_rgb = out_rgb * (1.0 - alpha[..., None]) + lifted * alpha[..., None]
                     moves = ", ".join(f"{k} {v:+.1f}" for k, v in post_mid.items())
@@ -1416,7 +1486,7 @@ class Pipeline:
         # photo doesn't pay for a second identical assessment. Reuses band_smooth/band_s_small
         # (the source doesn't change) — never recomputes the smoothness mask.
         if self.banding and band_smooth is not None and (band_remediated or selected_masks or cfg.reference or global_settings.get("lut")):
-            e_final_small = downscale_long_edge(Image(rgb=out_rgb), 1280).rgb
+            e_final_small = downscale_long_edge(Image(rgb=out_rgb), self.remedy_cfg["metric_long_edge"]).rgb
             final_score, final_action, _ = banding.assess(
                 band_s_small, e_final_small, self.banding, smooth=band_smooth)
             if band_remediated:
@@ -1428,6 +1498,35 @@ class Pipeline:
                     f"banding watch: smooth-region banding {final_score:.2f} (dither applied)")
             if final_action != "pass":
                 residual_banding = (final_score, final_action, band_remediated)
+
+        # F132: Simple checks what it ships. The full-size render is judged against the decoded source;
+        # a failing one is blended back toward it, as quality_runner.render_safe does. Before the hide
+        # step, so a hidden area stays hidden. Auto's own renders have their own check.
+        preserve_terms = (self.rules.get("quality_gate", {}) or {}).get(
+            "preserve_terms", _DEFAULT_PRESERVE_TERMS)
+        preserve = (bool(cfg.prompt) and any(t in cfg.prompt.lower() for t in preserve_terms)) or \
+            self.looks.get(look, looks_mod.Look()).preserve_exposure
+        fault_audit = None
+        if cfg.fault_check and do_apply and out_rgb is not None and not auto_active \
+                and out_rgb.shape == decoded.rgb.shape:
+            fault_started = time.perf_counter()
+            hand = bool(self.adjustments or adjustments or cfg.control_locks or cfg.mask_layers
+                        or cfg.neutral is not None or cfg.wb is not None)
+            fault_limits = {**self.style_safety, "preserve_exposure": preserve or "darker" in style.intent,
+                            "richer": "richer" in style.intent}
+            out_rgb, fault_audit = _pull_back(decoded.rgb, out_rgb, self._fault_masks(resolved, raw),
+                                              fault_limits, "hand" if hand else None, bw_full)
+            stage_timings["fault_check"] = (time.perf_counter() - fault_started) * 1000
+            names = ", ".join(fault_audit["failures"])
+            if fault_audit["held"] == "hand":
+                notes_extra.append(f"fault check: the photo fails {names}; not pulled back, it carries your own edits")
+            elif fault_audit["held"] == "source":
+                notes_extra.append(f"fault check: not judged, the original fails {names}")
+            elif fault_audit["held"]:
+                notes_extra.append(f"fault check: the photo fails {names} at every strength; exported as edited")
+            elif fault_audit["strength"] < 1.0:
+                notes_extra.append(f"fault check: the photo failed {names}; {fault_audit['strength']:.0%} of the edit "
+                                   "was kept, blended with the original")
 
         # Hide on request (F22): the last pixel step of apply, on the full-size picture, only for the kinds the user
         # named. Every hidden region goes into the sidecar. Nothing here generates content.
@@ -1466,10 +1565,6 @@ class Pipeline:
             post_stats, post_regions = stats_mod.compute(
                 post_proxy, resolved.union if same_shape else {},
                 resolved_coverages if same_shape else None)
-            preserve_terms = (self.rules.get("quality_gate", {}) or {}).get(
-                "preserve_terms", _DEFAULT_PRESERVE_TERMS)
-            preserve = (bool(cfg.prompt) and any(t in cfg.prompt.lower() for t in preserve_terms)) or \
-                self.looks.get(look, looks_mod.Look()).preserve_exposure
             thresholds = self.quality_gate
             if auto_active:
                 thresholds = {**(thresholds or {}), **{k: safety[k] for k in ("clip_budget", "shadow_clip_budget")}}
@@ -1483,12 +1578,7 @@ class Pipeline:
                 reference = resize_to(downscale_long_edge(decoded, cfg.analysis_long_edge),
                                       *post_proxy.rgb.shape[:2]) if given_proxy else proxy
                 if check_auto:
-                    masks = dict(resolved.union)
-                    for name in ("sun", "lights"):
-                        trusted = [r.mask for r in raw if r.name == name and r.mask.any()
-                                   and r.score >= meta_for(name, self.meta).min_score]
-                        if trusted:
-                            masks[name] = np.logical_or.reduce(trusted)
+                    masks = self._fault_masks(resolved, raw)
                     limits = {**safety, "preserve_exposure": auto_active, "richer": auto_active,
                               "auto_checks": auto_active}
                     check = quality.assess_pixels(reference.rgb, post_proxy.rgb, masks, limits)
@@ -1511,6 +1601,10 @@ class Pipeline:
                     warnings = [*warnings, warning]
                     review_reason = "; ".join(filter(None, (review_reason, warning)))
                     needs_review = True
+            if fault_audit is not None and fault_audit["held"] in ("hand", "unresolved"):
+                reason = "fault check: " + ", ".join(fault_audit["failures"])
+                needs_review = True
+                review_reason = "; ".join(filter(None, (review_reason, reason)))
         subject_colour = None
         if cfg.colour_report and post_stats is not None and same_shape:     # F34: the colour report reads this
             subject_colour = consistency.subject_colour(
@@ -1540,7 +1634,8 @@ class Pipeline:
             bscore, baction, was_remediated = residual_banding
             warnings = list(warnings) + [f"smooth-region banding {bscore:.2f} ({baction})"]
             if baction in ("reduce", "fail"):
-                quality_score = min(quality_score, 0.80 if baction == "reduce" else 0.70)
+                cap = self.remedy_cfg["reduce_score_cap"] if baction == "reduce" else self.remedy_cfg["fail_score_cap"]
+                quality_score = min(quality_score, cap)
                 needs_review = True
                 band_reason = f"residual smooth-region banding {bscore:.2f}"
                 review_reason = f"{review_reason}; {band_reason}" if review_reason else band_reason
@@ -1623,14 +1718,22 @@ class Pipeline:
             post_region_stats=list(post_regions.values()),
             decode_ev=float(img.decode_ev),
             reveal=reveal_rep,
-            decider=self.decider.name,
-            model=cfg.llm_model if cfg.decider == "llm" else None,
+            decider="rules" if ctx.fallback else self.decider.name,
+            model=cfg.llm_model if cfg.decider == "llm" and not ctx.fallback else None,
             timing_ms=(time.perf_counter() - t0) * 1000.0,
         )
         stage_timings["assess_result"] = (time.perf_counter() - stage_started) * 1000
+        if ctx.fallback:    # cloud refine was asked for and the rules decided this photo (F143)
+            # Only a word of the fixed list reaches the sidecar, whatever a decider wrote.
+            why = ctx.fallback if ctx.fallback in FALLBACK_REASONS else "error"
+            # First: it says who decided, and the app shows the first notes of a sidecar.
+            result.notes.insert(0, f"cloud refine: not used, {FALLBACK_REASONS[why]}; the rules decided this photo")
+            result.audit["llm_fallback"] = why
         result.adjustments = adjs
         result.geometry = geo
         result.stage_timings_ms.update(stage_timings)
+        if fault_audit is not None:
+            result.audit["fault_check"] = fault_audit
         result.audit.update(decode_info=getattr(img, "decode_info", {}),
                             source_format=os.path.splitext(path)[1].lower().lstrip("."),
                             decode_injected=image is not None)
@@ -1664,6 +1767,16 @@ class Pipeline:
             result.audit["run_inputs"]["lut"] = self.lut.name
             result.audit["lut"] = {"name": self.lut.name, "digest": self.lut.digest, "points": self.lut.points}
         return out_rgb, result
+
+    def _fault_masks(self, resolved: ResolvedRegions, raw: list) -> dict:
+        """The masks the pixel check reads: the resolved regions, and the sun and lights found with trust."""
+        masks = dict(resolved.union)
+        for name in ("sun", "lights"):
+            trusted = [r.mask for r in raw if r.name == name and r.mask.any()
+                       and r.score >= meta_for(name, self.meta).min_score]
+            if trusted:
+                masks[name] = np.logical_or.reduce(trusted)
+        return masks
 
     def _snap_px(self) -> int:
         return int((self.rules.get("masks") or {}).get("snap_edge_px", 12)) if self.cfg.snap_edges else 0

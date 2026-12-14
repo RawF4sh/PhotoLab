@@ -22,9 +22,20 @@ import threading
 import numpy as np
 
 from ..imageio import Image
+from ..concepts import SAM3_DEFAULTS
 from .base import MARK, RegionMask, Segmenter
 
 MAX_MARKS = 64   # mark names kept per photo; every new oval is a new name
+
+
+def tuning_tag(seg) -> str:
+    """"" at SAM 3's default thresholds (and for any segmenter without them), else the values:
+    a mask made with other thresholds is another mask."""
+    inner = seg
+    while not hasattr(inner, "score_threshold") and getattr(inner, "inner", None) is not None:
+        inner = inner.inner
+    vals = {k: float(getattr(inner, k, v)) for k, v in SAM3_DEFAULTS.items()}
+    return "" if vals == SAM3_DEFAULTS else "-" + "-".join(f"{vals[k]:g}" for k in SAM3_DEFAULTS)
 
 
 class CachingSegmenter:
@@ -51,7 +62,7 @@ class CachingSegmenter:
             mtime = None
         pixels = np.ascontiguousarray(img.rgb)
         digest = hashlib.blake2b(memoryview(pixels).cast("B"), digest_size=16).digest()
-        return (img.path, img.rgb.shape, str(img.rgb.dtype), mtime, digest)
+        return (img.path, img.rgb.shape, str(img.rgb.dtype), mtime, digest, tuning_tag(self.inner))
 
     def segment(self, img: Image, concepts: list[str]) -> list[RegionMask]:
         key = self._key(img)
@@ -122,7 +133,7 @@ class DiskMaskCache:
         return getattr(self.inner, name)
 
     def _path(self, img: Image) -> str:
-        return os.path.join(self.root, pixel_digest(img.rgb) + ".npz")
+        return os.path.join(self.root, pixel_digest(img.rgb) + tuning_tag(self.inner) + ".npz")
 
     @staticmethod
     def _read(path: str, shape: tuple | None = None) -> dict:

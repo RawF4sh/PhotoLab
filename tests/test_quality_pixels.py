@@ -541,3 +541,37 @@ def test_auto_renders_once_when_nothing_fails():
     stages = []
     *_, renders = _run(pipe, image, fake, on_stage=lambda name, rgb: stages.append(name))
     assert renders == 2         # once more for the observer
+
+
+def test_auto_with_the_setting_off_never_calls_the_simple_check():
+    from unittest.mock import patch
+    halo, texture = "sky_edge_halo", "encoded_highlight_texture_loss"
+    tables = ({(None, 1.0): [halo], (0.0, 1.0): [halo]},
+              {(None, 0.0): [texture], (None, .75): [texture], (None, 1.0): [texture], (0.0, 1.0): [texture]})
+    for table, first in zip(tables, (halo, texture)):
+        pipe, image = _auto_fixture()
+        fake = _FakeAssess()
+        _record(pipe, image, fake)
+        fake.table = table
+        with patch("autoedit.pipeline._pull_back", side_effect=AssertionError):
+            (_, result), *_ = _run(pipe, image, fake)
+        audit = result.audit["auto"]
+        assert audit["strength"] == .75 and audit["safety_attempts"][0]["failures"] == [first]
+        assert "fault_check" not in result.audit
+
+
+def test_auto_with_the_setting_on_checks_only_its_simple_render():
+    from unittest.mock import patch
+    import autoedit.pipeline as pipeline
+    from autoedit.pipeline import Pipeline
+
+    halo = "sky_edge_halo"
+    pipe, image = _auto_fixture()
+    pipe = Pipeline.build(pipe.cfg.model_copy(update={"fault_check": True}))
+    fake = _FakeAssess()
+    _record(pipe, image, fake)
+    fake.table = {(None, 1.0): [halo], (0.0, 1.0): [halo]}   # the fake passes every Simple render
+    with patch("autoedit.pipeline._pull_back", wraps=pipeline._pull_back) as pulled:
+        (_, result), *_ = _run(pipe, image, fake)
+    assert pulled.call_count == 1       # the one strength-0 render, never a render above 0
+    assert result.audit["auto"]["strength"] == .75

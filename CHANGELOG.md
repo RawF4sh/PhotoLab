@@ -7,6 +7,17 @@ All notable changes to this project are documented here. Format follows
 
 ### Added
 
+- The knee follows the lift (F134, opt-in): `--knee-follows-lift` / `knee_follows_lift = true` widens the highlight knee with the lift that goes past a photo's headroom (a rule, no new op math), so brightened highlights keep room under white and more texture instead of clipping. Off by default: no pixel changes.
+- Measured noise (F140, opt-in): `--measured-noise` / `measured_noise = true` makes the noise reduction and sharpening rules read the luma noise measured in the photo (and the whole planned lift, the shadow lift included) instead of its EXIF ISO, so a file with no ISO is decided by its grain. Every sidecar now shows the new `global_stats.noise_levels` (0 when not measured: a picture handed in by the app, or a RAW half-size development). The noise estimate moved to `stats.py`; the inspector uses the same one. Off by default: no pixel changes. Not offered in the app.
+- Simple's fault check (F132, opt-in): `--fault-check` / `fault_check = true` judges each finished photo with the pixel check and blends a failing edit back toward the original until it passes; the sidecar's `audit.fault_check` and one note say what failed and how much was kept. Photos with your own edits are reported, never pulled back. Off by default: no pixel changes.
+- The contact sheet and blind-test tools read a `run.toml` in an arm's configs folder as the run file, so a sheet arm can switch on settings such as `denoise` that a configs folder alone cannot.
+- `scripts/engine_report.py` (F131), a measuring tool for the engine's own development. It
+  builds photo sets as folders of links, pins and verifies exports, collects and compares runs,
+  and replays Auto. Three more sub-commands: `attribute` names the edit step behind each failing
+  pixel check (F134); `masks` measures whether a mask holds when the picture is mirrored or the
+  RAW file is swapped for its JPEG; `stress` measures the strongest regional exposure a mask
+  carries before an edge check fails. None of them changes the product.
+- `scripts/tone_report.py --out DIR` with a relative folder no longer marks every photo as an error.
 - **Artwork** opens on a current AI or Fine-tune export. Compose editable type, paint and
   placed images, sample colours, resize and rotate layers, and use seven blend modes. Save
   locally, export a PNG or layered 8-bit PSD, and place compatible RGB PSD pixel layers.
@@ -35,6 +46,14 @@ All notable changes to this project are documented here. Format follows
 
 ### Changed
 
+- Seven tuning values of the pipeline moved out of the code into config, at today's values, so no
+  pixel changes: the banding remedy (`[banding.remedy]` of `rules.toml`: the two damping strengths,
+  the two score caps and the long edge the banding is measured at), the neutral allowances of
+  `[guard]`, the finish strength and midground band of the new `[reference]` table, and `lift_cap`
+  of `[auto]` in `auto.toml`. A file without the keys keeps the old values.
+- SAM 3's three thresholds (`score_threshold`, `mask_threshold`, `side_share`) now live in
+  `[segmenter.sam3]` of `configs/concepts.toml`, at today's values. The mask cache keeps its file
+  names at those values and takes another name when one changes.
 - The interface is set in **Instrument Sans**, its numbers and file names in **Geist Mono**. Both
   ship inside the app (and the installers' notices) under the SIL Open Font License 1.1; nothing is
   loaded from the network, and the system fonts remain the fallback.
@@ -122,6 +141,14 @@ All notable changes to this project are documented here. Format follows
   has its own colour, and your ovals and chips carry the accent.
 - Settings has **Photo surround** (Theme, Mid grey, Dark) in place of the "Dark surround" tick box,
   and **Show setting descriptions** is remembered.
+- **Cloud refine** says when it was not used. A photo that the built-in rules decided, because
+  sending was not allowed, there was no working key, the run's call or spending limit was reached
+  or the request failed, says so in its sidecar: `decider: "rules"`, no `model`, one note, and one
+  word of a fixed list in `audit.llm_fallback`. Before, such a photo could say `decider: "llm"`.
+  `run.json` counts these photos and the run prints one line. What is sent to the cloud model is
+  unchanged.
+- `autoedit adjust` refuses a re-render that would replace the cloud model's edit with the rules'
+  edit, and re-renders a photo the rules decided once the model answers again.
 
 ### Fixed
 

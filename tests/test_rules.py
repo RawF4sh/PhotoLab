@@ -478,3 +478,124 @@ def test_after_dark_halves_only_the_paired_shadow_lifts():
         assert dark['blacks'] + dark['shadows'] == pytest.approx(plain['blacks'] + plain['shadows'])
         for op in set(plain) - {'blacks', 'shadows', 'shadows_ev'}:
             assert dark[op] == plain[op]
+
+
+# ── F143: the neutral allowances of [guard] ───────────────────────────────────────────────────────
+def _guard_pipeline(tmp_path, guard_keys, **cfg):
+    import pathlib
+    import re
+    from autoedit.contract import RunConfig
+    from autoedit.paths import config_path
+    from autoedit.pipeline import Pipeline
+    text = pathlib.Path(config_path("rules.toml")).read_text()
+    text = re.sub(r"(?m)^(palette_)?neutral_allowance = .*\n", "", text)      # the shipped keys off
+    p = tmp_path / "rules.toml"
+    p.write_text(text.replace("max_chroma_increase = 0.30\n", "max_chroma_increase = 0.30\n" + guard_keys + "\n", 1))
+    return Pipeline.build(RunConfig(backend="stub", rules_path=str(p), **cfg))
+
+
+def _allowances(pipe, path):
+    from autoedit import pipeline
+    seen = []
+    real = pipeline.apply_image
+    pipeline.apply_image = lambda *a, **k: (seen.append(k.get("chroma_neutral_allowance")), real(*a, **k))[1]
+    try:
+        pipe.process_one(path, True)
+    finally:
+        pipeline.apply_image = real
+    return seen
+
+
+def _photo(tmp_path):
+    from PIL import Image as PILImage
+    yy, xx = np.mgrid[0:96, 0:128]
+    a = np.stack([90 + yy * 0.5, 110 + xx * 0.2, 130 - yy * 0.3], axis=-1).astype(np.uint8)
+    PILImage.fromarray(a, "RGB").save(str(tmp_path / "g.jpg"), quality=95)
+    return str(tmp_path / "g.jpg")
+
+
+def test_guard_allowances_default_to_the_old_literals(tmp_path):
+    pipe = _guard_pipeline(tmp_path, "")
+    assert pipe.guard_cfg["neutral_allowance"] == 0.02 and pipe.guard_cfg["palette_neutral_allowance"] == 0.10
+    assert set(_allowances(pipe, _photo(tmp_path))) == {0.02}
+
+
+def test_guard_allowances_reach_the_gate(tmp_path):
+    photo = _photo(tmp_path)
+    plain = _guard_pipeline(tmp_path, "neutral_allowance = 0.05\npalette_neutral_allowance = 0.2")
+    assert set(_allowances(plain, photo)) == {0.05}
+    graded = _guard_pipeline(tmp_path, "neutral_allowance = 0.05\npalette_neutral_allowance = 0.2",
+                             palette="teal_orange", palette_strength=0.5)
+    old = _guard_pipeline(tmp_path, "", palette="teal_orange", palette_strength=0.5)
+    (d,) = set(_allowances(old, photo))
+    strength = (d - 0.02) / 0.10                     # what the palette's strength came to, by the old formula
+    assert 0 < strength <= 1
+    (v,) = set(_allowances(graded, photo))
+    assert abs(v - (0.05 + 0.2 * strength)) < 1e-9
+
+
+def test_guard_allowance_out_of_range_stops_the_run(tmp_path):
+    try:
+        _guard_pipeline(tmp_path, "neutral_allowance = 2")
+    except ValueError:
+        return
+    raise AssertionError("accepted")
+
+
+def test_new_reference_table_is_not_a_scene_or_a_rule():
+    import pathlib
+    from autoedit.paths import config_path
+    from autoedit.rules import load
+    data = load(config_path("rules.toml"))
+    assert "reference" in data and data["banding"]["remedy"]["metric_long_edge"] == 1280
+    assert {"reference", "banding", "guard"} <= set(data)          # tables the rule lookups never name as a scene
+
+
+def test_planned_shadows_ev_and_the_key_order():
+    from autoedit import rules as rules_mod
+    ctx = {"intensity": 0.8}
+    block = {"denoise": "planned_shadows_ev", "x": "planned_exposure", "shadows_ev": "1.0", "exposure": "0.5"}
+    out = rules_mod._eval_block(block, ctx)
+    assert list(out) == ["exposure", "denoise", "x", "shadows_ev"]
+    assert abs(out["denoise"] - 0.8) < 1e-9 and abs(out["x"] - 0.4) < 1e-9
+    assert rules_mod._eval_block({"denoise": "planned_shadows_ev"}, ctx) == {"denoise": 0.0}
+
+
+def test_default_rules_do_not_read_the_noise():
+    path = config_path("rules.toml")
+    plain = load_rules(path)
+    text = repr(plain)
+    assert "noise_levels" not in text and "planned_shadows_ev" not in text
+    assert "night" not in load_rules(path, enable=["measured_noise"])
+
+
+def test_knee_follows_lift_golden():
+    from autoedit import rules as rules_mod
+    path = config_path("rules.toml")
+    plain, on = load_rules(path), load_rules(path, enable=["knee_follows_lift"])
+    cases = [(0.197, 0.225, 67.235), (0.422, 0.167, 21.51), (0.0, 0.3, 100.0), (0.3, 0.0, 27.0), (0.9, 0.0, 0.0)]
+    for scene in ("people", "landscape", "other"):
+        expr = on[scene]["global"]["highlight_rolloff"]
+        assert expr != plain[scene]["global"]["highlight_rolloff"]
+        assert "knee_follows_lift" not in repr(plain)
+        for head, exposure, want in cases:
+            ctx = {"intensity": 1.0, "pro_stats_valid": 1, "headroom_ev": head}
+            got = rules_mod._eval_block({"exposure": str(exposure), "highlight_rolloff": expr}, ctx)
+            assert abs(got["highlight_rolloff"] - want) < 1e-6, (scene, head, exposure, got)
+        off = rules_mod._eval_block({"highlight_rolloff": expr}, {"intensity": 1.0, "pro_stats_valid": 0, "headroom_ev": 0.2})
+        assert off["highlight_rolloff"] == 0.0
+
+
+def test_knee_follows_lift_is_off_by_default_and_a_flag():
+    import argparse
+    from autoedit import cli
+    from autoedit.contract import RunConfig
+    assert RunConfig().knee_follows_lift is False
+    p = argparse.ArgumentParser()
+    cli._add_run_flags(p)
+    ns = p.parse_args(["in", "--knee-follows-lift"])
+    ns.configs_dir = ns.config = None
+    assert cli.load_run_config(ns).knee_follows_lift is True
+    ns = p.parse_args(["in"])
+    ns.configs_dir = ns.config = None
+    assert cli.load_run_config(ns).knee_follows_lift is False

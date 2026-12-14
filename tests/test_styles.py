@@ -123,3 +123,50 @@ def test_cinematic_preserved_gets_depth_from_the_rules_not_from_colour():
     unlifted = dict(fg_p50=0.27, headroom_ev=0.0, lum_p10=0.17)  # headroom-limited, dark foreground
     assert curve_for(cine, **unlifted) == curve_for(natural, **unlifted)
 
+
+
+# ── F143: [auto] lift_cap of auto.toml ────────────────────────────────────────────────────────────
+def _auto_file(tmp_path, line):
+    import pathlib
+    import re
+    text = pathlib.Path(config_path("auto.toml")).read_text()
+    text = re.sub(r"(?m)^lift_cap = .*\n", "", text)
+    p = tmp_path / "auto.toml"
+    p.write_text(text.replace("white_hold = 0.98\n", "white_hold = 0.98\n" + line + "\n", 1))
+    return str(p)
+
+
+def _exposure_limits(tmp_path, line):
+    from autoedit import pipeline
+    img = tmp_path / "p.jpg"
+    _make(str(img))
+    pipe = Pipeline.build(RunConfig(backend="stub", style="auto", scene="daylight", auto_unreleased=True, auto_path=_auto_file(tmp_path, line)))
+    seen = []
+    real = pipeline.style_target.fit
+    pipeline.style_target.fit = lambda *a, **k: (seen.append(a[4].get("exposure")), real(*a, **k))[1]
+    try:
+        pipe.process_one(str(img), False)
+    finally:
+        pipeline.style_target.fit = real
+    return pipe, seen
+
+
+def test_lift_cap_is_optional_and_means_two(tmp_path):
+    pipe, seen = _exposure_limits(tmp_path, "")           # a file frozen before the key
+    assert pipe.lift_cap == 2.0
+    assert seen and max(seen) <= 2.0
+
+
+def test_lift_cap_reaches_the_limit_of_a_jpeg(tmp_path):
+    pipe, seen = _exposure_limits(tmp_path, "lift_cap = 0.5")
+    assert pipe.lift_cap == 0.5
+    assert seen and max(seen) <= 0.5
+
+
+def test_lift_cap_out_of_range_stops_the_run(tmp_path):
+    for bad in ("lift_cap = -1", "lift_cap = 9", 'lift_cap = "x"', "lift_cap = true"):
+        try:
+            Pipeline.build(RunConfig(backend="stub", style="auto", auto_path=_auto_file(tmp_path, bad)))
+        except ValueError:
+            continue
+        raise AssertionError(bad)

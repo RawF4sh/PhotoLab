@@ -2,13 +2,22 @@
 No test calls the API: every client is a stand-in built here. An ANTHROPIC_API_KEY in the
 environment is removed for the duration of a test."""
 
+import base64
+import contextlib
+import hashlib
+import io
+import json
 import math
 import os
+import socket
+import sys
 from pathlib import Path
 from types import SimpleNamespace as NS
 
 import numpy as np
+from PIL import Image as PILImage
 
+from autoedit import adjust, batch
 from autoedit import decide as decide_mod
 from autoedit import pipeline as pipeline_mod
 from autoedit import instructions
@@ -337,3 +346,254 @@ def test_one_process_asks_the_model_once_for_the_same_text():
         assert [a.target for a in second.adjustments] == [a.target for a in first.adjustments] == ["sky"]
         _build_with(d, "make the lake moodier")                     # other text is another question
         assert len(client.requests) == 2
+
+
+# ---- F143: the sidecar says when cloud refine was not used ---------------------------------------
+
+_LLM = dict(backend="stub", decider="llm", allow_cloud=True)
+_ANSWER = {"global": [{"op": "contrast", "value": 3}], "regions": []}
+
+
+class _NoNet:
+    """Lets no connection and no name lookup through while it is active, and fails the test that
+    tried one. The system interpreter has the real SDK: a test that forgot its stand-in client
+    would call out and still pass, as a fallback."""
+
+    def __enter__(self):
+        self.tried, self.lookup = [], socket.getaddrinfo
+
+        def refuse(*what, **kw):
+            self.tried.append(what[:2])
+            raise OSError("tests open no connection")
+
+        socket.socket.connect = lambda sock, *address: refuse(*address)
+        socket.getaddrinfo = refuse
+        return self
+
+    def __exit__(self, *exc):
+        del socket.socket.connect           # the inherited method again
+        socket.getaddrinfo = self.lookup
+        assert not self.tried, f"a test tried to reach {self.tried}"
+
+
+@contextlib.contextmanager
+def _llm_run(decider):
+    """Inside, a pipeline built for decider = "llm" gets `decider`: no key, no SDK client, no call."""
+    real, pipeline_mod.make_decider = pipeline_mod.make_decider, lambda cfg: decider
+    try:
+        with _Env(), _NoNet(), contextlib.redirect_stderr(io.StringIO()):
+            yield
+    finally:
+        pipeline_mod.make_decider = real
+
+
+def _photo(path, gain=1.0):
+    a = np.zeros((128, 128, 3), np.float32)
+    a[:70] = [100, 140, 200]    # sky
+    a[70:] = [60, 110, 70]      # foliage
+    PILImage.fromarray(np.clip(a * gain, 0, 255).astype(np.uint8), "RGB").save(path, quality=95)
+
+
+def _note(result):
+    return [n for n in result.notes if n.startswith("cloud refine: not used")]
+
+
+def test_the_guard_lets_nothing_out():
+    guard = _NoNet()
+    with guard:
+        for call in (lambda s: s.connect(("127.0.0.1", 9)), lambda s: socket.getaddrinfo("localhost", 9)):
+            with socket.socket() as s:
+                try:
+                    call(s)
+                except OSError:
+                    pass
+        tried, guard.tried = guard.tried, []        # both were refused and noted; the exit check may pass
+    assert tried == [(("127.0.0.1", 9),), ("localhost", 9)]
+    assert socket.getaddrinfo is guard.lookup and "connect" not in vars(socket.socket)
+
+
+def test_the_request_is_what_it_was():
+    """What goes to the cloud model, pinned (F143). The baseline is given here, so tuning the rules
+    does not move the digest. It moves when the prompt, the statistics that are sent, the ops the
+    model is offered or the request's settings change. Each of those changes what leaves the machine
+    or what the model may do: the feature's spec says so before the digest is replaced."""
+    with _Env(), _NoNet():
+        client = _Client(_tool_reply({"global": [], "regions": []}))
+        _decider(client)._call_llm(_ctx(), {"exposure": 0.2, "contrast": 10.0}, {"sky": {"contrast": 5.0}})
+    (req,) = client.requests
+    _, image = req["messages"][0]["content"]
+    px = np.asarray(PILImage.open(io.BytesIO(base64.b64decode(image["source"]["data"]))).convert("RGB"))
+    # the thumbnail is compared by its pixels: the bytes of a PNG vary with the zlib build
+    assert px.shape == (16, 16, 3) and (px == 127).all()
+    image["source"]["data"] = ""
+    wire = json.dumps(req, sort_keys=True)
+    digest = hashlib.sha256(wire.encode()).hexdigest()
+    pinned = "0fb6b64517aeb03ec2256b44b1a24f20b9c6b78963001ca1ef1c0b8be73f5a0a"
+    assert digest == pinned, f"the request changed ({digest}):\n{wire}"
+
+
+def test_decider_says_why_it_fell_back():
+    class APIConnectionError(Exception):        # the SDK's class names, without the SDK
+        pass
+
+    class APITimeoutError(APIConnectionError):
+        pass
+
+    class AuthenticationError(Exception):
+        status_code = 401
+
+    class PermissionDeniedError(Exception):
+        status_code = 403
+
+    class RateLimitError(Exception):
+        status_code = 429
+
+    payload = {"global": [{"op": "exposure", "value": 0.4}], "regions": []}
+    text_only = NS(content=[NS(type="text", text="no")], usage=_usage(), stop_reason="end_turn")
+    not_a_dict = NS(content=[NS(type="tool_use", name="set_edits", input="oops")], usage=_usage(),
+                    stop_reason="tool_use")
+    cases = [(_Client(_tool_reply(payload, stop="refusal")), "refused"),
+             (_Client(text_only), "unreadable"),
+             (_Client(not_a_dict), "unreadable"),
+             (_Client(error=ConnectionError("x")), "network"),
+             (_Client(error=TimeoutError("x")), "network"),
+             (_Client(error=APIConnectionError("x")), "network"),
+             (_Client(error=APITimeoutError("x")), "network"),
+             (_Client(error=AuthenticationError("x")), "no_key"),
+             (_Client(error=PermissionDeniedError("x")), "no_key"),
+             (_Client(error=RateLimitError("x")), "error"),
+             (_Client(error=RuntimeError("boom")), "error")]
+    with _Env(), _NoNet(), contextlib.redirect_stderr(io.StringIO()):
+        want = LlmDecider()._base.decide(_ctx())
+        for client, reason in cases:
+            ctx = _ctx()
+            assert _decider(client).decide(ctx) == want and ctx.fallback == reason, reason
+            assert len(client.requests) == 1
+        ctx = _ctx()                                    # an answer: no reason
+        _decider(_Client(_tool_reply(payload))).decide(ctx)
+        assert ctx.fallback == ""
+        for cap, reason in (({"max_calls": 1}, "call_cap"), ({"budget_usd": 0.0005}, "budget")):
+            client, seen = _Client(_tool_reply(payload)), []     # one call costs 0.0007 USD
+            d = _decider(client, **cap)
+            for _ in range(3):                          # every photo after the cap says so, and none is sent
+                ctx = _ctx()
+                d.decide(ctx)
+                seen.append(ctx.fallback)
+            assert seen == ["", reason, reason] and len(client.requests) == 1
+        gone = object()                                 # the library is missing: no client, so no call
+        had = sys.modules.get("anthropic", gone)
+        sys.modules["anthropic"] = None                 # `import anthropic` now fails, installed or not
+        try:
+            ctx = _ctx()
+            assert LlmDecider().decide(ctx) == want and ctx.fallback == "no_library"
+        finally:
+            if had is gone:
+                del sys.modules["anthropic"]
+            else:
+                sys.modules["anthropic"] = had
+    from autoedit.decide.base import FALLBACK_REASONS
+    assert {r for _, r in cases} | {"call_cap", "budget", "no_library", "no_consent"} == set(FALLBACK_REASONS)
+
+
+def test_sidecar_says_the_rules_decided(tmp_path):
+    photo = str(tmp_path / "p.jpg")
+    _photo(photo)
+    marker = "TEXT-OF-THE-ERROR"
+    with _llm_run(_decider(_Client(error=RuntimeError(marker)))):
+        out, result = Pipeline.build(RunConfig(**_LLM)).process_one(photo)
+    assert result.decider == "rules" and result.model is None
+    said = "cloud refine: not used, the request failed; the rules decided this photo"
+    assert _note(result) == [said] and result.notes[0] == said  # first: the app shows a sidecar's first notes
+    assert result.audit["llm_fallback"] == "error"
+    assert result.audit["run_config"]["decider"] == "llm"       # what the run asked for stays on record
+    assert marker not in result.model_dump_json()               # no reason holds text from the error
+    # it is the photo a rules run gives: pixel for pixel, setting for setting
+    plain_out, plain = Pipeline.build(RunConfig(backend="stub")).process_one(photo)
+    assert np.array_equal(out, plain_out)
+    assert result.global_settings == plain.global_settings and result.masks == plain.masks
+    assert plain.decider == "rules" and plain.model is None     # the default run: nothing of this
+    assert _note(plain) == [] and "llm_fallback" not in plain.audit
+
+    client = _Client(_tool_reply(_ANSWER))                      # an answer: the model decided
+    with _llm_run(_decider(client)):
+        _, result = Pipeline.build(RunConfig(**_LLM)).process_one(photo)
+    assert result.decider == "llm" and result.model == "claude-haiku-5-5"
+    assert _note(result) == [] and "llm_fallback" not in result.audit and len(client.requests) == 1
+    assert result.global_settings != plain.global_settings
+
+    class Chatty:                                               # a decider that writes its own words
+        name = "llm"
+
+        def decide(self, ctx):
+            ctx.fallback = "Error code: 400, with what was sent"
+            return decide_mod.RulesDecider().decide(ctx)
+
+    with _llm_run(Chatty()):
+        _, result = Pipeline.build(RunConfig(**_LLM)).process_one(photo)
+    assert result.audit["llm_fallback"] == "error" and "what was sent" not in result.model_dump_json()
+
+
+def test_a_retry_keeps_the_first_answer_and_why(tmp_path):
+    photo = str(tmp_path / "p.jpg")
+    _photo(photo)
+    client, kept = _Client(error=RuntimeError("boom")), {}
+    with _llm_run(_decider(client)):
+        pipe = Pipeline.build(RunConfig(**_LLM))
+        for _ in range(2):      # Auto's fault retry renders again from the same inputs and never asks again
+            _, result = Pipeline.process_one.__wrapped__(pipe, photo, _retry_inputs=kept)
+            assert result.decider == "rules" and result.audit["llm_fallback"] == "error" and len(_note(result)) == 1
+    assert len(client.requests) == 1
+
+
+def test_no_consent_and_no_key_are_said_too(tmp_path):
+    photo = str(tmp_path / "p.jpg")
+    _photo(photo)
+    with _Env(), _NoNet(), contextlib.redirect_stderr(io.StringIO()):
+        for cfg, reason in ((RunConfig(backend="stub", decider="llm"), "no_consent"),
+                            (RunConfig(backend="stub", decider="llm", allow_cloud=True), "no_key")):
+            _, result = Pipeline.build(cfg).process_one(photo)
+            assert result.decider == "rules" and result.model is None
+            assert result.audit["llm_fallback"] == reason and len(_note(result)) == 1
+
+
+def test_a_capped_run_counts_the_photos_the_rules_decided(tmp_path):
+    src, out = tmp_path / "in", tmp_path / "out"
+    src.mkdir()
+    for i, name in enumerate("abc"):
+        _photo(str(src / f"{name}.jpg"), 1.0 - 0.1 * i)
+    client, said = _Client(_tool_reply(_ANSWER)), io.StringIO()
+    with _llm_run(_decider(client, max_calls=1)), contextlib.redirect_stdout(said):
+        manifest = batch.run(RunConfig(**_LLM, llm_max_calls=1), str(src), str(out))
+    docs = [json.loads((out / f"{n}.autoedit.json").read_text(encoding="utf-8")) for n in "abc"]
+    assert [d["decider"] for d in docs] == ["llm", "rules", "rules"] and len(client.requests) == 1
+    assert [d["audit"].get("llm_fallback") for d in docs] == [None, "call_cap", "call_cap"]
+    assert manifest["llm_fallback"] == {"photos": 2, "reasons": {"call_cap": 2}}
+    assert json.loads((out / "run.json").read_text(encoding="utf-8"))["llm_fallback"] == manifest["llm_fallback"]
+    assert "Cloud refine: not used on 2 of 3 photos" in said.getvalue()
+    with contextlib.redirect_stdout(io.StringIO()):     # a run that did not ask for cloud refine has no such count
+        plain = batch.run(RunConfig(backend="stub"), str(src), str(tmp_path / "plain"), workers=1)
+    assert "llm_fallback" not in plain
+
+
+def test_adjust_after_a_fallback(tmp_path):
+    src, out = tmp_path / "in", tmp_path / "out"
+    src.mkdir()
+    _photo(str(src / "a.jpg"))
+    _photo(str(src / "b.jpg"), 0.85)
+    with _llm_run(_decider(_Client(_tool_reply(_ANSWER)), max_calls=1)), contextlib.redirect_stdout(io.StringIO()):
+        batch.run(RunConfig(**_LLM), str(src), str(out))
+    a, b = str(out / "a.jpg"), str(out / "b.jpg")       # a: the model decided. b: the rules, after the cap
+    with _llm_run(_decider(_Client(_tool_reply(_ANSWER)))):
+        adjust.rerender(b, allow_cloud=True)            # now the model answers: written, and it says so
+    doc = json.loads((out / "b.autoedit.json").read_text(encoding="utf-8"))
+    assert doc["decider"] == "llm" and "llm_fallback" not in doc["audit"]
+    kept = out / "a.jpg", out / "a.autoedit.json"
+    before = [p.read_bytes() for p in kept]
+    with _llm_run(_decider(_Client(error=ConnectionError("x")))):
+        try:
+            adjust.rerender(a, allow_cloud=True)        # a fallback must not replace the model's edit
+        except ValueError as e:
+            assert "nothing was written" in str(e)
+        else:
+            raise AssertionError("a fallback replaced the model's edit")
+    assert before == [p.read_bytes() for p in kept]

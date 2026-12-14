@@ -670,3 +670,21 @@ def test_neutral_gallery_presents_and_exports_canonical_no_preference(tmp_path):
     assert "if (e.key === '0') choose('tie', tie)" in html
     assert "picks[PHOTOS[i].id] = slot" in html
     assert "gallery_id,photo,best_slot" in html and "picks[id]" in html
+
+
+def test_make_config_reads_run_toml_from_the_configs_folder(tmp_path):
+    bt = _load_blindtest()
+    src = pathlib.Path(bt.paths.configs_dir())
+    plain = tmp_path / "plain"
+    shutil.copytree(src, plain)
+    assert bt.make_config(str(plain), backend="stub").denoise is False
+    with_run = tmp_path / "run"
+    shutil.copytree(src, with_run)
+    (with_run / "run.toml").write_text("[run]\ndenoise = true\n", encoding="utf-8")
+    assert bt.make_config(str(with_run), backend="stub").denoise is True
+    # a folder's defaults.toml alone still cannot (the loader is unchanged, O5)
+    via = tmp_path / "defaults"
+    shutil.copytree(src, via)
+    d = via / "defaults.toml"
+    d.write_text(d.read_text(encoding="utf-8").replace("denoise = false", "denoise = true"), encoding="utf-8")
+    assert bt.make_config(str(via), backend="stub").denoise is False

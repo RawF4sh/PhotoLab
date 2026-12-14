@@ -74,3 +74,70 @@ def test_remediation_damps_tone_levels_and_exposure():
 def _lum(rgb):
     from autoedit.imageio import luma
     return luma(rgb)
+
+
+# ── F143: the remedy's tuning values come from rules.toml [banding.remedy] ────────────────────────
+def _remedy_pipeline(tmp_path, remedy=""):
+    import pathlib
+    from autoedit.contract import RunConfig
+    from autoedit.paths import config_path
+    from autoedit.pipeline import Pipeline
+    import re
+    text = pathlib.Path(config_path("rules.toml")).read_text()
+    text = re.sub(r"\[banding\.remedy\]\n(?:[^\[\n][^\n]*\n)*", "", text)      # the shipped table off
+    p = tmp_path / "rules.toml"
+    p.write_text(text.replace("min_coverage = 0.03\n", "min_coverage = 0.03\n" + (
+        "[banding.remedy]\n" + remedy + "\n" if remedy else ""), 1))
+    return Pipeline.build(RunConfig(backend="stub", rules_path=str(p)))
+
+
+def _photo(tmp_path):
+    from PIL import Image as PILImage
+    a = (_gradient(200, 300)[..., :] * 255).astype(np.uint8)
+    p = tmp_path / "b.jpg"
+    PILImage.fromarray(a, "RGB").save(str(p), quality=95)
+    return str(p)
+
+
+def _forced(action, run):
+    """Run `run` with banding.assess answering `action` everywhere; return what it saw and the damps asked."""
+    seen, damps = [], []
+    real_assess, real_damp = banding.assess, banding.damp_settings
+    banding.assess = lambda s, e, *a, **k: (seen.append(max(s.shape[:2])), (0.5, action, 1.0))[1]
+    banding.damp_settings = lambda st, f: (damps.append(f), real_damp(st, f))[1]
+    try:
+        out = run()
+    finally:
+        banding.assess, banding.damp_settings = real_assess, real_damp
+    return out, seen, damps
+
+
+def test_remedy_defaults_are_the_old_literals(tmp_path):
+    pipe = _remedy_pipeline(tmp_path)
+    assert pipe.remedy_cfg == {"fail_strength": 0.35, "reduce_strength": 0.55, "reduce_score_cap": 0.80,
+                               "fail_score_cap": 0.70, "metric_long_edge": 1280}
+
+
+def test_remedy_values_reach_their_places(tmp_path):
+    photo = _photo(tmp_path)
+    for action, strength, cap in (("fail", 0.2, 0.6), ("reduce", 0.3, 0.5)):
+        pipe = _remedy_pipeline(tmp_path, "fail_strength = 0.2\nreduce_strength = 0.3\nreduce_score_cap = 0.5\n"
+                                          "fail_score_cap = 0.6\nmetric_long_edge = 100")
+        (out, result), seen, damps = _forced(action, lambda: pipe.process_one(photo, True))
+        assert seen and max(seen) <= 100                      # metric_long_edge, all three places
+        assert strength in damps                              # fail_strength / reduce_strength
+        assert result.quality_score <= cap                    # the score caps
+
+
+def test_remedy_out_of_range_stops_the_run(tmp_path):
+    for bad in ("fail_strength = 1.5", "metric_long_edge = 10", "metric_long_edge = 100.5", 'reduce_strength = "x"'):
+        try:
+            _remedy_pipeline(tmp_path, bad)
+        except ValueError:
+            continue
+        raise AssertionError(bad)
+
+
+def test_banding_dict_for_the_gate_is_unchanged(tmp_path):
+    pipe = _remedy_pipeline(tmp_path)
+    assert pipe.banding == {"warning": 0.12, "reduce_ops": 0.22, "hard_fail": 0.35, "min_coverage": 0.03}

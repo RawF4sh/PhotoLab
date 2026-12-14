@@ -14,6 +14,7 @@ from concurrent.futures.process import BrokenProcessPool
 
 from . import consistency, emit, instructions, reveal, segment
 from .contract import RevealReport, RunConfig
+from .decide.base import FALLBACK_REASONS
 from .edit import par
 from .imageio import is_supported
 from .pipeline import Pipeline
@@ -134,6 +135,12 @@ def reveal_line(block: dict) -> str:
                      "run again without --resume to hide them.")
     n = block.get("unchecked", 0)
     return line + (f" {n} photos not checked (made before the check was on)." if n else "")
+
+
+def fallback_line(block: dict, photos: int) -> str:
+    """The line of a run that asked for cloud refine and has photos the rules decided (F143)."""
+    why = "; ".join(f"{FALLBACK_REASONS[k]}: {n}" for k, n in sorted(block["reasons"].items(), key=lambda t: -t[1]))
+    return f"Cloud refine: not used on {block['photos']} of {photos} photos, the rules decided them ({why})."
 
 
 def run(cfg: RunConfig, input_dir: str, out_dir: str, do_apply: bool = True, resume: bool = False,
@@ -350,6 +357,17 @@ def run(cfg: RunConfig, input_dir: str, out_dir: str, do_apply: bool = True, res
         manifest["colour_report"] = consistency.colour_report(
             sidecars, ((pipeline.rules or {}).get("consistency") or {}).get(
                 "wb_min_confidence", consistency.BURST_DEFAULTS["wb_min_confidence"]))
+    if cfg.decider == "llm":    # cloud refine was asked for: the photos the rules decided, and why (F143)
+        reasons: Counter = Counter()
+        for sc in sidecars:     # read back from the sidecars, so a resumed run counts the earlier photos too
+            try:
+                with open(sc, encoding="utf-8") as fh:
+                    why = (json.load(fh).get("audit") or {}).get("llm_fallback")
+            except (OSError, ValueError, AttributeError):
+                continue
+            if isinstance(why, str) and why in FALLBACK_REASONS:
+                reasons[why] += 1
+        manifest["llm_fallback"] = {"photos": sum(reasons.values()), "reasons": dict(reasons)}
     items: list = []
     unchecked: list[str] = []          # sidecars made with the check off (a resumed run keeps them)
     not_hidden = 0                     # F22: photos a resume skipped that were made without, or with another kind or method of, the hide that is asked for now
@@ -410,4 +428,6 @@ def run(cfg: RunConfig, input_dir: str, out_dir: str, do_apply: bool = True, res
             print(line)
     if "reveal" in manifest:
         print(reveal_line(manifest["reveal"]))
+    if manifest.get("llm_fallback", {}).get("photos"):
+        print(fallback_line(manifest["llm_fallback"], len(images)))
     return manifest

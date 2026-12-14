@@ -175,6 +175,8 @@ def load_auto(path, style):
         cfg = tomllib.load(fh)
     for key in ("fallback_strength", "shoot_pull", "white_hold"):
         _number(cfg["auto"].get(key), 0, 1, key)     # an older file without the key says which one
+    if "lift_cap" in cfg["auto"]:       # optional: a file frozen before it means 2.0
+        _number(cfg["auto"]["lift_cap"], 0, 4, "lift_cap")
     shoot = cfg.get("shoot")
     if not isinstance(shoot, dict):
         raise ValueError("auto: the [shoot] table is missing")

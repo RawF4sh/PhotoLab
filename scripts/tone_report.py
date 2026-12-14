@@ -157,6 +157,7 @@ def _records(src_dir, out_dir, errors=None, metadata=None):
 def _run_summary_records(run, src_dir, out_dir, errors, metadata):
     """`run.json` written by `autoedit run` (or the app): a record per sidecar, the failures as errors (F77, D6)."""
     sidecars = []
+    out_dir = os.path.abspath(out_dir)   # a relative --out was joined to itself again by _resolve
     for folder, dirs, files in os.walk(out_dir):
         # a hidden folder, or a folder with its own run.json (the app's Automatic edit inside the
         # Folder view's export folder), is not this run's

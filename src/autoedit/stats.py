@@ -14,6 +14,8 @@ from .imageio import _RECOVER_KNEE, Image, libraw_curve, libraw_curve_inv, luma,
 
 _SHADOW = 0.02
 _HIGHLIGHT = 0.98
+_NOISE_TOP = 0.6         # F140: grain is read in patches of mean luma at most this, where a lift shows it ...
+_NOISE_MIN_PATCHES = 8   # ... when at least this many qualify; else in every usable patch
 
 
 def wb_correction(r_m: float, g_m: float, b_m: float, limit: float = 100.0) -> tuple[float, float]:
@@ -108,6 +110,55 @@ def _channel_exposure_stats(rgb: np.ndarray) -> dict[str, float]:
         "rgb_highlight_clip_all": float(all_high.mean()),
         "rgb_highlight_recoverable": float((any_high & ~all_high).mean()),
     }
+
+
+def noise_sample(rgb, lo: float = 0.0, hi: float = 1.0, top: float | None = None):
+    """Estimate luminance noise in native pixels, using a bounded stratified sample.
+
+    Rank 16 px patches by variation in their 4 px block means. Use the quietest
+    quarter to limit texture. The diagonal Haar coefficients cancel planar ramps
+    and have unit gain for independent noise. Take the median of patch RMS
+    values so isolated edges carry little weight and repeated JPEG samples
+    don't mask the variation within a patch.
+    Return levels on a 0–255 scale. A decoded image is not a sensor measurement.
+
+    A patch is usable when every pixel lies strictly between `lo` and `hi`. With `top`, only
+    usable patches of mean luma at most `top` are read, when at least _NOISE_MIN_PATCHES qualify.
+    The defaults are the inspector's (F113).
+    """
+    h, w = rgb.shape[:2]
+    if min(h, w) < 16:
+        return None
+
+    def positions(length):
+        starts = np.linspace(0, length-16, min(32, length//16), dtype=int)
+        return starts[:, None] + np.arange(16)
+
+    y, x = positions(h), positions(w)
+    patches = rgb[y[:, None, :, None], x[None, :, None, :]].reshape(-1, 16, 16, 3)
+    lum = patches @ np.array([.2126, .7152, .0722], dtype=np.float32)
+    usable = (lum.min(axis=(1, 2)) > lo) & (lum.max(axis=(1, 2)) < hi)
+    if top is not None:
+        darker = usable & (lum.mean(axis=(1, 2)) <= top)
+        if darker.sum() >= _NOISE_MIN_PATCHES:
+            usable = darker
+    lum = lum[usable]
+    if not len(lum):
+        return None
+    blocks = lum.reshape(-1, 4, 4, 4, 4).mean(axis=(2, 4))
+    quiet = lum[np.argsort(blocks.std(axis=(1, 2)))[:max(1, len(lum)//4)]]
+    diff = quiet[:, ::2] - quiet[:, 1::2]
+    diagonal = (diff[:, :, ::2] - diff[:, :, 1::2]) / 2
+    sigma = np.median(np.sqrt(np.mean(diagonal**2, axis=(1, 2))))
+    return {"levels": float(sigma * 255), "patches": len(quiet)}
+
+
+def source_noise(rgb) -> float:
+    """`noise_levels` (F140): the luma noise of a decoded source picture, in 8-bit levels. Read on
+    the picture at its own size (a downscale averages noise away), off near-black and near-white
+    pixels, in the darker patches. 0.0 when no patch qualifies."""
+    sample = noise_sample(rgb, _SHADOW, _HIGHLIGHT, _NOISE_TOP)
+    return sample["levels"] if sample else 0.0
 
 
 def compute(

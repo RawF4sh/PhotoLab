@@ -350,6 +350,24 @@
       "advanced": false
     },
     {
+      "key": "fault_check",
+      "label": "Check what is exported",
+      "group": "quality",
+      "type": "bool",
+      "default": false,
+      "help": "Checks each finished photo for faults the edit adds, such as new clipping, and fades a failing edit back until it passes.",
+      "advanced": false
+    },
+    {
+      "key": "knee_follows_lift",
+      "label": "Room under white after a lift",
+      "group": "quality",
+      "type": "bool",
+      "default": false,
+      "help": "When a lift leaves little room at the top, the brightest tones ease down earlier, keeping texture instead of turning pure white.",
+      "advanced": false
+    },
+    {
       "key": "night_sky",
       "label": "Night sky",
       "group": "quality",

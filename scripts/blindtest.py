@@ -72,7 +72,8 @@ STRATA = ("dark", "mid", "bright")
 def make_config(configs_dir=None, backend=None, device=None, style=None, intensity=None,
                 raw_mode=None, quality=None, genre=None):
     """Build a RunConfig via the normal CLI loader, with everything defaulting to None so we only
-    override what the harness exposes (the loader broke on the old stub's partial namespace)."""
+    override what the harness exposes (the loader broke on the old stub's partial namespace).
+    A `run.toml` in the configs folder is read as the run file (e.g. `denoise = true` under `[run]`)."""
     ns = argparse.Namespace()
     for k in ("config", "style", "prompt", "preset", "concepts", "look", "intensity",
               "reference", "reference_strength", "decider", "allow_cloud", "api_key", "llm_mode",
@@ -80,6 +81,9 @@ def make_config(configs_dir=None, backend=None, device=None, style=None, intensi
               "compose", "vignette", "sharpen", "configs_dir"):
         setattr(ns, k, None)
     ns.configs_dir = configs_dir
+    # A `run.toml` beside the configs is the run file: what it names counts as chosen (G14).
+    run_file = os.path.join(configs_dir or paths.configs_dir(), "run.toml")
+    ns.config = run_file if os.path.isfile(run_file) else None
     ns.profile = os.environ.get("AUTOEDIT_PROFILE") or None   # like the CLI: e.g. a lens profile (F52)
     ns.backend = backend
     ns.device = device

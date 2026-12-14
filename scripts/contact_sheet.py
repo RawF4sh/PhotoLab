@@ -22,6 +22,9 @@ crops of the risky areas.
       --out-dir out-loop/iter-01/sheets --crops out-loop/crops.txt --backend sam3
   PYTHONPATH=src python3 scripts/contact_sheet.py --tally out-loop/iter-01/sheets/verdicts.txt
 
+  A configs folder that holds `run.toml` hands it to the loader as the run file, so what it names
+  (e.g. `denoise = true` under `[run]`) counts as chosen; a folder's `defaults.toml` alone cannot.
+
   panel.txt    SOURCE<TAB>REFERENCE   (REFERENCE: an image path, or `camera` for the RAW preview)
   crops.txt    STEM<TAB>CX<TAB>CY<TAB>LABEL   (crop centre as fractions of width/height)
   verdicts.txt STEM A|B|= REASON      (which side is better, judged before reading the key)
@@ -173,6 +176,13 @@ class DiskSegmenter:
                 os.replace(path + ".part", path)
             self.calls = getattr(self, "calls", 0) + 1
             return [bucket[c] for c in concepts if bucket[c] is not None]
+
+
+def _arm_config(configs_dir: str, backend: str, look: str | None) -> RunConfig:
+    """The arm's RunConfig; a `run.toml` in its configs folder is the run file (G14)."""
+    run_file = os.path.join(configs_dir, "run.toml")
+    return load_run_config(argparse.Namespace(configs_dir=configs_dir, backend=backend, style=look,
+                                              config=run_file if os.path.isfile(run_file) else None))
 
 
 def _config_id(configs_dir: str, backend: str) -> str:
@@ -377,7 +387,7 @@ def build_panel(panel_path: str, best_dir: str, cand_dir: str, out_dir: str, bac
     pipes, render_dirs, configs = {}, {}, {}
     for role, d in (("best", best_dir), ("candidate", cand_dir)):
         look = (best_style or style) if role == "best" else style   # None → the dir's default style
-        configs[role] = load_run_config(argparse.Namespace(configs_dir=d, backend=backend, style=look))
+        configs[role] = _arm_config(d, backend, look)
         pipes[role] = None if cached_only else Pipeline.build(configs[role])
         if pipes[role] is not None:
             pipes[role].segmenter = (pipes["best"].segmenter if role == "candidate" else

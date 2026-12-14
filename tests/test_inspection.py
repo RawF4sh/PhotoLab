@@ -4,7 +4,7 @@ from io import BytesIO
 import numpy as np
 from PIL import Image
 
-from autoedit import artwork
+from autoedit import artwork, stats
 from autoedit.web import inspection
 
 
@@ -65,3 +65,7 @@ def test_psd_channels_stream_without_changing_plane_bytes():
     with Image.open(sink) as decoded:
         assert decoded.format == "PSD"
         assert decoded.convert("RGB").tobytes() == merged.tobytes()
+
+
+def test_the_inspector_uses_the_shared_estimate():
+    assert inspection.noise_sample is stats.noise_sample

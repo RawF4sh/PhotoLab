@@ -165,3 +165,57 @@ def test_reference_mountain_highlight_lifts_snow_band():
 
     assert any(settings.get(k, 0.0) > 0.0 for k in ("exposure", "whites", "highlights"))
     assert report["reference_p90"] > report["before_p90"]
+
+
+# ── F143: rules.toml [reference] ──────────────────────────────────────────────────────────────────
+def _ref_pipeline(tmp_path, ref_block, **cfg):
+    import pathlib
+    import re
+    from autoedit.contract import RunConfig
+    from autoedit.paths import config_path
+    from autoedit.pipeline import Pipeline
+    text = pathlib.Path(config_path("rules.toml")).read_text()
+    text = re.sub(r"\[reference\]\n(?:[^\[\n][^\n]*\n)*", "", text)         # the shipped table off
+    p = tmp_path / "rules.toml"
+    p.write_text(text + ("\n[reference]\n" + ref_block + "\n" if ref_block else ""))
+    return Pipeline.build(RunConfig(backend="stub", rules_path=str(p), **cfg))
+
+
+def _pictures(tmp_path):
+    from PIL import Image as PILImage
+    yy, xx = np.mgrid[0:160, 0:240]
+    a = np.stack([30 + yy * 0.1, 40 + xx * 0.05, 35 + yy * 0.1], axis=-1).astype(np.uint8)      # dark
+    b = np.stack([200 - yy * 0.1, 210 - xx * 0.05, 190 + yy * 0.1], axis=-1).astype(np.uint8)  # bright
+    for name, arr in (("a.jpg", a), ("ref.jpg", b)):
+        PILImage.fromarray(arr, "RGB").save(str(tmp_path / name), quality=95)
+    return str(tmp_path / "a.jpg"), str(tmp_path / "ref.jpg")
+
+
+def test_reference_defaults_are_the_old_literals(tmp_path):
+    assert _ref_pipeline(tmp_path, "").reference_cfg == {
+        "max_finish_strength": 0.72, "band_top": 0.48, "band_peak": 0.70, "band_bottom": 0.93}
+
+
+def test_reference_out_of_range_stops_the_run(tmp_path):
+    for bad in ("max_finish_strength = 1.2", "band_top = -0.1", 'band_peak = "x"'):
+        try:
+            _ref_pipeline(tmp_path, bad)
+        except ValueError:
+            continue
+        raise AssertionError(bad)
+
+
+def test_max_finish_strength_and_band_reach_the_finish_pass(tmp_path):
+    from autoedit import pipeline
+    photo, ref = _pictures(tmp_path)
+    pipe = _ref_pipeline(tmp_path, "max_finish_strength = 0.4\nband_top = 0.1\nband_peak = 0.2\nband_bottom = 0.3",
+                         reference=ref, reference_strength=0.9)
+    bands = []
+    real = pipeline._vertical_band_alpha
+    pipeline._vertical_band_alpha = lambda hw, top, peak, bottom: (bands.append((top, peak, bottom)), real(hw, top, peak, bottom))[1]
+    try:
+        _out, result = pipe.process_one(photo, True)
+    finally:
+        pipeline._vertical_band_alpha = real
+    assert any("strength 0.40" in n for n in result.notes)
+    assert bands.count((0.1, 0.2, 0.3)) == 2 and (0.48, 0.70, 0.93) not in bands   # the lift and the finish pass

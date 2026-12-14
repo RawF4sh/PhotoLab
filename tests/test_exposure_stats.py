@@ -158,3 +158,44 @@ def test_headroom_budget_counts_any_clipped_channel_across_the_frame():
     assert measured.channel_highlight_clip < 0.005      # each channel individually fits the budget
     assert measured.rgb_highlight_clip_any > 0.005      # their union does not
     assert measured.headroom_ev == 0.0
+
+
+def _noisy_frame(base, s, shape=(512, 512), seed=0):
+    """`base` luma plus one Gaussian plane of sigma `s` (8-bit levels) in all three channels: luma noise exactly `s`."""
+    rng = np.random.default_rng(seed)
+    plane = rng.normal(0.0, s / 255.0, shape).astype(np.float32)
+    return np.clip(np.asarray(base, np.float32)[..., None] + plane[..., None], 0, 1).astype(np.float32) * np.ones(3, np.float32)
+
+
+def test_source_noise_reads_known_noise():
+    reads = [stats.source_noise(_noisy_frame(np.full((512, 512), 0.30), s)) for s in (2, 4, 8)]
+    for s, r in zip((2, 4, 8), reads):
+        assert abs(r - s) <= 0.05 * s, (s, r)
+    assert reads[0] < reads[1] < reads[2]
+
+
+def test_source_noise_reads_the_darker_tones():
+    base = np.full((512, 512), 0.85, np.float32)
+    base[256:] = 0.25
+    top = _noisy_frame(base, 2.0, seed=1)
+    bottom = _noisy_frame(base, 6.0, seed=2)
+    rgb = top.copy()
+    rgb[256:] = bottom[256:]
+    assert abs(stats.source_noise(rgb) - 6.0) <= 0.05 * 6.0
+    assert abs(stats.noise_sample(rgb)["levels"] - 2.0) <= 0.10 * 2.0  # the inspector's quietest quarter is the bright half
+
+
+def test_source_noise_skips_near_white():
+    base = np.full((512, 512), 0.99, np.float32)
+    base[192:320] = 0.30
+    rgb = _noisy_frame(base, 4.0, seed=3)
+    rgb[:192] = 0.99
+    rgb[320:] = 0.99
+    assert stats.noise_sample(rgb)["levels"] < 0.01      # the failure on snow: flat white reads no grain
+    assert abs(stats.source_noise(rgb) - 4.0) <= 0.05 * 4.0
+
+
+def test_source_noise_zero_when_nothing_qualifies():
+    assert stats.source_noise(np.zeros((64, 64, 3), np.float32)) == 0.0
+    assert stats.source_noise(np.ones((64, 64, 3), np.float32)) == 0.0
+    assert stats.source_noise(np.full((10, 40, 3), 0.3, np.float32)) == 0.0

@@ -3,10 +3,18 @@
 Default mode is **refine**: the rules compute a baseline, the LLM returns *bounded deltas*
 per region, we add them and re-clamp to op bounds. This is far more consistent and cheaper
 to reason about than free 'propose'. Everything degrades safely to the rules baseline:
-missing `anthropic`, no API key, budget/call cap exceeded, or any error → rules output.
+missing `anthropic`, no API key, budget/call cap exceeded, or any error → rules output, and
+`ctx.fallback` says which (a key of `base.FALLBACK_REASONS`), so the sidecar can say that the
+rules decided the photo.
 
-The image never leaves as full-res: only a small thumbnail + region stats + the baseline
-are sent. Off by default (cfg.decider == "llm" to enable).
+What `decide` sends for a photo, in one request: the text `_prompt` builds, the tool definition
+and a small thumbnail. The text holds the brief (the Style's brief and the user's prompt), the
+scene's name, the global statistics (every field of `GlobalStatsModel`: measurements of the whole
+frame, among them its sky, subject, snow and water figures, and the ISO and exposure read from
+EXIF) and the rules' own edit for the frame and for each region (the region's name with its op
+values). The tool definition names the ops and those regions. Not sent: the per-region statistics
+(`ctx.region_stats`), the file's name, its other metadata, the full-size picture. `translate`
+sends text only. Off by default (cfg.decider == "llm" to enable).
 """
 
 from __future__ import annotations
@@ -81,6 +89,29 @@ def _delta_limit(op: str) -> float:
     return _DELTA.get(op, _DELTA_DEFAULT)
 
 
+class _Fallback(RuntimeError):
+    """An answer that cannot be used. `reason` is a key of base.FALLBACK_REASONS."""
+
+    def __init__(self, reason: str, text: str):
+        super().__init__(text)
+        self.reason = reason
+
+
+def _reason(e: Exception) -> str:
+    """Why the rules' edit is returned after `e`: a key of base.FALLBACK_REASONS. It reads the
+    error's class and HTTP status, never its text: the text can hold what was sent."""
+    if isinstance(e, _Fallback):
+        return e.reason
+    if isinstance(e, ImportError):
+        return "no_library"
+    # The SDK is an optional import, so its error classes are known here by name only.
+    if isinstance(e, OSError) or any(c.__name__ == "APIConnectionError" for c in type(e).__mro__):
+        return "network"       # no answer came back: connection, DNS, TLS, timeout
+    if getattr(e, "status_code", None) in (401, 403):
+        return "no_key"        # the provider did not accept the key
+    return "error"
+
+
 class LlmDecider:
     name = "llm"
 
@@ -102,23 +133,29 @@ class LlmDecider:
 
     def decide(self, ctx: DecisionContext) -> tuple[Settings, dict[str, Settings]]:
         g, regions = self._base.decide(ctx)  # always have a safe baseline
-        if self._capped():
+        ctx.fallback = self._cap_reason()
+        if ctx.fallback:
             return g, regions
         try:
             proposal = self._call_llm(ctx, g, regions)
         except Exception as e:
+            ctx.fallback = _reason(e)       # a fixed word for the sidecar; the text stays on stderr
             print(f"llm decider fell back to rules: {e}", file=sys.stderr)
             return g, regions
         return self._merge(g, regions, proposal)
 
     # ── internals ────────────────────────────────────────────────────────────
 
-    def _capped(self) -> bool:
+    def _cap_reason(self) -> str:
+        """The cap that keeps the run from calling again, call_cap or budget, or an empty string."""
         if self.max_calls and self.calls >= self.max_calls:
-            return True
+            return "call_cap"
         if self.budget_usd and self.spent >= self.budget_usd:
-            return True
-        return False
+            return "budget"
+        return ""
+
+    def _capped(self) -> bool:
+        return bool(self._cap_reason())
 
     def _client_or_none(self):
         if self._client is not None:
@@ -148,11 +185,14 @@ class LlmDecider:
         self.calls += 1
         self.spent += self._cost(msg)
         if getattr(msg, "stop_reason", None) == "refusal":
-            raise RuntimeError("the model declined the request")
+            raise _Fallback("refused", "the model declined the request")
         for block in msg.content:
             if getattr(block, "type", None) == "tool_use":
-                return _from_pairs(block.input)
-        raise RuntimeError("LLM returned no tool_use block")
+                try:
+                    return _from_pairs(block.input)
+                except Exception:
+                    raise _Fallback("unreadable", "the model's tool call could not be read") from None
+        raise _Fallback("unreadable", "LLM returned no tool_use block")
 
     def _cost(self, msg) -> float:
         usage = getattr(msg, "usage", None)
@@ -219,7 +259,7 @@ class LlmDecider:
         return (
             f"You are a photo-editing assistant adjusting one image to achieve a creative brief.\n"
             f"CREATIVE BRIEF (the look the user wants): {brief}\n"
-            f"Scene: {ctx.scene}. Global stats (0..1 unless noted): {_round(ctx.gstats.model_dump())}.\n"
+            f"Scene: {ctx.scene}. Global stats (0..1 unless noted): {_round(ctx.gstats.model_dump(exclude={'noise_levels'}))}.\n"
             f"Rule baseline edits already computed: {baseline}.\n"
             f"Return {what} via the set_edits tool, using only the region names present in "
             f"the baseline, to move the image toward the brief. Edit ops: "

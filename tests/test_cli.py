@@ -43,3 +43,16 @@ def test_cli_palette_flags_flow_to_run_config():
     assert cfg.palette_strength == 0.65
     assert cfg.palettes_path.endswith("palettes.toml")
     assert cfg.intents_path.endswith("intents.toml")
+
+
+def test_fault_check_flag_and_config(tmp_path):
+    import shutil
+    from autoedit import paths
+
+    assert load_run_config(_args(fault_check=True)).fault_check is True
+    assert load_run_config(_args()).fault_check is False
+    configs = tmp_path / "configs"
+    shutil.copytree(paths.configs_dir(), configs)
+    text = (configs / "defaults.toml").read_text()
+    (configs / "defaults.toml").write_text(text.replace("fault_check = false", "fault_check = true"))
+    assert load_run_config(_args(configs_dir=str(configs))).fault_check is True

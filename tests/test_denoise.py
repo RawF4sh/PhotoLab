@@ -121,6 +121,9 @@ def test_rule_golden():
 def _iso_jpeg(path, iso=6400):
     rng = np.random.default_rng(11)
     a = np.clip(0.30 + rng.normal(0.0, 0.05, (160, 200, 3)), 0, 1)
+    if iso is None:  # no EXIF block: ISO reads 0
+        PILImage.fromarray((a * 255).astype(np.uint8), "RGB").save(path, quality=95)
+        return
     ex = PILImage.Exif()
     ex[0x8769] = {0x8827: iso}
     PILImage.fromarray((a * 255).astype(np.uint8), "RGB").save(path, quality=95, exif=ex.tobytes())
@@ -268,3 +271,70 @@ def test_the_colour_gate_after_a_reference_match_compares_with_the_denoised_sour
     finally:
         pipeline_mod.gates = real
     assert right < 0.3 * wrong, (right, wrong)
+
+
+def test_measured_rule_golden():
+    path = config_path("rules.toml")
+    rule = load_rules(path, enable=["denoise", "measured_noise"])
+    assert len({rule[s]["global"]["denoise"] for s in _SCENES}) == 1
+    assert rule["landscape"]["global"]["sharpen"] == rule["other"]["global"]["sharpen"]
+    d = rule["people"]["global"]["denoise"]
+    sh, shp = rule["landscape"]["global"]["sharpen"], rule["people"]["global"]["sharpen"]
+    assert shp == sh.replace("7 *", "6 *")
+    ctx = dict(pro_stats_valid=1, iso=0, noise_levels=6.0, planned_exposure=0.5, planned_shadows_ev=0.3)
+    assert abs(eval_expr(d, ctx) - 100.0) < 1e-4
+    assert abs(eval_expr(sh, ctx) - 3.5) < 1e-4 and abs(eval_expr(shp, ctx) - 3.0) < 1e-4
+    quiet = dict(ctx, noise_levels=0.6)
+    assert eval_expr(d, quiet) == 0.0
+    assert abs(eval_expr(sh, quiet) - 6.887) < 0.001
+    mid = dict(ctx, noise_levels=2.4, planned_exposure=0.0, planned_shadows_ev=0.0)
+    assert abs(eval_expr(d, mid) - 20.0) < 1e-4
+    assert abs(eval_expr(d, dict(mid, planned_shadows_ev=0.8)) - 50.0) < 1e-4
+    iso = dict(ctx, noise_levels=0.0, iso=6400, planned_exposure=0.8)
+    assert abs(eval_expr(d, iso) - 100.0) < 1e-4 and abs(eval_expr(sh, iso) - 3.5) < 1e-4
+    none = dict(iso, iso=0, planned_exposure=0.0)
+    assert eval_expr(d, none) == 0.0 and abs(eval_expr(sh, none) - 7.0) < 1e-4
+    assert eval_expr(d, dict(none, pro_stats_valid=0)) == 0.0
+
+
+def test_measured_setting_on_a_file_without_iso(tmp_path):
+    src = str(tmp_path / "noiso.jpg")
+    _iso_jpeg(src, iso=None)
+
+    def run(**kw):
+        return Pipeline.build(RunConfig(backend="stub", **kw)).process_one(src)
+
+    base, r_base = run()
+    assert "denoise" not in r_base.global_settings
+    assert r_base.global_stats.noise_levels > 1.2
+    iso_only, r_iso = run(denoise=True)
+    assert r_iso.global_settings.get("denoise", 0.0) == 0.0
+    both, r_both = run(denoise=True, measured_noise=True)
+    assert r_both.global_settings.get("denoise", 0.0) > 0.0
+    assert _grain(luma(both.astype(np.float32))) < _grain(luma(iso_only.astype(np.float32)))
+    _, r_meas = run(measured_noise=True)
+    assert "denoise" not in r_meas.global_settings
+    assert r_meas.global_settings["sharpen"] < r_base.global_settings["sharpen"]
+
+
+def test_a_picture_handed_in_is_not_measured(tmp_path):
+    from autoedit.imageio import load_image
+    src = str(tmp_path / "noiso.jpg")
+    _iso_jpeg(src, iso=None)
+    _, r = Pipeline.build(RunConfig(backend="stub")).process_one(src, image=load_image(src))
+    assert r.global_stats.noise_levels == 0.0
+
+
+def test_cli_carries_measured_noise(tmp_path):
+    p = argparse.ArgumentParser()
+    cli._add_run_flags(p)
+    ns = p.parse_args(["in", "--measured-noise"])
+    ns.configs_dir = ns.config = None
+    assert cli.load_run_config(ns).measured_noise is True
+    ns = p.parse_args(["in"])
+    ns.configs_dir = ns.config = None
+    assert cli.load_run_config(ns).measured_noise is False
+    conf = tmp_path / "run.toml"
+    conf.write_text("[run]\nmeasured_noise = true\n")
+    ns.config = str(conf)
+    assert cli.load_run_config(ns).measured_noise is True

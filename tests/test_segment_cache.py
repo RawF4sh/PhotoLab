@@ -113,3 +113,16 @@ def test_pixel_digest_keeps_the_mask_cache_names(tmp_path):
     assert pixel_digest(img.rgb) == digest
     assert DiskMaskCache(SpySegmenter(), str(tmp_path))._path(img) == os.path.join(
         str(tmp_path), digest + ".npz")
+
+
+def test_mask_cache_name_changes_only_with_the_thresholds(tmp_path):
+    from autoedit.segment.cache import DiskMaskCache
+
+    img = Image(rgb=np.zeros((4, 4, 3), np.float32), path="x")
+    spy = SpySegmenter()
+    base = DiskMaskCache(spy, str(tmp_path))._path(img)
+    spy.score_threshold, spy.mask_threshold, spy.side_share = 0.4, 0.5, 0.25
+    assert DiskMaskCache(spy, str(tmp_path))._path(img) == base
+    spy.score_threshold = 0.3
+    assert DiskMaskCache(spy, str(tmp_path))._path(img) != base
+    assert CachingSegmenter(spy)._key(img) != CachingSegmenter(SpySegmenter())._key(img)
