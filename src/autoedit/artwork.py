@@ -138,10 +138,17 @@ def _stack(base, layers):
         yield Layer(folder.name, empty, visible=folder.visible), 1
 
 
+def _write_plane(out, image, band):
+    """Stream a PSD channel in the same row order as one uncompressed plane."""
+    for top in range(0, image.height, 128):
+        strip = image.crop((0, top, image.width, min(top + 128, image.height)))
+        out.write(strip.getchannel(band).tobytes())
+
+
 def write_psd(out: BinaryIO, base: Image.Image, layers: list[Layer], merged: Image.Image, icc: bytes | None):
     """PSD v1 with independent raw RGB(A) planes and a flattened compatibility image.
 
-    Calculate channel lengths up front. Only one plane at a time is materialized.
+    Calculate channel lengths up front. Only short strips are materialized.
     Records and channel data both run from the background to the front.
     """
     stack = list(_stack(base, layers))
@@ -160,8 +167,8 @@ def write_psd(out: BinaryIO, base: Image.Image, layers: list[Layer], merged: Ima
         for band in layer.image.getbands():
             out.write(bytes(2))  # Uncompressed channel
             if not divider:
-                out.write(layer.image.getchannel(band).tobytes())
+                _write_plane(out, layer.image, band)
     out.write(bytes(n % 2 + 4))  # Even layer info, empty global mask
     out.write(bytes(2))
     for band in "RGB":
-        out.write(merged.getchannel(band).tobytes())
+        _write_plane(out, merged, band)

@@ -93,6 +93,19 @@ export function reordered(layers, index, whole, direction, toEdge=false) {
   return {layers:copy,index:index+delta};
 }
 
+// Find also reaches hidden layers and folded folders. Return document indices
+// so duplicate names remain distinct and a jump never changes the stack order.
+export function findLayers(layers, query) {
+  const term=query.trim().toLowerCase(), matches=[];
+  if (!term) return matches;
+  for (let i=layers.length-1;i>=0;i--) {
+    const l=layers[i];
+    if ([l.name,l.kind,l.group?.name,l.group?.parent?.name].some(s=>s?.toLowerCase().includes(term)))
+      matches.push(i);
+  }
+  return matches;
+}
+
 // The same list drives keyboard selection and the Layers panel, front to back.
 export function visibleRows(layers, folded) {
   const rows=[];
@@ -184,6 +197,24 @@ export function stackCommand(e) {
   if (mod && !e.altKey && (key==='[' || key===']'))
     return {select:false,direction:key==='['?-1:1,edge:e.shiftKey};
   return null;
+}
+
+// Match the coordinate range accepted by the editable document. A linked
+// sibling can already be far outside the canvas even if the active one fits.
+export const coordinateLimit=100000;
+export function validPositions(layers) {
+  return layers.every(l=>Math.max(Math.abs(l.x),Math.abs(l.y))<=coordinateLimit);
+}
+
+export function moveLinked(layers, index, patch) {
+  const current=layers[index];
+  const dx=(patch.x??current.x)-current.x, dy=(patch.y??current.y)-current.y;
+  const next=layers.map((l,i)=>{
+    if (i===index) return {...l,...patch};
+    if (!current.link || l.link!==current.link || l.locked) return l;
+    return {...l,x:l.x+dx,y:l.y+dy};
+  });
+  return validPositions(next) ? next : null;
 }
 
 export function moved(layers, id, dx, dy, width, height) {

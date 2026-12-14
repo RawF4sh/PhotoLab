@@ -70,6 +70,9 @@ button, select, input[type=text], input[type=search], input[type=number], textar
 button { min-height: var(--ctl); min-width: 24px; padding: 0 var(--sp-3); border: 1px solid transparent; border-radius: var(--r-s);
   background: transparent; cursor: pointer; transition: background var(--fast) var(--ease); }
 button:hover:not(:disabled) { background: var(--hover); }
+/* A suspended desktop window can freeze a background transition during a
+   theme switch. Change button text and its contrasting fill in one frame. */
+button.primary, button[aria-pressed] { transition: none; }
 button:disabled { color: var(--text-3); cursor: default; }
 button.primary { background: var(--accent); color: var(--on-accent); font-weight: 500; }
 button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
@@ -141,6 +144,7 @@ details > summary { cursor: pointer; color: var(--text-2); min-height: 24px; }
 .looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--sp-3); }
 .looks button { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-1); height: auto; padding: var(--sp-1); text-align: left; }
 .looks img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--r-s); background: var(--raised); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .keys { display: grid; grid-template-columns: fit-content(42%) 1fr; align-items: start;
   gap: var(--sp-2) var(--sp-3); font-size: var(--fs-s); }
 kbd { font: inherit; font-size: var(--fs-s); padding: 0 var(--sp-1); border: 1px solid var(--line); border-radius: 4px; background: var(--raised); }

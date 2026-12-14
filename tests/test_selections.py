@@ -133,3 +133,13 @@ def test_an_inactive_selection_or_lock_is_not_a_personal_edit(tmp_path):
     # Holding an automatically chosen value alone does not establish a personal adjustment.
     assert not _hand_edited({"control_locks": {"contrast": 4}}, table)
     assert _hand_edited({"mask_layers": [layer]}, table)
+
+
+def test_edge_check_only_adds_inspection_data(tmp_path):
+    _, request, form, _ = scene(tmp_path)
+    plain = request("refine", **form, edge=EDGE)
+    checked = request("refine", **form, edge=EDGE, inspect=True)
+    assert "boundary" not in plain and "low" not in plain
+    assert all(checked[k] == value for k, value in plain.items())
+    assert checked["boundary"]["low"] == checked["boundary"]["total"] == 240
+    assert selections._decode(checked["low"], (160, 120)).getpixel((20, 50)) == 255

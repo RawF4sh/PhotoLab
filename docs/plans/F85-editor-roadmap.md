@@ -122,8 +122,9 @@ layers saved with it. Photo and Artwork keep separate undo stacks.
 Save the editable document locally before exporting. PNG flattens the document. PSD
 preserves separate pixel layers, supported blend modes, clipping, visibility and up to
 two levels of pass-through folders. Type, masks, brush strokes, shapes, placed images
-and effects become pixels in PSD. Keep loose layers in a separate folder when importing
-a parent with child folders. This reader handles a subset of 8-bit RGB PSD.
+and effects become pixels in PSD. When a parent mixes pixel layers with child folders,
+the importer wraps each run of adjacent loose layers in a visible pass-through folder.
+This preserves stacking order. This reader handles a subset of 8-bit RGB PSD.
 
 ### Folder workflow
 
@@ -151,7 +152,113 @@ and status locally. Reopen the folder after restart to see its history.
   `tests/test_artwork.py`, `tests/test_precision_client.py`, `tests/js/precision.cjs`
   and `tests/js/artwork.cjs`. They use generated fixtures. Local app tests used approved
   copies outside the repository. SAM 3 used cached weights for individual people.
-- Open checks include calibrated noise and boundary evidence, owner preferences and blind
-  votes, real stylus and assistive technology checks, maximum-size memory measurements,
-  third-party PSD compatibility and platform installers. Existing default settings, reveal
-  thresholds and the F71 decision remain unchanged.
+- Open checks include independent noise and boundary calibration, owner preferences and
+  blind votes, physical pen input, spoken navigation and installation of the latest builds.
+  Existing default settings, reveal thresholds and the F71 decision remain unchanged.
+
+## Result of the follow-up checks · 2026-12-13
+
+The second pass started at `490d618`. The shortcut tables and menu locations are in
+[the app guide](../../APP_GUIDE.md). No new model, vote or default edit is required.
+
+- **Selection and inspection (F90, F110, F113)**. Edge check compares brightness steps
+  across the half-coverage contour with the median neighbouring step on the source
+  preview. The overlay is thickened only after counting. Cancel and mode changes do
+  not alter stored masks. The noise estimate uses native 16 × 16 patches. Rank unclipped
+  patches by variation of their block means, then report the median diagonal Haar RMS
+  over the quietest quarter. On JPEGs a median of individual coefficients often rounded
+  to zero. Regression fixtures cover a ramp, known noise, texture and sparse quantised
+  changes. These measurements describe the decoded image and cannot certify mask accuracy.
+- **Workspace (F95–97, F128)**. The narrow Photo toolbar exposes More. Measured the
+  toolbar at 320, 360, 414 and 719 CSS pixels and tested the commands and mask tools by
+  keyboard. Centred zoom survives a preview swap and returning from Focus. The mask
+  editor has its own keyboard controls. Review wraps long fields on narrow screens.
+- **Artwork (F99, F101, F107, F127)**. The last valid pressure is retained when a pen
+  reports zero on release. A generated PSD with loose layers on either side of a child
+  group kept the order on placement, save and reopen. macOS ImageIO and Pillow read the
+  4288 × 2848 composite from a separate app export. Neither test checks another editor's
+  reconstruction of all layers.
+- **Memory (F127)**. A 10000 × 5000 RGB base and two full-frame RGBA layers, including
+  a shifted clipped layer, produced the same 700000940 bytes by SHA-256 before and after
+  the writer switched to 128-row bands. Largest write fell from 50000000 to 1280000
+  bytes. Peak process memory fell from 1112 to 983 MiB. The write to a hashing sink took
+  0.66 and 0.83 seconds in these individual runs. This measures the Python writer under
+  concurrent test load. It excludes browser memory and disk latency.
+- **Versions and recovery (F124–126, F129)**. A failed version write restores the list.
+  The project queue checks for identical state after earlier writes settle so that an
+  immediate restore is durable. A repeated Compare made zero additional preview requests.
+  Only a matching edit can supply suggestions. Closing the sheet cancels pending previews.
+  The desktop and browser tests ran with isolated profiles. Folder delivery retried one
+  simulated failure and produced four files and four sidecars in five attempts.
+
+## Artwork stress and accessibility checks · 2026-12-13
+
+- **Finding a layer (F106, F128)**. A full stack showed only four children at once on
+  the 320 px panel. A temporary result list keeps the underlying selection, checked
+  layers and drag order intact while searching. Choosing a result expands its group.
+  Escape returns to the canvas. Checked both keyboard and pointer selection in Chrome
+  and used native macOS key events for Command F, typing, Down and Return. Switching
+  macOS appearance in a background window left primary and selected button fills on
+  the old theme while the text changed. Those controls now switch colours together.
+  On a short 320 × 540 window, moving the inspector below the image increased the
+  2:1 test canvas from 34 × 17 to 292 × 146. Also checked the 559 and 560 px layouts.
+- **File limits (F127, F129)**. The existing 100 MP limits apply at two different times.
+  Count each placed original for Save, including duplicates. For Export, measure each
+  transformed layer's padded rectangle clipped to the canvas. Check hidden layers too.
+  Three 50 MP placed copies used to leave a document that could not be saved. The third
+  is now refused before changing history. Two saved successfully. A separate 175,595,136
+  pixel export made zero PNG encodes and zero export requests. Resizing two layers and
+  retrying produced a 10000 × 5000 PNG. Moving a linked member beyond the coordinate
+  range now rejects the whole move and preserves relative positions.
+- **Interchange (F107, F127)**. A generated RGB grid with 24 ellipse layers in four
+  groups on a 10000 × 5000 background produced a byte-identical 417,010,916 byte PSD
+  before and after the size checks. Pillow verified the 24 composite centres. ImageMagick
+  read all 24 layer names, bounds and centre samples in order plus the background. A
+  separate three-layer RLE PSD from ImageMagick was placed, saved and exported with an
+  additional paint layer. The Photoshop check below used a separate small document.
+  A large export may exceed the 192 MiB placement limit. Keep the editable document.
+- **Memory (F127)**. During one grid run, roughly 200 ms samples of resident memory
+  peaked at 2032 MiB for the Python server and 895 MiB summed across the Chrome process
+  tree. Shared pages can count more than once. This includes opening the app and
+  navigating the stack. Other documents and machines may have different peaks.
+  Failed imports and discarded history no longer require keeping their decoded images.
+- **Pen (F101)**. A simulated pen produced 18 samples, starting at 0.25 and ending at
+  0.8. Undo, redo, save and reopen reproduced the same canvas hash. The test checks
+  recorded dynamics and replay. Physical pressure response still needs a tablet.
+
+The standard JS suite exercises the size and history boundaries without large allocations.
+With Playwright and Chrome already installed, `node tests/browser/artwork.cjs` also runs
+a rendered check with generated layers and intercepted local requests.
+
+## Desktop verification · 2026-12-13
+
+- **Photoshop 2025, version 26.2.0 (F107)**. AutoEdit wrote five synthetic 8-bit
+  RGB pixel layers on a 600 × 360 canvas. Photoshop renamed the clipped Detail
+  layer, made Hidden visible, saved a separate PSD and reopened it. Place, Save,
+  reopen and Export copy in AutoEdit preserved both changes, the clip and the
+  Cover → Swatches hierarchy. Each exported PNG matched all 216,000 RGB pixels in
+  its respective PSD composite. This covers flat colours and normal blend mode.
+  It does not establish compatibility with editable Photoshop type or smart objects.
+- **macOS accessibility (F128)**. A fresh native profile exposed the Open buttons,
+  shortcut preset, search field and Settings checkboxes. Searching for Export exposed
+  the shortcut and action. Escape returned to Projects. Search now announces one
+  result or a count. The canvas exposes the active layer or group and tool, and
+  the stack keys update a status message. The focus outline clears the match count.
+  VoiceOver reached Quickstart but did not stay on for a verified spoken walkthrough.
+  Check spoken labels, focus after closing dialogs and layer status with a reader.
+- **Hosted checks (F130)**. [CI](https://github.com/RawF4sh/PhotoLab/actions/runs/49173173951)
+  passed on Windows, Ubuntu and macOS with Python 3.11–3.13 at `490d618`.
+  [Installers](https://github.com/RawF4sh/PhotoLab/actions/runs/49173173966) ran the
+  frozen programs before wrapping, including a native self-test, one- and two-worker
+  stub runs and a SAM package readiness check. Those jobs built an EXE, AppImage
+  and DMG. They did not run the products from the final packages.
+- **New package check**. After wrapping, the workflow verifies the checksum and
+  filename, then runs from a temporary Windows install, a copy from a read-only
+  DMG or the AppImage runtime. The window must load and a new two-worker batch
+  must produce matching sidecars and exports from the synthetic inputs. Windows
+  uses only a disposable hosted runner and uninstalls in cleanup. On macOS, mount
+  a separate copy because the builder can still hold the original disk. A local
+  DMG rehearsal loaded code and assets from the current wheel with Python and
+  dependencies supplied by the development environment. The window loaded and
+  both exports passed. The frozen products need the next hosted run. Signing and
+  first-run OS prompts remain separate release checks.

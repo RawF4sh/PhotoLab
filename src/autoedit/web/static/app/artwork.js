@@ -1,9 +1,9 @@
 // Artwork edits an immutable local background or finished export. Photo stays mounted.
 import {glyph} from './studio.js';
 import {historyFor, transform, adjusted, transformedGroup, renderer, previewQueue,
-  clamp, decode, limit, modes, shown} from './art_canvas.js';
+  clamp, decode, limit, modes, shown, strokePressure, remainingImagePixels} from './art_canvas.js';
 import {span, outerSpan, nextId, groupRange, ungrouped, freshGroups, canMove, reordered, moved,
-  visibleRows, stackCommand, relocated, rowDrags} from './art_groups.js';
+  visibleRows, findLayers, stackCommand, relocated, rowDrags, coordinateLimit, validPositions, moveLinked} from './art_groups.js';
 
 export function openArtwork({el, api, path, doc, reveal, onClose, linked=false}) {
   const {width:w, height:h, digest} = doc;
@@ -36,7 +36,7 @@ export function openArtwork({el, api, path, doc, reveal, onClose, linked=false})
   const nice = s => s.charAt(0).toUpperCase() + s.slice(1);
   const get = () => state.current;
   const modal = el('dialog',{class:'art-workspace','aria-label':'Artwork'});
-  const canvas = el('canvas',{tabIndex:0,'aria-label':'Artwork canvas. Drag to move the selected layer or paint.'});
+  const canvas = el('canvas',{tabIndex:0,'aria-label':'Artwork canvas'});
   const stage = el('div',{class:'art-stage'},canvas);
   const status = el('span',{role:'status',class:'art-message'},'Preparing the canvas…');
   const showFile = btn('Show file',()=>reveal(output).catch(e=>message(e.message,true)),{hidden:true,class:'link'});
@@ -80,13 +80,18 @@ export function openArtwork({el, api, path, doc, reveal, onClose, linked=false})
   const more = btn('+',()=>zoomBy(1),{'aria-label':'Zoom in',title:'Zoom in (⌘/Ctrl +)'});
   const context = el('div',{class:'art-context'},undo,redo,less,more,fit,actual,edges,hints,help,readout,cancel,apply);
   const props = el('div',{class:'art-fields'}), list = el('div',{class:'art-list'});
+  const find = el('input',{type:'search',placeholder:'Find layer or group',autocomplete:'off',
+    'aria-label':'Find layer or group','aria-keyshortcuts':'Meta+f Control+f',title:'Find layer or group (⌘/Ctrl F)'});
+  const count = el('output',{class:'fine','aria-live':'polite'});
+  const search = row(find,count);
+  const results = el('div',{class:'art-list art-results',role:'group','aria-label':'Matching layers'});
   const up = action('Move layer up','up',e=>order(1,e.shiftKey)), down = action('Move layer down','down',e=>order(-1,e.shiftKey));
   const duplicate = action('Duplicate layer','duplicate',()=>clone());
   const remove = action('Delete layer','trash',()=>eraseLayer());
   const blank = btn('+ Paint',()=>add('paint'),{class:'line','aria-label':'New paint layer'});
   const groupButton = action('Group layers','folder',()=>groupDialog(),{title:'Group layers (⌘/Ctrl G)'});
   const unpackButton = action('Ungroup layers','ungroup',ungroup,{title:'Ungroup layers (⌘/Ctrl Shift G)'});
-  const layers = box(row(el('h2',null,'Layers'),blank,groupButton,unpackButton,up,down,duplicate,remove),list,
+  const layers = box(row(el('h2',null,'Layers'),blank,groupButton,unpackButton,up,down,duplicate,remove),search,results,list,
     el('div',{class:'art-base'},icon('lock'),'Photo',el('span',{class:'fine'},linked?'Local background':'Locked export')));
   const batchBar=row(btn('Link',()=>batchEdit({link:crypto.randomUUID()})),btn('Unlink',()=>batchEdit({link:''})),
     btn('Lock',()=>batchEdit({locked:true})),btn('Unlock',()=>batchEdit({locked:false})),
@@ -111,11 +116,13 @@ export function openArtwork({el, api, path, doc, reveal, onClose, linked=false})
       ['Transform · Apply · Cancel','⌘/Ctrl T · Enter · Esc'],
       ['Sample color','I · Alt click with brush'],['Swap · Reset colors','X · D'],
       ['Pick top layer','⌘/Ctrl click'],['Change brush size','[  ]'],['Nudge 1 or 10 px','Arrows · Shift'],['Remove layer','Delete'],
+      ['Brush hardness','Shift [  ]'],['Clip or release layer','⌘/Ctrl Alt G'],
       ['Duplicate · New paint','⌘/Ctrl J · ⇧ N'],['Move down · up','⌘/Ctrl [  ]'],['Undo · Redo','⌘/Ctrl Z · ⇧ Z'],
+      ['Find layer or group','⌘/Ctrl F'],['Choose result','↑ ↓ · Enter · Esc'],
       ['Group · Ungroup','⌘/Ctrl G · ⇧ G'],['Group adjacent layers','Shift + click layer'],
       ['Select below · above','Alt/Option [  ]'],['Select bottom · top','Alt/Option ,  .'],
       ['Send to back · front','⌘/Ctrl ⇧ [  ]'],
-      ['Fit · 100% preview','⌘/Ctrl 0 · 1'],['Zoom in · out','⌘/Ctrl + · −'],['Selection edges','⌘/Ctrl H'],
+      ['Fit · 100% preview','⌘/Ctrl 0 · 1 or Z'],['Zoom in · out','⌘/Ctrl + · −'],['Selection edges','⌘/Ctrl H'],
       ['Save · Export copy','⌘/Ctrl S · ⇧ S']].map(([a,b])=>row(a,el('kbd',null,b)))));
   const toggleHelp = () => keys.open ? keys.close() : keys.showModal();
   modal.append(header,rail,context,stage,side,footer,question,keys,grouping);
@@ -150,6 +157,13 @@ export function openArtwork({el, api, path, doc, reveal, onClose, linked=false})
     if (draft) layers=state.group ? transformedGroup(layers,draft) : layers.map((l,i)=>i===state.index?draft:l);
     painter.draw(layers,state.index,showEdges && tool === 'move',draft,state.group?.id);
   });
+  function selectionLabel() {
+    const layer=get(), group=state.group;
+    if (!layer && !group) return 'No layer selected.';
+    const name=group ? 'Group '+group.name : 'Layer '+(layer.name || nice(layer.kind));
+    const visible=group ? group.visible && group.parent?.visible!==false : shown(layer);
+    return name+' selected.'+(visible?'':' Hidden.')+(layer?.locked?' Locked.':'');
+  }
   function refresh() {
     undo.disabled = busy || !state.canUndo; redo.disabled = busy || !state.canRedo;
     save.disabled = busy || !!draft || !state.dirty; send.disabled = busy || !!draft || !state.layers.length;
@@ -176,6 +190,8 @@ export function openArtwork({el, api, path, doc, reveal, onClose, linked=false})
     hints.textContent = {hide:'Paint to hide parts of this layer',restore:'Paint to restore the layer',move:'Drag the selected '+noun+' · Arrows to nudge',brush:'Paint on the selected layer · [ ] size',
       erase:'Erase paint · [ ] size',hand:'Drag to pan', sample:'Sample a preview color for type or paint'}[tool];
     canvas.dataset.tool = hand ? 'hand' : tool;
+    const description='Artwork canvas. '+selectionLabel()+' '+(draft?'Transform':nice(canvas.dataset.tool))+' tool.';
+    if (canvas.getAttribute('aria-label')!==description) canvas.setAttribute('aria-label',description);
     stage.classList.toggle('art-guides',guides);
     if (painter) preview.request();
   }
@@ -291,9 +307,9 @@ export function openArtwork({el, api, path, doc, reveal, onClose, linked=false})
     const layer=get();
     if(layer?.locked && !('locked' in value || 'visible' in value)){message('Unlock this layer first.',true);return;}
     if(layer?.link && ('x' in value || 'y' in value)){
-      const dx=(value.x??layer.x)-layer.x,dy=(value.y??layer.y)-layer.y;
-      state.change(state.layers.map((l,i)=>i===state.index?{...l,...value}:
-        l.link===layer.link&&!l.locked?{...l,x:l.x+dx,y:l.y+dy}:l),state.index,group);
+      const next=moveLinked(state.layers,state.index,value);
+      if (!next) {message('A linked layer would move too far. Try a smaller move or unlink it.',true);return;}
+      state.change(next,state.index,group);
     }else state.patch(value,group);
     message();
     refresh();
@@ -347,6 +363,10 @@ export function openArtwork({el, api, path, doc, reveal, onClose, linked=false})
       },{class:'line'})),el('small',{},'Pen pressure sets diameter. Flow and opacity control each dab.'));
   }
 
+  function toggleClip(){
+    if(state.group || !get() || (!get().clip && state.index<1) || lockedSelection())return;
+    patch({clip:!get().clip});rebuild();
+  }
   function extras(l){
     const update=(props)=>{patch(props);rebuild();};
     const maskTools=['hide','restore'].map(key=>btn(key==='hide'?'Hide parts':'Restore parts',()=>{
@@ -356,7 +376,7 @@ export function openArtwork({el, api, path, doc, reveal, onClose, linked=false})
     const masking=box(el('h2',{},'Layer mask'),row(...maskTools),
       row(btn(l.maskOff?'Enable mask':'Disable mask',()=>update({maskOff:!l.maskOff}),{disabled:!l.mask?.length}),
         btn('Clear mask',()=>update({mask:[],maskOff:false}),{disabled:!l.mask?.length})),
-      btn(l.clip?'Release clipping':'Clip to layer below',()=>update({clip:!l.clip}),{class:'line',disabled:state.index<1&&!l.clip}));
+      btn(l.clip?'Release clipping':'Clip to layer below',toggleClip,{class:'line',disabled:state.index<1&&!l.clip}));
     if (['hide','restore'].includes(tool)) {
       const size=el('input',{type:'number',min:1,max:4096,value:brushSize});
       size.onchange=()=>{brushSize=clamp(Math.round(+size.value),1,4096);size.value=brushSize;};
@@ -465,7 +485,7 @@ export function openArtwork({el, api, path, doc, reveal, onClose, linked=false})
         row(btn('Swap',()=>swapColors(),{class:'line',title:'Swap colors (X)'}),btn('Default pair',()=>swapColors(true),{class:'line'})));
     }
     if(l.kind==='paint') detail.append(brushSettings());
-    const geometry = box(row(label('X',number('x',-100000,100000)),label('Y',number('y',-100000,100000))),
+    const geometry = box(row(label('X',number('x',-coordinateLimit,coordinateLimit)),label('Y',number('y',-coordinateLimit,coordinateLimit))),
       slider('scale','Scale',5,500,100,'%'),slider('angle','Rotate',-180,180,1,'°'));
     props.replaceChildren(...[common,detail,geometry,...extras(l)].filter(Boolean));
   }
@@ -474,7 +494,36 @@ export function openArtwork({el, api, path, doc, reveal, onClose, linked=false})
       {...l,group:{...l.group,parent:{...l.group.parent,...props}}}:l);
     state.change(layers,state.index,null,!!state.group);changed();
   }
+  // A search is a temporary list of jump targets. Keep the actual stack,
+  // checked layers and folder state intact until a result is chosen.
+  function searchLayers() {
+    const query=find.value.trim(), matches=findLayers(state.layers,query);
+    search.hidden=!state.layers.length;
+    list.hidden=!!query;
+    count.textContent=query ? matches.length+(matches.length===1?' match':' matches')
+      : state.layers.length+' / '+limit;
+    results.replaceChildren(...matches.map(i=>{
+      const l=state.layers[i], name=l.name || nice(l.kind);
+      const context=[l.group?.parent?.name,l.group?.name,nice(l.kind),!shown(l)?'Hidden':''].filter(Boolean).join(' › ');
+      return btn([el('span',{class:'art-name'},name),el('small',{class:'art-name'},context)],()=>{
+        state.select(i);
+        choose('move');
+        list.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+      },{title:name+' · '+context});
+    }));
+    if (query && !matches.length) results.append(el('p',{class:'fine'},'No matching layers'));
+    results.scrollTop=0;
+  }
+  find.oninput=searchLayers;
+  function clearSearch() {
+    find.value='';
+    searchLayers();
+  }
+  modal.addEventListener('focusin',e=>{
+    if (find.value && e.target!==find && !results.contains(e.target)) clearSearch();
+  });
   function layerList() {
+    clearSearch();
     const rows=[];let previous;
     if (get()?.group) folded.delete(get().group.id);
     for (const {index:i,whole} of visibleRows(state.layers,folded)) {
@@ -533,15 +582,21 @@ export function openArtwork({el, api, path, doc, reveal, onClose, linked=false})
     layerList();fields();refresh();
   }
   function changed() {
+    state.pruneImages(images);
     marked.clear();message(); rebuild();
     list.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
     focus();
   }
+  const fullMessage='A document can have up to '+limit+' artwork layers.';
   function insert(items, {external=false, whole=false}={}) {
-    if ([...state.layers,...items].reduce((n,l)=>n+(l.src?.length||0),0) > 63*1024*1024) {
+    const combined=[...state.layers,...items];
+    if (combined.length > limit) {message(fullMessage,true);return false;}
+    if (remainingImagePixels(combined,images)<0) {
+      message('Placed images would exceed 100 MP. Remove a placed layer or use a smaller original.',true);return false;
+    }
+    if (combined.reduce((n,l)=>n+(l.src?.length||0),0) > 63*1024*1024) {
       message('Placed images would exceed the document size. Use a smaller image.',true);return false;
     }
-    if (state.layers.length + items.length > limit) {message('A document can have up to 24 artwork layers.',true);return false;}
     const layers = state.layers.slice();
     const at = (external || state.group ? outerSpan(layers,state.index) : span(layers,state.index,false)).last+1;
     if (external) {
@@ -596,7 +651,7 @@ export function openArtwork({el, api, path, doc, reveal, onClose, linked=false})
     if (commit && ['angle','scale','x','y'].some(k=>draft[k]!==before[k])) {
       if (state.group) {
         const layers=transformedGroup(state.layers,draft);
-        if (layers.some(l=>Math.max(Math.abs(l.x),Math.abs(l.y))>100000)) {
+        if (!validPositions(layers)) {
           message('Move the group closer to the canvas before applying.',true);return;
         }
         state.change(layers,state.index,null,true);
@@ -663,6 +718,7 @@ export function openArtwork({el, api, path, doc, reveal, onClose, linked=false})
     if (!target) return;
     state.select(target.index,target.whole);
     tool='move';changed();
+    message(selectionLabel());
   }
   function travel(forward) {
     if (forward ? !state.canRedo : !state.canUndo) return;
@@ -704,7 +760,8 @@ export function openArtwork({el, api, path, doc, reveal, onClose, linked=false})
       const points=g.stroke.points, prev=points.at(-1);
       if (prev && (Math.hypot(p[0]-prev[0],p[1]-prev[1]) < .5 || points.length>=10000)) return;
       points.push(p);
-      if(g.stroke.dynamics)g.stroke.dynamics.pressure.push(e.pointerType==='pen'?Math.max(.05,e.pressure):1);
+      const pressure=g.stroke.dynamics?.pressure;
+      if(pressure)pressure.push(strokePressure(e,pressure.at(-1)));
       patch({[g.channel]:[...(g.layer[g.channel]||[]),g.stroke]},g.id);
     } else {
       const next = position(g.layer,x-g.x,y-g.y);
@@ -746,8 +803,8 @@ export function openArtwork({el, api, path, doc, reveal, onClose, linked=false})
     if (!gesture) return;
     gesture=null;state.end();fields();refresh();
   }
-  canvas.addEventListener('pointerup',e=>{drag(e);endGesture();});
-  canvas.addEventListener('lostpointercapture',endGesture);
+  canvas.addEventListener('pointerup',e=>{if(e.pointerId===gesture?.id){drag(e);endGesture();}});
+  canvas.addEventListener('lostpointercapture',e=>{if(e.pointerId===gesture?.id)endGesture();});
   function release() {hand=false;endGesture();refresh();}
   window.addEventListener('blur',release);
   function lock(value) {
@@ -783,13 +840,18 @@ export function openArtwork({el, api, path, doc, reveal, onClose, linked=false})
   }
   async function place(file) {
     if (busy || gesture || draft || !painter || grouping.open || question.open || keys.open) return;
+    if (state.layers.length>=limit) {message(fullMessage,true);return;}
     lock(true);message('Opening '+file.name+'…');
     try {
       if (/\.psd$/i.test(file.name)) {
         const {readPSD}=await import('./art_psd.js');
-        const additions=await readPSD(file,w,h,limit-state.layers.length);
+        const {layers:additions,wrapped}=await readPSD(file,w,h,limit-state.layers.length,
+          remainingImagePixels(state.layers,images));
         for (const l of additions) await remember(l.src);
-        if (insert(additions,{external:true})) {tool='move';changed();message('Placed '+additions.length+' raster layers from PSD.');}
+        if (insert(additions,{external:true})) {
+          tool='move';changed();message('Placed '+additions.length+' raster layers from PSD.'+
+            (wrapped?' Loose layers were grouped in their original order.':''));
+        }
         return;
       }
       if (file.type!=='image/png' && file.type!=='image/jpeg') throw Error('Place a PNG, JPEG or RGB PSD.');
@@ -801,7 +863,7 @@ export function openArtwork({el, api, path, doc, reveal, onClose, linked=false})
       const width=Math.max(1,Math.round(Math.min(w*.55,h*.65*image.naturalWidth/image.naturalHeight,image.naturalWidth)));
       add('image',{src,width,name:file.name.slice(0,100)});
     } catch (error) {message(error.message,true);}
-    finally {lock(false);focus();}
+    finally {state.pruneImages(images);lock(false);focus();}
   }
   modal.addEventListener('dragover',e=>e.preventDefault());
   modal.addEventListener('drop',e=>{
@@ -819,7 +881,27 @@ export function openArtwork({el, api, path, doc, reveal, onClose, linked=false})
     if (keys.open || question.open || grouping.open || busy || e.isComposing || gesture) return;
     const k=e.key.toLowerCase(), mod=e.metaKey||e.ctrlKey;
     const typing=e.target.matches('input,select,textarea,[contenteditable]');
+    if (!draft && !search.hidden && mod && k==='f' && !e.altKey && !e.shiftKey && (!typing || e.target===find)) {
+      e.preventDefault();find.focus();find.select();return;
+    }
+    if (e.target===find || results.contains(e.target)) {
+      if (k==='escape') {e.preventDefault();clearSearch();focus();return;}
+      if (!mod && !e.altKey && !e.shiftKey) {
+        const options=Array.from(results.querySelectorAll('button'));
+        if (k==='arrowdown' || k==='arrowup') {
+          e.preventDefault();
+          const index=options.indexOf(e.target);
+          const next=k==='arrowdown' ? index+1 : index<0 ? options.length-1 : index-1;
+          (options[next] || find).focus();return;
+        }
+        if (k==='enter' && e.target===find) {e.preventDefault();options[0]?.click();return;}
+      }
+      if (!(mod && k==='s')) return;
+    }
     const command=!draft && !typing && stackCommand(e);
+    if(!draft && !typing && mod && e.altKey && !e.shiftKey && (e.code==='KeyG'||k==='g')){
+      e.preventDefault();if(!e.repeat)toggleClip();return;
+    }
     if (command) {
       e.preventDefault();
       if (!e.repeat || !command.edge) (command.select ? selectRow : order)(command.direction,command.edge);
@@ -850,9 +932,15 @@ export function openArtwork({el, api, path, doc, reveal, onClose, linked=false})
       fields();
     };
     const resize=delta=>{
-      if (get()?.kind!=='paint') return;
+      if (get()?.kind!=='paint' && !['hide','restore'].includes(tool)) return;
       brushSize=clamp(brushSize+delta*Math.max(1,Math.round(brushSize*.1)),1,4096);fields();
     };
+    if(!mod && e.shiftKey && ['BracketLeft','BracketRight'].includes(e.code)){
+      if(get()?.kind!=='paint' && !['hide','restore'].includes(tool))return;
+      e.preventDefault();
+      brush.hardness=clamp(brush.hardness+(e.code==='BracketLeft'?-10:10),0,100);
+      fields();message('Brush hardness '+brush.hardness+'%');return;
+    }
     const commands=mod ? {
       t:beginTransform, z:()=>travel(e.shiftKey), y:()=>travel(true), j:clone,
       g:()=>e.shiftKey ? ungroup() : groupDialog(),
@@ -862,7 +950,7 @@ export function openArtwork({el, api, path, doc, reveal, onClose, linked=false})
     } : {
       i:()=>choose('sample'), x:()=>swapColors(), d:()=>swapColors(true),
       v:()=>choose('move'), u:()=>add('shape'), t:()=>add('text'), b:()=>choose('brush'), e:()=>choose('erase'), p:()=>pick.click(),
-      h:()=>choose('hand'), '?':toggleHelp, '[':()=>resize(-1), ']':()=>resize(1),
+      h:()=>choose('hand'), z:()=>magnify(zoom?0:1), '?':toggleHelp, '[':()=>resize(-1), ']':()=>resize(1),
       delete:eraseLayer,backspace:eraseLayer,arrowup:()=>nudge(0,-1),arrowdown:()=>nudge(0,1),
       arrowleft:()=>nudge(-1,0),arrowright:()=>nudge(1,0),
     };

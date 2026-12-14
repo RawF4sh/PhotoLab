@@ -27,16 +27,31 @@ const load = async url => { const img = new Image(); img.src = url; await img.de
 const title = key => key[0].toUpperCase()+key.slice(1);
 const percent = x => (100*x).toFixed(1)+'%';
 const tools = ['Pick','Brush','Rectangle','Ellipse','Polygon','Freehand'];
+// Tool shortcuts are scoped to this modal. Leave text editing and native controls alone.
+export function maskKey(e) {
+  if (e.defaultPrevented || e.isComposing || e.altKey || e.target?.isContentEditable ||
+      (e.target?.tagName==='INPUT' && !['checkbox','range'].includes(e.target.type)) ||
+      e.target?.tagName==='TEXTAREA') return;
+  const key=e.key.toLowerCase();
+  if (e.ctrlKey || e.metaKey) {
+    if (e.shiftKey) return key==='i'?'Invert':undefined;
+    return ({z:'Undo',enter:'Apply'})[key];
+  }
+  if (e.target?.tagName==='SELECT') return;
+  if (e.shiftKey) return ({m:'Ellipse',l:'Polygon'})[key];
+  return ({b:'Brush',e:'Erase',w:'Pick',m:'Rectangle',l:'Freehand',x:'Swap',q:'Mask','[':'Smaller',']':'Larger'})[key];
+}
 const fresh = name => ({id:crypto.randomUUID(), name, on:true, edge:{expand:0,smooth:0,feather:0,invert:false}, ops:{}});
 
 export async function openSelections({el, api, path, request, alive, getPhoto, updatePhoto, query, id}) {
   const {backend, raw_mode, fast_analysis, lens_ca, lens_vignette, raw_recover} = request();
   const opts = {file:path, backend, raw_mode, fast_analysis, lens_ca, lens_vignette, raw_recover};
-  const post = (action,body={}) => api('/selections/'+action,{...opts,...body});
+  const post = (action,body={},signal) => api('/selections/'+action,{...opts,...body},{signal});
   const dlg = el('dialog',{class:'sel-work','aria-label':'Select and mask'});
   const status = el('span',{class:'sel-status',role:'status'},'Opening the original…');
   let busy = false, timer, serial = 0, result = null, ready = false;
-  const close = () => { clearTimeout(timer); ++serial; dlg.close(); dlg.remove(); };
+  let pending, lowContrast, boundary;
+  const close = () => { clearTimeout(timer); ++serial; pending?.abort(); dlg.close(); dlg.remove(); };
   const btn = (str, fn, attrs={}) => el('button',{type:'button',...attrs,on:{click:fn}},str);
   const row = (...children) => el('div',{class:'sel-row'},...children);
   const option = (label,choices) => el('select',{'aria-label':label},choices.map(value=>el('option',{value},value)));
@@ -57,7 +72,7 @@ export async function openSelections({el, api, path, request, alive, getPhoto, u
   const view = canvas(), raw = canvas(), draft = canvas(), tint = canvas();
   const ctx = view.getContext('2d'), base = raw.getContext('2d'), paint=draft.getContext('2d'), overlay=tint.getContext('2d');
   const tool=option('Selection tool',tools), mode=option('Combine selections',Object.keys(modes));
-  const display=option('Mask view',['Overlay','Outline','Mask only','Source','Edited']);
+  const display=option('Mask view',['Overlay','Outline','Edge check','Mask only','Source','Edited']);
   const brush=el('input',{type:'range',min:1,max:180,value:34,'aria-label':'Mask brush diameter'});
   const brushBox=el('label',{class:'sel-row',hidden:true},'Size',brush);
   const undo=btn('Undo stroke',()=>run(undoStroke),{disabled:true});
@@ -103,11 +118,17 @@ export async function openSelections({el, api, path, request, alive, getPhoto, u
   const donor=option('Combine with saved mask',[]);
   const reuse=btn('Use mask',()=>run(combineSaved));
   const sources=row(donor,reuse);
+  const shortcuts=el('details',{class:'sel-shortcuts'},el('summary',{},'Keyboard shortcuts'),
+    el('p',{},'W Pick · B Brush · E Erase · [ ] Size · X Switch add and subtract'),
+    el('p',{},'M Rectangle · Shift M Ellipse · L Freehand · Shift L Polygon · Q Mask view'),
+    el('p',{},'Cmd/Ctrl Shift I Invert · Cmd/Ctrl Z Undo · Cmd/Ctrl Enter Apply'));
   rail.append(section('Saved masks',row(list,add),row(duplicate,remove),props,sources),
-    section('Individual objects',find,results),edge,light);
+    section('Individual objects',find,results),edge,light,shortcuts);
   const stage=el('div',{class:'sel-stage'},view);
   const help=el('div',{class:'sel-help'});
+  const diagnostic=el('div',{class:'sel-help',role:'status',hidden:true});
   const work=el('div',{class:'sel-body'},el('div',{class:'sel-centre'},toolbar,stage,help),rail);
+  help.after(diagnostic);
   dlg.append(work);
   view.tabIndex=0; view.setAttribute('aria-label','Selection canvas. Arrow keys move, Space draws or picks, Enter closes.');
   let cursor=[w/2,h/2];
@@ -129,13 +150,20 @@ export async function openSelections({el, api, path, request, alive, getPhoto, u
   }
   function render(){
     ctx.fillStyle='#000'; ctx.fillRect(0,0,w,h);
-    const mask=display.value==='Mask only';
+    const mask=display.value==='Mask only', inspect=display.value==='Edge check';
+    help.hidden=inspect; diagnostic.hidden=!inspect;
+    if(inspect) {
+      const message=!filled?'Draw or pick a selection to inspect its edges.':!boundary?'Checking edges…':
+        !boundary.total?'No boundary inside the frame.':
+        'Amber marks low contrast at '+percent(boundary.low/boundary.total)+' of edge crossings. Inspect fine detail along the cyan outline.';
+      if(diagnostic.textContent!==message)diagnostic.textContent=message;
+    }
     if (!mask) ctx.drawImage(result && display.value==='Edited'?result:photo,0,0,w,h);
-    if (!mask && !['Overlay','Outline'].includes(display.value)) return;
+    if (!mask && !inspect && !['Overlay','Outline'].includes(display.value)) return;
     overlay.clearRect(0,0,w,h); overlay.drawImage(refined||raw,0,0);
-    overlay.globalCompositeOperation='source-in';overlay.fillStyle=mask?'white':'#e44c83';
+    overlay.globalCompositeOperation='source-in';overlay.fillStyle=mask?'white':inspect?'#39edee':'#e44c83';
     overlay.fillRect(0,0,w,h);overlay.globalCompositeOperation='source-over';
-    if(display.value==='Outline'){
+    if(inspect || display.value==='Outline'){
       // Draw the inner boundary by subtracting the intersection of shifted masks.
       paint.clearRect(0,0,w,h);paint.drawImage(refined||raw,0,0);
       paint.globalCompositeOperation='destination-in';
@@ -147,7 +175,13 @@ export async function openSelections({el, api, path, request, alive, getPhoto, u
       overlay.globalCompositeOperation='destination-out';overlay.drawImage(draft,0,0);
       overlay.globalCompositeOperation='source-over';
     }
-    ctx.globalAlpha=mask||display.value==='Outline'?1:.55;ctx.drawImage(tint,0,0);ctx.globalAlpha=1;
+    ctx.globalAlpha=mask||inspect||display.value==='Outline'?1:.55;ctx.drawImage(tint,0,0);ctx.globalAlpha=1;
+    if(inspect && lowContrast){
+      overlay.clearRect(0,0,w,h);overlay.drawImage(lowContrast,0,0);
+      overlay.globalCompositeOperation='source-in';overlay.fillStyle='#ffb528';
+      overlay.fillRect(0,0,w,h);overlay.globalCompositeOperation='source-over';
+      ctx.drawImage(tint,0,0);
+    }
     if (points.length) {
       paint.clearRect(0,0,w,h); paint.fillStyle=paint.strokeStyle=mode.value==='Subtract'?'#ff896e':'#54e2da';
       shape(paint,tool.value,points,+brush.value);
@@ -172,15 +206,17 @@ export async function openSelections({el, api, path, request, alive, getPhoto, u
     if (display.value==='Edited' || display.value==='Source') display.value='Overlay';
     if (edges) {
       const me=++serial;
-      clearTimeout(timer);refined=null;info.textContent='';
+      clearTimeout(timer);pending?.abort();refined=lowContrast=boundary=null;info.textContent='';
       if (filled && active()) timer=setTimeout(async()=>{
         try {
-          const res=await post('refine',{png:raw.toDataURL(),edge:active().edge});
+          pending=new AbortController();
+          const res=await post('refine',{png:raw.toDataURL(),edge:active().edge,inspect:display.value==='Edge check'},pending.signal);
           if (me!==serial) return;
-          const bitmap=await load(res.alpha);
+          const [bitmap,low]=await Promise.all([load(res.alpha),res.low && load(res.low)]);
           if (me!==serial) return;
+          lowContrast=low;boundary=res.boundary;
           refined=bitmap; info.textContent=percent(res.area)+' of the source · radii in preview pixels';render();
-        } catch(e){if(me===serial) note(e.message);}
+        } catch(e){if(me===serial){note(e.message);if(display.value==='Edge check'){display.value='Overlay';render();}}}
       },130);
     }
     render();
@@ -328,6 +364,7 @@ export async function openSelections({el, api, path, request, alive, getPhoto, u
   view.ondblclick=()=>{if(tool.value==='Polygon')finishShape();};
   view.onfocus=view.onblur=render;
   view.onkeydown=e=>{
+    if(e.ctrlKey || e.metaKey || e.altKey || !ready)return;
     const move={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
     if (move) {
       cursor=cursor.map((n,i)=>Math.max(0,Math.min(i?h:w,n+move[i]*(e.shiftKey?20:1))));
@@ -339,11 +376,35 @@ export async function openSelections({el, api, path, request, alive, getPhoto, u
   };
   dlg.addEventListener('keydown',e=>{
     if (e.key==='Escape' && points.length) {e.preventDefault();points=[];pointer=null;render();}
-    if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='z' && e.target.tagName!=='INPUT'){
-      e.preventDefault();run(undoStroke);
+    const action=maskKey(e);
+    if (!action || busy) return;
+    e.preventDefault();
+    if(action==='Apply'){if(!e.repeat)apply.click();return;}
+    if(!ready || pointer!==null || points.length)return;
+    if(action==='Undo'){undo.click();return;}
+    if(action==='Invert'){if(!e.repeat)inverse.click();return;}
+    if(action==='Mask'){
+      if(e.repeat)return;
+      display.value=display.value==='Mask only'?'Overlay':'Mask only';display.onchange();return;
     }
+    if(action==='Swap'){
+      if(e.repeat)return;
+      mode.value=mode.value==='Subtract'?'Add':'Subtract';mode.onchange();return;
+    }
+    if(action==='Smaller'||action==='Larger'){
+      if(tool.value==='Brush'){brush.value=+brush.value+(action==='Smaller'?-5:5);render();}
+      return;
+    }
+    if(action==='Erase'||action==='Brush'){
+      mode.value=action==='Erase'?'Subtract':'Add';mode.onchange();tool.value='Brush';
+    }else tool.value=action;
+    tool.onchange();view.focus({preventScroll:true});
   });
-  display.onchange=()=>{if(display.value==='Edited' && !result) run(showEdit); else render();};
+  display.onchange=()=>{
+    if(display.value==='Edge check' && !boundary)invalidate();
+    else if(display.value==='Edited' && !result) run(showEdit);
+    else render();
+  };
   mode.onchange=()=>{reuse.textContent=mode.value+' mask';render();};
   tool.onchange=()=>{
     points=[];pointer=null;brushBox.hidden=tool.value!=='Brush';finish.hidden=tool.value!=='Polygon';

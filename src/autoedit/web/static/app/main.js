@@ -206,6 +206,8 @@ export function showKeys() {
     const list = el('div', { class: 'keys' });
     body.append(el('p',{class:'fine'},'From Photo, press Ctrl/Cmd + K to find a command.'));
     const search = el('input', {type:'search', placeholder:'Search keys or actions', 'aria-label':'Search shortcuts'});
+    // Announce a single key or a count, so typing never reads the whole list aloud.
+    const matches = el('span', {class:'sr-only', role:'status', 'aria-atomic':'true'});
     const fields = new Map();
     const note = el('small', {role:'status'});
     function apply(next) {
@@ -252,17 +254,26 @@ export function showKeys() {
         el('button',{type:'button',class:'line',on:{click:()=>importFile.click()}},'Import keys'),
         el('button',{type:'button',class:'line',on:{click:exportKeys}},'Export keys')),note);
     search.addEventListener('input', paint);
+    search.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || e.isComposing) return;
+      e.preventDefault();
+      if (!search.value) { closeSheet(); return; }
+      search.value = '';
+      paint();
+    });
     function paint() {
       customize.hidden = !state.photoKeys;
       const keys = state.photoKeys
         ? [['Ctrl/Cmd + O', 'Open a photo'], ['Ctrl/Cmd + Shift + O', 'Open a folder'],
           ['Ctrl/Cmd + S', 'Save the project'], ['Ctrl/Cmd + Shift + S', 'Open Export…'],
           ['Ctrl/Cmd + Shift + N', 'New adjustment layer'], ['Ctrl/Cmd + D', 'Deselect the active region'],
+          ['Ctrl/Cmd + Shift + R', 'Select and mask'], ['F7', 'Show or hide the edit stack'],
+          ['Ctrl/Cmd + plus / minus', 'Zoom in / out on the photo'],
           ['Ctrl/Cmd + 0 / 1', 'Fit / 100% of the preview'], ['Space + drag', 'Pan temporarily on the zoomed photo'],
           ['\\', 'Switch between original and edited'], ['[ / ]', 'Shrink / enlarge the brush'],
           ...letterTools.map(([id,,title]) => [state.photoLetters[id].toUpperCase(),title])]
         : [['Ctrl/Cmd + O', 'Open a folder'], ['Ctrl/Cmd + S', 'Export this photo'], ['B (hold)', 'Show the original']];
-      keys.push(['Ctrl/Cmd + Z', 'Undo a photo change'], ['Ctrl/Cmd + Shift + Z', 'Redo a photo change'],
+      keys.push(['Ctrl/Cmd + K', 'Search photo commands'], ['Ctrl/Cmd + Z', 'Undo a photo change'], ['Ctrl/Cmd + Shift + Z', 'Redo a photo change'],
         ['M', 'Mark an oval'], ['Enter on the photo', 'Place an oval with Mark on. Move it with the arrows, resize with Shift + arrows.'],
         ['Arrows in Crop', 'Move the crop. Hold Shift to resize.'], ['← →', 'Previous or next photo'],
         ['Enter', 'Open the photo or send what you typed'], ['Shift + click', 'Select a range of checkboxes'],
@@ -270,7 +281,11 @@ export function showKeys() {
         ['Esc', 'Cancel the current tool or go back'], ['?', 'Keyboard shortcuts']);
       const term = search.value.trim().toLowerCase();
       const found = keys.filter(([k, v]) => !term || (k + ' ' + v).toLowerCase().includes(term));
-      if (!found.length) { list.replaceChildren(el('span', null, 'No matching shortcuts.')); return; }
+      matches.textContent = !term ? '' : !found.length ? 'No matching shortcuts.'
+        : found.length===1 ? '1 match. '+found[0][1]+'. '+found[0][0]+'.'
+        : found.length+' matching shortcuts.';
+      matches.classList.toggle('sr-only', !!found.length);
+      list.hidden = !found.length;
       list.replaceChildren(...found.flatMap(([k, v]) => [el('kbd', null, k), el('span', null, v)]));
     }
     preset.addEventListener('change', () => {
@@ -280,7 +295,7 @@ export function showKeys() {
     });
     paint();
     body.append(el('section', null, el('label', { htmlFor: preset.id }, 'Shortcut preset'), preset,
-      el('small', null, 'Photo tools work after the edit opens. Fine-tune uses its own keys inside the editor.')), customize, search, list);
+      el('small', null, 'Photo tools work after the edit opens. Fine-tune uses its own keys inside the editor.')), customize, search, matches, list);
   });
 }
 const typing = e => e.target.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox');

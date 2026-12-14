@@ -1,8 +1,21 @@
 // The editor, history and exports share document pixels. Preview scaling only changes the canvas.
 export const modes = ['normal','multiply','screen','overlay','darken','lighten','difference'];
 export const limit = 24;
+const pixelLimit = 100000000;
 export const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 export const shown = layer => !!layer?.visible && layer.group?.visible !== false && layer.group?.parent?.visible !== false;
+
+// Save validates the original image on every layer, even when two layers
+// share a decoded image or the visible copy has been scaled down.
+export function remainingImagePixels(layers, images) {
+  let remaining=pixelLimit;
+  for (const l of layers) {
+    if (l.kind!=='image') continue;
+    const image=images.get(l.src);
+    remaining-=image.naturalWidth*image.naturalHeight;
+  }
+  return remaining;
+}
 
 // Some desktop windows can suspend animation frames while an export is running.
 // Draw the latest state once, even if the requested frame never arrives.
@@ -65,9 +78,23 @@ export function historyFor(layers) {
     },
     undo() { go(back, forward); },
     redo() { go(forward, back); },
+    pruneImages(images) {
+      if (!images.size) return;
+      const keep=new Set();
+      for (const state of [now,...back,...forward])
+        for (const layer of state.layers) if (layer.kind==='image') keep.add(layer.src);
+      for (const key of images.keys()) if (!keep.has(key)) images.delete(key);
+    },
     end() { lastBatch = null; },
     saved(layers) { saved = layers; lastBatch = null; },
   };
+}
+
+export function strokePressure(event,previous) {
+  if(event.pointerType!=='pen')return 1;
+  // Pen-up events arrive at zero pressure even when the last stroke was firm.
+  if(event.type==='pointerup' && !event.pressure && previous!=null)return previous;
+  return clamp(event.pressure,.05,1);
 }
 
 // Dabs are spaced by distance in layer coordinates, independent of event frequency.
@@ -299,8 +326,8 @@ export async function decode(src) {
 export function renderer(canvas, photo, width, height, images) {
   const ctx = canvas.getContext('2d');
   const tile = document.createElement('canvas'), c = tile.getContext('2d');
-  function raster(l, scale, clipBase=null) {
-    const rect = rectangle(l,content(c,l,images,false),width,height);
+  const bounds = l => rectangle(l,content(c,l,images,false),width,height);
+  function raster(l, scale, clipBase=null, rect=bounds(l)) {
     tile.width = Math.ceil(rect.width * scale);
     tile.height = Math.ceil(rect.height * scale);
     c.scale(scale,scale);
@@ -363,7 +390,7 @@ export function renderer(canvas, photo, width, height, images) {
   }
   return {
     frame(layers,id) {
-      return groupFrame(layers,id,l=>rectangle(l,content(c,l,images,false),width,height));
+      return groupFrame(layers,id,bounds);
     },
     handle(layer,x,y) {
       const {corners,knob}=handles(layer);
@@ -425,16 +452,22 @@ export function renderer(canvas, photo, width, height, images) {
       }
     },
     export(layers) {
-      let pixels = 0, bytes = 0;
+      let bytes = 0;
       try {
+        // Mirror _rasters before allocating any full-size canvas. Hidden layers
+        // also travel to the server. Use the exact clipped, padded rectangles.
+        const rects = layers.map(bounds);
+        const pixels = rects.reduce((n,r)=>n+r.width*r.height,0);
+        if (pixels > pixelLimit)
+          throw Error('Layers need '+pixels.toLocaleString()+' pixels. Reduce layer sizes or remove layers to fit 100 MP, including hidden layers.');
         return layers.map((l,i) => {
           const {name,opacity,blend,visible} = l;
-          const {x,y}=raster(l,1);
-          pixels += tile.width * tile.height;
+          const {x,y}=raster(l,1,null,rects[i]);
           const png = tile.toDataURL('image/png');
+          if (png === 'data:,') throw Error('Cannot render “'+name+'”. Reduce its size and try again.');
           bytes += png.length;
-          if (png === 'data:,' || pixels > 100000000 || bytes > 95*1024*1024)
-            throw Error('Layers are too large to export. Try a smaller image or fewer layers.');
+          if (bytes > 95*1024*1024)
+            throw Error('Encoded layers exceed 95 MiB. Reduce layer sizes or remove layers and try again.');
           return {name,opacity,blend,visible,x,y,png,group:l.group,clip:i>0 && !!l.clip};
         });
       } finally { tile.width = tile.height = 1; }

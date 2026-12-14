@@ -23,7 +23,21 @@ async function load(name) {
     assert.equal(layers[2].clip,true);
     assert.deepEqual(layers[2].rgba,[0,0,255,255]);
   }
-  const {modes,point,shape,maskSources}=await load('selections');
+  const {modes,point,shape,maskSources,maskKey}=await load('selections');
+  for(const [key,command] of Object.entries({w:'Pick',b:'Brush',e:'Erase',q:'Mask',x:'Swap',
+    m:'Rectangle',l:'Freehand','[':'Smaller',']':'Larger'})){
+    assert.equal(maskKey({key}),command);
+    for(const target of [{tagName:'INPUT',type:'text'},{tagName:'SELECT'},{isContentEditable:true}]){
+      assert.equal(maskKey({key,target}),undefined);
+    }
+    assert.equal(maskKey({key,isComposing:true}),undefined);
+  }
+  assert.equal(maskKey({key:'M',shiftKey:true}),'Ellipse');
+  assert.equal(maskKey({key:'L',shiftKey:true}),'Polygon');
+  assert.equal(maskKey({key:'I',shiftKey:true,metaKey:true}),'Invert');
+  assert.equal(maskKey({key:'Enter',ctrlKey:true}),'Apply');
+  assert.equal(maskKey({key:'Enter',ctrlKey:true,target:{tagName:'INPUT',type:'text'}}),undefined);
+  assert.equal(maskKey({key:'z',ctrlKey:true,shiftKey:true}),undefined);
   const donor={id:'a',asset:'unchanged',on:false}, current={id:'b',asset:'unchanged'};
   assert.deepEqual(maskSources([donor,current,{id:'draft'}],'b'),[donor]);
   assert.deepEqual(modes,{Replace:'copy',Add:'source-over',Subtract:'destination-out',Intersect:'destination-in'});
@@ -60,7 +74,34 @@ async function load(name) {
   const stamps=[];
   dabs({size:10,points:[[0,0],[2,0],[10,0]],dynamics:{spacing:50,pressure:[0,.2,1]}},(...d)=>stamps.push(d));
   assert.deepEqual(stamps,[[0,0,0],[5,0,.5],[10,0,1]]);
-  const {proposals,changesForVersion,numericDelta}=await load('review');
+  const {proposals,changesForVersion,numericDelta,persistVersions,referenceSummary,previewCache}=await load('review');
+  const original=[{name:'A'},{name:'B'}], file={versions:original};
+  await assert.rejects(persistVersions(file,[original[1]],async()=>false),/Could not save/);
+  assert.equal(file.versions,original,'failed removal restores every version');
+  await assert.rejects(persistVersions(file,[],async()=>{throw Error('disk');}),/disk/);
+  assert.equal(file.versions,original);
+  await persistVersions(file,[original[1]],async()=>true);
+  assert.deepEqual(file.versions,[{name:'B'}]);
+  const a={brightness:.5,contrast:.3,color:.2,warmth:.1};
+  assert.match(referenceSummary(a,{...a,brightness:.6,warmth:0}),/brighter, cooler/);
+  assert.match(referenceSummary(a,{...a,color:.20001}),/match at this precision/);
+  const controller=new AbortController();
+  let requests=0;
+  const preview=previewCache(async(path,body,{signal})=>{
+    assert.equal(path,'/preview');
+    assert.equal(signal,controller.signal);
+    assert(body.local_only && !body.allow_cloud && body.decider==='rules' && body.translator==='off');
+    if(++requests===1)throw Error('preview failed');
+    return requests;
+  },controller.signal);
+  await assert.rejects(preview({}),/preview failed/);
+  assert.deepEqual(await Promise.all([preview({}),preview({})]),[2,2]);
+  assert.deepEqual(await Promise.all([preview({new:true}),preview({new:true})]),[3,3]);
+  assert.equal(await preview({new:true}),3);
+  const late=preview({late:true});
+  controller.abort();
+  await assert.rejects(late,{name:'AbortError'});
+  await assert.rejects(preview({}),{name:'AbortError'});
   const defs=['exposure','contrast'].map(op=>({op,min:-2,max:2}));
   assert.deepEqual(proposals({exposure:1},{exposure:2,contrast:6},defs,{exposure:0}),
     [{op:'contrast',before:0,after:6,value:2}]);

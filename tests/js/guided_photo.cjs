@@ -594,6 +594,15 @@ async function check() {
     viewport.scrollLeft = 500;
     await load(640); await load(2560);
     assert.equal(viewport.scrollLeft, 500, 'a small interim preview preserves where the user panned');
+    await press('+',{ctrlKey:true,shiftKey:true});
+    assert.equal(canvas.style.width,'3840px');
+    assert.equal(viewport.scrollLeft,1000,'zoom around the same point of the source');
+    await press('-', {metaKey:true, target:{matches:()=>true,tagName:'INPUT',type:'text'}});
+    assert.equal(canvas.style.width,'3840px','typing does not zoom the image');
+    await press('h');assert.equal(canvas.style.width,'3840px','the Hand keeps the current magnification');
+    await press('-', {metaKey:true});
+    assert.equal(canvas.style.width,'2560px');
+    assert.equal(viewport.scrollLeft,500);
     await press('0', { metaKey: true });
     assert.equal(button('100%')['aria-pressed'], 'false');
     await press('h'); assert.equal(button('100%')['aria-pressed'], 'true');

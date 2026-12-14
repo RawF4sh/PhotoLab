@@ -159,10 +159,12 @@ export async function persistProject() {
   // Keep the last workspace snapshot when the caller starts opening another folder. A second
   // flush after state.dir changes must not replace it with the original load-time values.
   Object.assign(project, { folder: current.folder, files: current.files, last_index: current.last_index });
-  if (encoded === lastSaved && !manualMoves.size) return saving;
   const moves = new Map(manualMoves), confirmed = confirmedManual;
   // A request is captured before joining the queue: switching folders cannot redirect it.
   saving = saving.catch(() => {}).then(async () => {
+    // An earlier queued write may replace the previous disk state before we get here.
+    // Compare only after it settles, including when this edit restores that state.
+    if (dir === activeDir && encoded === lastSaved && !moves.size) return true;
     try {
       const expected = Object.fromEntries([...moves].filter(([path, desired]) => confirmed.get(path) !== desired)
         .map(([path]) => [path,confirmed.get(path)]));
@@ -171,9 +173,15 @@ export async function persistProject() {
         confirmed.set(path,desired);
         if (confirmed === confirmedManual && manualMoves.get(path) === desired) manualMoves.delete(path);
       }
-      if (dir === activeDir && seq === revision) { lastSaved = encoded; warned = false; emit(null, 'saved'); }
+      if (dir === activeDir) {
+        lastSaved = encoded;
+        warned = false;
+        if (seq === revision) emit(null, 'saved');
+      }
       return true;
     } catch (error) {
+      // A lost reply cannot tell us whether the server replaced the old file.
+      if (dir === activeDir) lastSaved = '';
       emit(null, 'error');
       if (!warned) { warned = true; toast('Your changes are still open, but the project could not be saved: ' + error.message); }
       return false;

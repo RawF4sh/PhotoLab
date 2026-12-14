@@ -117,30 +117,30 @@ scenes in the app. Two need the owner: installers, and a Style from your own edi
 | F87 | Refine edge | M | done locally. Non-destructive refinement and full-size ownership tests. [Spec](plans/F85-editor-roadmap.md) |
 | F88 | Drawing tools | M | done locally. Source-space outline drawing by pointer and keyboard. [Spec](plans/F85-editor-roadmap.md) |
 | F89 | Combinations | M | done locally. Add, subtract and intersect shapes, objects or saved masks. [Spec](plans/F85-editor-roadmap.md) |
-| F90 | Selection quality | M | checking. Edge fraction and overlap are geometric measures. Confidence calibration remains open. [Spec](plans/F85-editor-roadmap.md) |
+| F90 | Selection quality | M | checking. Edge check maps low-contrast crossings alongside match, area and overlap. Confidence calibration needs labels. [Spec](plans/F85-editor-roadmap.md) |
 | F91 | Shared workspace | L | built locally. Photo stays open while Artwork edits a local render. [Spec](plans/F85-editor-roadmap.md) |
 | F92 | Background update | L | done locally. Compare, keep, accept and restore backgrounds. [Spec](plans/F85-editor-roadmap.md) |
 | F93 | Panels | M | built locally. Adjust the inspector width, position and visibility. [Spec](plans/F85-editor-roadmap.md) |
 | F94 | Layouts | S | built locally. Three Photo layouts stored on this device. [Spec](plans/F85-editor-roadmap.md) |
-| F95 | Command palette | M | done locally. Search Photo commands with Cmd/Ctrl K. [Spec](plans/F85-editor-roadmap.md) |
-| F96 | Shortcuts | S | built locally. Import, export and reset nine optional tool keys. [Spec](plans/F85-editor-roadmap.md) |
-| F97 | Navigator | M | built locally. Navigator tracks zoom and scrolling. [Spec](plans/F85-editor-roadmap.md) |
+| F95 | Command palette | M | done locally. Search with Cmd/Ctrl K, toggle the edit stack and reach view actions from More on narrow screens. [Spec](plans/F85-editor-roadmap.md) |
+| F96 | Shortcuts | S | built locally. Nine remappable tool keys plus fixed Photo, mask and Artwork shortcuts. [Spec](plans/F85-editor-roadmap.md) |
+| F97 | Navigator | M | built locally. Centred zoom steps preserve the panned view across preview replacement and Focus. [Spec](plans/F85-editor-roadmap.md) |
 | F98 | Layer masks | M | done locally. Hide, reveal and disable artwork masks. [Spec](plans/F85-editor-roadmap.md) |
 | F99 | Clipping | M | built locally. Clipping chains and hidden bases covered. [Spec](plans/F85-editor-roadmap.md) |
 | F100 | Placed originals | M | built locally. Reuse the original placed image when scaling. [Spec](plans/F85-editor-roadmap.md) |
-| F101 | Brushes | M | checking. Dynamics and presets built. Physical pen feel needs hardware testing. [Spec](plans/F85-editor-roadmap.md) |
+| F101 | Brushes | M | checking. Emulated pen pressure, preset, undo and replay after reopening verified. Physical pen feel needs hardware testing. [Spec](plans/F85-editor-roadmap.md) |
 | F102 | Effects | M | built locally. Four editable layer effects. [Spec](plans/F85-editor-roadmap.md) |
 | F103 | Shapes and alignment | M | built locally. Vector primitives with centre alignment. [Spec](plans/F85-editor-roadmap.md) |
 | F104 | Type | M | built locally. Multiline type with tracking and line height. [Spec](plans/F85-editor-roadmap.md) |
 | F105 | Transforms | M | built locally. Axis scales, rotation and flips with undo. [Spec](plans/F85-editor-roadmap.md) |
-| F106 | Stack | M | built locally. Selection actions, locks, links and two folder levels. [Spec](plans/F85-editor-roadmap.md) |
-| F107 | PSD | L | checking. Python to browser PSD round trip covered. External editors unverified. [Spec](plans/F85-editor-roadmap.md) |
+| F106 | Stack | M | built locally. Find hidden or folded layers, manage two folder levels, link and lock. Moves keep linked positions within the save range. [Spec](plans/F85-editor-roadmap.md) |
+| F107 | PSD | L | verified for the supported sample. Photoshop 26.2 edited and reopened a five-layer RGB PSD. AutoEdit preserved the nested groups, clipping and visibility and matched the saved composite pixel for pixel. [Spec](plans/F85-editor-roadmap.md) |
 | F108 | Edit suggestions | M | done locally. Accept a local proposal as an undoable edit. [Spec](plans/F85-editor-roadmap.md) |
 | F109 | Locks | S | done locally. Hold a global value across reruns, including zero. [Spec](plans/F85-editor-roadmap.md) |
-| F110 | Reference analysis | M | built locally. Compare measured source previews. [Spec](plans/F85-editor-roadmap.md) |
+| F110 | Reference analysis | M | built locally. Describe differences in brightness, colour, contrast and warmth with values. [Spec](plans/F85-editor-roadmap.md) |
 | F111 | Instructions | M | built locally. Preview multiple instructions and report unsupported requests. [Spec](plans/F85-editor-roadmap.md) |
 | F112 | Consistency | S | built locally. Rank adjacent frames by exposure and colour differences. [Spec](plans/F85-editor-roadmap.md) |
-| F113 | Inspection | M | checking. Fine detail includes texture. Noise isolation and edge calibration remain open. [Spec](plans/F85-editor-roadmap.md) |
+| F113 | Inspection | M | checking. Original-size noise estimate, preview detail, clipping changes and low-contrast edge inspection. Field calibration pending. [Spec](plans/F85-editor-roadmap.md) |
 | F114 | Personal preferences | M | owner review. Approved examples are opt-in and stored locally. [Spec](plans/F85-editor-roadmap.md) |
 | F115 | Night workflow | S | owner review. Blind night previews available. Votes pending. [Spec](plans/F85-editor-roadmap.md) |
 | F116 | Culling | M | built locally. Stars, picks and colour labels. Synthetic metadata checks. [Spec](plans/F85-editor-roadmap.md) |
@@ -151,13 +151,13 @@ scenes in the app. Two need the owner: installers, and a Style from your own edi
 | F121 | Job history | M | done locally. Counts survive a server restart and require folder access. [Spec](plans/F85-editor-roadmap.md) |
 | F122 | Collections | S | built locally. Save filters in this browser. [Spec](plans/F85-editor-roadmap.md) |
 | F123 | Delivery | L | built locally. Separate delivery folders, variants and sidecars. [Spec](plans/F85-editor-roadmap.md) |
-| F124 | Versions | M | done locally. Compare and restore named Guided edits. [Spec](plans/F85-editor-roadmap.md) |
+| F124 | Versions | M | done locally. Compare, restore and remove Guided versions with rollback on failed saves. [Spec](plans/F85-editor-roadmap.md) |
 | F125 | Recovery | M | built locally. Recover completed draft writes after interrupted replacement. [Spec](plans/F85-editor-roadmap.md) |
-| F126 | Preview speed | M | checking. Short-lived review caching and stale-result guards. No speed claim. [Spec](plans/F85-editor-roadmap.md) |
-| F127 | Large documents | L | checking. Strip compositing tested. Peak memory at maximum size unverified. [Spec](plans/F85-editor-roadmap.md) |
-| F128 | Accessibility | M | checking. Keyboard and narrow layout coverage. Assistive technology review pending. [Spec](plans/F85-editor-roadmap.md) |
-| F129 | Error recovery | M | built locally. Independent delivery retries with updated counts. [Spec](plans/F85-editor-roadmap.md) |
-| F130 | Platform checks | L | checking. Local wheel and macOS window checked. Other platforms pending. [Spec](plans/F85-editor-roadmap.md) |
+| F126 | Preview speed | M | built locally. Repeated comparison reuses previews. Closed reviews cancel pending previews. [Spec](plans/F85-editor-roadmap.md) |
+| F127 | Large documents | L | done locally. Verified 24 layers on a 50 MP background, identical PSD bytes, early size checks and successful retry. [Spec](plans/F85-editor-roadmap.md) |
+| F128 | Accessibility | M | checking. Layer search, canvas focus, 320 px, macOS themes and native accessibility names checked. VoiceOver speech and navigation need confirmation. [Spec](plans/F85-editor-roadmap.md) |
+| F129 | Error recovery | M | built locally. Delivery retries, save rollback, queued restores and oversized Artwork recovery covered. [Spec](plans/F85-editor-roadmap.md) |
+| F130 | Platform checks | L | checking. Windows, Linux and macOS built and ran the frozen app at 490d618. The new test of the finished packages awaits a hosted run. [Spec](plans/F85-editor-roadmap.md) |
 
 Size: S is a few files and one short spec; M is a new op or module with its tests; L is a new
 subsystem. Status values: planned, spec, building, checking, done. Two more exist since the

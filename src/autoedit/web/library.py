@@ -11,7 +11,7 @@ import tempfile
 import numpy as np
 
 from .. import paths
-from . import projects, service
+from . import inspection, projects, service
 
 
 def _root(folder, profile):
@@ -41,7 +41,7 @@ def remember(job, profile):
 
 
 def measure(rgb):
-    """Report spatial detail as a noise proxy, explicitly including texture."""
+    """Report preview detail including texture, separately from native noise."""
     lum = rgb @ np.array([.2126, .7152, .0722], dtype=np.float32)
     delta = np.diff(lum, n=2, axis=1)
     # Spatial colour samples for ranking similar frames, never training labels.
@@ -92,9 +92,10 @@ def handle(action, payload, profile=None):
             service.check_image(file)
             if action == "measure":
                 image = service.load_image(file)
+                noise = inspection.noise_sample(image.rgb)
                 small = service.downscale_long_edge(image, 512)
                 del image
-                results.append({"file": file, **measure(small.rgb)})
+                results.append({"file": file, "noise": noise, **measure(small.rgb)})
             else:
                 stem = Path(file).stem
                 size += os.path.getsize(file)

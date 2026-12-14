@@ -170,7 +170,7 @@ export function createStudio({el, me, space, store, getPhoto, updatePhoto, openS
   }
   tool('add','Brush', () => me.select('isolate','add'), 'Add to a selected mask');
   tool('subtract','Erase', () => me.select('isolate','subtract'), 'Subtract from a selected mask');
-  tool('pan','Hand', () => { me.tools?.setMode('none'); zoom(true); u.frame.focus({preventScroll:true}); });
+  tool('pan','Hand', () => { me.tools?.setMode('none'); if(!me.zoom)zoom(true); u.frame.focus({preventScroll:true}); });
   tool('zoom','Zoom', () => zoom(!me.zoom));
   const origin = el('div', {class:'studio-origin'}, glyph(el,'lock'), 'Original', el('span', {class:'fine'}, 'Locked'));
   const modeButtons = {};
@@ -179,7 +179,7 @@ export function createStudio({el, me, space, store, getPhoto, updatePhoto, openS
     if (me.tools?.drawing || me.u.native.active || !alive()) return;
     if (me.narrow.matches && space.dataset.drawer === 'open') drawer(false);
     if (next === 'compare' && (!me.editing || u.split.disabled)) return;
-    if (next !== 'studio' && !saved) saved = {split:me.split, latch:me.latch, zoom:me.zoom, masks:me.masks,
+    if (next !== 'studio' && !saved) saved = {split:me.split, latch:me.latch, zoom:me.zoom, scale:me.previewScale, masks:me.masks,
       scroll:[u.canvas.scrollLeft,u.canvas.scrollTop], anchor:me.zoomAnchor && {...me.zoomAnchor}};
     const restore = next === 'studio' && saved;
     if (restore) {
@@ -194,7 +194,7 @@ export function createStudio({el, me, space, store, getPhoto, updatePhoto, openS
     show();
     if (restore) {
       saved = null;
-      zoom(restore.zoom); me.zoomAnchor = restore.anchor;
+      zoom(restore.zoom,restore.scale); me.zoomAnchor = restore.anchor;
       [u.canvas.scrollLeft,u.canvas.scrollTop] = restore.scroll;
     }
     (next === 'compare' ? u.splitControl : u.frame).focus({preventScroll:true});
@@ -208,7 +208,7 @@ export function createStudio({el, me, space, store, getPhoto, updatePhoto, openS
   space.dataset.studio = 'studio';
   const workspace = space.ownerDocument && arrangeWorkspace({el,btn,space,me,side,store,zoom,openSheet,
     controls:[...Object.values(modeButtons),artworkMode,...sections.map(id=>side.button(id)),...Object.values(toolButtons),
-      props,log,add,artwork,u.review,u.masks,u.split,u.orig,u.run,u.exportButton,u.undo,u.redo],
+      props,log,add,artwork,u.review,u.edited,u.masks,u.split,u.orig,u.zoom,u.run,u.exportButton,u.undo,u.redo],
     tabs,hist:hist.wrap,inspector,layers,history});
   let lastKey;
   function display() {
@@ -223,7 +223,7 @@ export function createStudio({el, me, space, store, getPhoto, updatePhoto, openS
       b.setAttribute('aria-pressed', String(id === 'zoom' ? me.zoom : id === 'pan' ? me.zoom && (!action || action === 'none') : action === id));
     }
     const titles = {add:'Brush · add', subtract:'Brush · subtract', mark:'Oval', neutral:'White balance', select:'Select region', crop:'Crop'};
-    hint.textContent = titles[action] || (me.zoom ? '100% preview' : 'Fit');
+    hint.textContent = titles[action] || (me.zoom ? Math.round(me.previewScale*100)+'% preview' : 'Fit');
   }
   function sync() {
     display();
@@ -385,7 +385,12 @@ function arrangeWorkspace({el,btn,space,me,side,store,zoom,openSheet,controls,ta
   const select=el('select',{'aria-label':'Workspace layout'},...presets.map(p=>el('option',{value:p},p)));
   const order=btn('Stack first',()=>{layout.first=!layout.first;apply();});
   const collapse=btn('Hide panels',()=>{layout.collapsed=!layout.collapsed;apply();});
-  const stack=btn('Hide stack',()=>{layout.hideStack=!layout.hideStack;apply();});
+  function toggleStack(){
+    if(layout.collapsed){layout.collapsed=false;layout.hideStack=false;}
+    else layout.hideStack=!layout.hideStack;
+    apply();
+  }
+  const stack=btn('Hide stack',toggleStack);
   const reset=btn('Restore default layout',()=>{layout={...defaults};apply();});
   const options=btn('Layout',()=>openSheet('Workspace layout',body=>{
     body.append(el('div',{class:'studio-options'},select,order,stack,collapse,reset,
@@ -432,7 +437,15 @@ function arrangeWorkspace({el,btn,space,me,side,store,zoom,openSheet,controls,ta
   const observer=new ResizeObserver(draw);observer.observe(canvas);
   const restore=btn('Show panels',()=>{layout.collapsed=false;apply();},{class:'studio-restore'});
   const find=btn('Commands',commands,{title:'Find commands (⌘/Ctrl K)','aria-keyshortcuts':'Meta+k Control+k',class:'studio-commands'});
-  toolbar.append(find,restore);
+  // Keep one row on a phone. Each entry uses the same live button as the desktop toolbar.
+  const more=btn('More',()=>openSheet('Photo actions',(body,close)=>{
+    const {edited,split,orig,masks,zoom:actual,full,review}=me.u;
+    const actions=[edited,split,orig,masks,actual,full,review,find].filter(b=>b && !b.closest('[hidden]'));
+    body.append(el('div',{class:'studio-results'},...actions.map(b=>btn(b.textContent,()=>{
+      close();b.click();
+    },{disabled:b.disabled,'aria-pressed':b.getAttribute('aria-pressed')}))));
+  }),{class:'studio-more','aria-haspopup':'dialog',title:'Photo actions'});
+  toolbar.append(find,restore,more);
   function apply(){
     if (!presets.includes(layout.preset)) layout={...defaults};
     select.value=layout.preset;
@@ -443,7 +456,7 @@ function arrangeWorkspace({el,btn,space,me,side,store,zoom,openSheet,controls,ta
     else space.style.removeProperty('--panel-w');
     handle.setAttribute('aria-valuenow',String(layout.width||Math.round(side.aside.offsetWidth)||320));
     order.textContent=layout.first?'Move stack below properties':'Move stack above properties';
-    stack.textContent=layout.hideStack?'Show edit stack':'Hide edit stack';
+    stack.textContent=layout.hideStack||layout.collapsed?'Show edit stack':'Hide edit stack';
     collapse.textContent=layout.collapsed?'Show inspector':'Hide inspector';
     restore.hidden=!layout.collapsed;
     const items=layout.first?[layers,inspector]:[inspector,layers];
@@ -468,9 +481,10 @@ function arrangeWorkspace({el,btn,space,me,side,store,zoom,openSheet,controls,ta
     e.preventDefault();e.stopPropagation();resize(side.aside.offsetWidth+(e.key==='ArrowLeft'?12:-12));
   };
   function commands(){
-    const items=controls.filter(b=>b && !b.hidden && !b.disabled && !b.closest('[hidden]')).map(b=>({
+    const items=[...controls,me.u.full].filter(b=>b && !b.hidden && !b.disabled && !b.closest('[hidden]')).map(b=>({
       name:b.getAttribute('aria-label')||b.textContent.trim(), execute:()=>b.click()}));
     items.push({name:'Workspace layout',execute:()=>options.click()},
+      {name:stack.textContent,execute:toggleStack},
       {name:layout.collapsed?'Show inspector':'Hide inspector',execute:()=>collapse.click()},
       ...presets.map(name=>({name:'Layout · '+name,execute:()=>preset(name)})));
     if(me.tools)items.push({name:'Select and mask',execute:()=>me.tools.editMask()});
@@ -494,5 +508,5 @@ function arrangeWorkspace({el,btn,space,me,side,store,zoom,openSheet,controls,ta
     });
   }
   apply();
-  return {commands, paint(image){source=image;draw();}, dispose(){observer.disconnect();canvas.removeEventListener('scroll',draw);}};
+  return {commands, toggleStack, paint(image){source=image;draw();}, dispose(){observer.disconnect();canvas.removeEventListener('scroll',draw);}};
 }

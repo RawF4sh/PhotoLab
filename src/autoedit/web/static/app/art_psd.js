@@ -113,7 +113,7 @@ function record(input) {
 
 function folders(records) {
   const stack=[];
-  let id=0;
+  let id=0, wrapped=0;
   for (const [index,r] of records.entries()) {
     if (r.divider===3) {
       check(stack.length<2,'Reduce PSD folders to two levels before placing.');
@@ -123,21 +123,33 @@ function folders(records) {
       check(first!=null && index>first,'Remove empty or incomplete PSD groups before placing.');
       const group={id:++id,name:r.name.trim()||'Group',visible:r.visible};
       const children=records.slice(first,index).filter(item=>!item.divider);
-      check(children.length && (!children.some(item=>item.group)||children.every(item=>item.group)),
-        'Place loose layers in their own nested group before importing.');
-      for (const child of children) child.group=child.group?{...child.group,parent:group}:group;
+      check(children.length);
+      const nested=children.some(item=>item.group);
+      // AutoEdit's parent folder contains groups. Wrap each uninterrupted run of
+      // loose layers separately to keep the PSD's stacking and clipping order.
+      let loose=null;
+      for (const child of children){
+        if(!nested)child.group=group;
+        else if(child.group){
+          loose=null;
+          child.group={...child.group,parent:group};
+        }else{
+          if(!loose)loose={id:++id,name:'Layers '+(++wrapped),visible:true,parent:group};
+          child.group=loose;
+        }
+      }
     }
   }
   check(!stack.length);
+  return wrapped;
 }
 
-export function readPlanes(bytes, available, onLayer) {
+export function readPlanes(bytes, available, onLayer, remaining=100000000) {
   const input=reader(bytes);
   check(input.key()==='8BPS' && input.short()===1,'Choose a version 1 PSD.');
   input.take(6);
   const channels=input.short(), h=input.size(), w=input.size();
   check([3,4].includes(channels) && input.short()===8 && input.short()===3,'Choose an 8-bit RGB PSD.');
-  let remaining=100000000;
   const dimensions=(x,y)=>check(x>0 && y>0 && Math.max(x,y)<=16384 && x*y<=50000000,
     'Choose PSD layers up to 50 megapixels each.');
   dimensions(w,h);
@@ -150,15 +162,21 @@ export function readPlanes(bytes, available, onLayer) {
   const records=count ? Array.from({length:count},()=>record(info)) :
     [{name:'Background',opacity:100,blend:'normal',visible:true,width:w,height:h,top:0,left:0}];
   check(records.filter(r=>!r.divider).length<=available,full);
-  folders(records);
+  const wrapped=folders(records);
+  // Check the whole stack before decoding or encoding even the first layer.
+  // Other placed originals in the destination already consume part of the limit.
+  for (const {divider,width,height} of records) {
+    if (divider) continue;
+    dimensions(width,height);
+    remaining-=width*height;
+    check(remaining>=0,'Placed images would exceed 100 MP. Remove a placed layer or choose a smaller PSD.');
+  }
   for (const r of records) {
     if (r.divider) {
       for (const channel of r.channels) info.take(channel.size);
       continue;
     }
     const {width,height}=r;
-    dimensions(width,height);
-    remaining-=width*height;check(remaining>=0,'Choose a smaller PSD.');
     const pixels=new Uint8ClampedArray(width*height*4);
     pixels.fill(255);
     if (count) {
@@ -173,14 +191,15 @@ export function readPlanes(bytes, available, onLayer) {
     }
     onLayer(r,pixels,w,h);
   }
+  return wrapped;
 }
 
-export async function readPSD(file, w, h, available) {
+export async function readPSD(file, w, h, available, remaining) {
   check(file.size<=192*1024*1024,'Place a PSD under 192 MB.');
   const result=[], canvas=document.createElement('canvas');
   let bytes=0;
   try {
-    readPlanes(new Uint8Array(await file.arrayBuffer()),available,(r,pixels,sw,sh)=>{
+    const wrapped=readPlanes(new Uint8Array(await file.arrayBuffer()),available,(r,pixels,sw,sh)=>{
       const scale=Math.min(1,w/sw,h/sh);
       canvas.width=r.width; canvas.height=r.height;
       canvas.getContext('2d').putImageData(new ImageData(pixels,r.width,r.height),0,0);
@@ -190,7 +209,7 @@ export async function readPSD(file, w, h, available) {
       result.push({kind:'image',src,width:Math.max(1,r.width*scale),angle:0,scale:1,
         x:w/2+(r.left+r.width/2-sw/2)*scale,y:h/2+(r.top+r.height/2-sh/2)*scale,
         name:r.name,opacity:r.opacity,blend:r.blend,visible:r.visible,...(r.clip?{clip:true}:{}),...(r.group?{group:r.group}:{})});
-    });
+    },remaining);
+    return {layers:result,wrapped};
   } finally {canvas.width=canvas.height=1;}
-  return result;
 }

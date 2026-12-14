@@ -15,35 +15,73 @@ export function changesForVersion(current, saved) {
 }
 export const numericDelta=(a,b)=>Number((b-a).toFixed(3));
 const keys=['brightness','contrast','color','warmth','highlights','shadows','detail'];
-const names=['Brightness','Contrast','Colour spread','Warmth (red − blue)','Clipped light channels','Clipped dark channels','Fine detail / noise'];
+const names=['Brightness','Contrast','Colour spread','Warmth (red − blue)','Clipped light channels','Clipped dark channels','Fine detail'];
 const local=options=>({...options,decider:'rules',allow_cloud:false,local_only:true,translator:'off',preview_edge:640});
 const signed=n=>(n>0?'+':'')+Number(n.toFixed(3));
 
+export function referenceSummary(a,b){
+  const labels=[['darker','brighter'],['lower contrast','higher contrast'],
+    ['less colour spread','more colour spread'],['cooler','warmer']];
+  const differences=labels.flatMap(([less,more],i)=>{
+    const delta=numericDelta(a[keys[i]],b[keys[i]]);
+    return delta>0?[more]:delta<0?[less]:[];
+  });
+  return differences.length?'Reference compared with this source · '+differences.join(', ')+'.':
+    'The first four measurements match at this precision.';
+}
+
+export async function persistVersions(file,next,persist){
+  const previous=file.versions;
+  file.versions=next;
+  try{
+    if(!await persist())throw Error('Could not save versions. Try again.');
+  }catch(e){
+    if(file.versions===next)file.versions=previous;
+    throw e;
+  }
+}
+
+// The cache belongs to a single open sheet. No version or image data survives closing.
+export function previewCache(api,signal){
+  const previews=new Map();
+  signal.addEventListener('abort',()=>previews.clear(),{once:true});
+  return async body=>{
+    signal.throwIfAborted();
+    const options=local(body),key=JSON.stringify(options);
+    if(!previews.has(key)){
+      if(previews.size>=3)previews.delete(previews.keys().next().value);
+      previews.set(key,api('/preview',options,{signal}));
+    }
+    const request=previews.get(key);
+    try{
+      const result=await request;
+      signal.throwIfAborted();
+      return result;
+    }catch(e){
+      if(previews.get(key)===request)previews.delete(key);
+      throw e;
+    }
+  };
+}
+
 export function review({el,api,openSheet,me,request,versionBody,alive,getPhotoValues,updatePhoto,state,persistProject,store}) {
   const {file}=me, path=file.path, own=()=>getPhotoValues(path), photo=own();
-  const answer=me.answer;
+  const signature=JSON.stringify(request());
+  const answer=me.answerKey===signature?me.answer:null;
   const sliders=answer?.editor?.sliders||[], plan=answer?.result?.global_settings||{};
   const button=(label,fn,attrs={})=>el('button',{type:'button',class:'line',...attrs,on:{click:fn}},label);
   const row=(...items)=>el('div',{class:'review-row'},...items);
   const section=(title,...items)=>el('section',{},el('h3',{},title),...items);
   const choose=(name,choices)=>el('select',{'aria-label':name},...choices.map(([value,label])=>el('option',{value},label)));
   const note=el('p',{role:'status',class:'fine'});
-  // Only reuse completed small previews from the current, short-lived review sheet.
-  const previews=new Map();
-  const render=async b=>{
-    const options=local(b), key=JSON.stringify(options);
-    if(previews.has(key)) return previews.get(key);
-    const response=await api('/preview',options);
-    if(previews.size>=3)previews.delete(previews.keys().next().value);
-    previews.set(key,response);return response;
-  };
-  const signature=JSON.stringify(request());
   const pic=(src,caption)=>el('figure',{},el('img',{src,alt:caption}),el('figcaption',{},caption));
   const gallery=(...pairs)=>el('div',{class:'review-pair'},pairs.map(([src,caption])=>pic(src,caption)));
   const proposed=el('div',{class:'review-proposals'});
   let busy=false;
   openSheet('Review and versions',(body,close)=>{
     body.classList.add('studio-review');
+    const controller=new AbortController(),render=previewCache(api,controller.signal);
+    body.closest('dialog').addEventListener('close',()=>controller.abort(),{once:true});
     const live=()=>alive() && body.isConnected && body.closest('dialog')?.open;
     const run=async(fn,progress='Rendering locally…')=>{
       if(busy)return;
@@ -84,6 +122,7 @@ export function review({el,api,openSheet,me,request,versionBody,alive,getPhotoVa
     }
     body.append(note);
     if (photo.manual) {note.textContent='Save Fine-tune through its own editor. Guided versions exclude Fine-tune data.';return;}
+    if(me.answer && !answer)note.textContent='The edit has changed. Reopen after the preview updates to review suggestions.';
     if (sliders.length) {
       const styles=me.styles||[];
       const style=choose('Suggestion style',styles.map(s=>[s.id,s.label]));
@@ -150,18 +189,24 @@ export function review({el,api,openSheet,me,request,versionBody,alive,getPhotoVa
     target.onchange=()=>measures.replaceChildren();
     const inspect=button('Measure',()=>run(async()=>{
       const files=[path,...(target.value?[target.value]:[])];
-      const {items}=await api('/library/measure',{dir:state.dir,files});
+      const {items}=await api('/library/measure',{dir:state.dir,files},{signal:controller.signal});
       if(target.value!==(files[1]||''))return 'Reference changed. Measure again.';
       const error=items.find(i=>i.error);if(error)throw Error(error.error);
       const [a,b]=items;
-      measures.replaceChildren(...keys.map((k,i)=>row(el('span',{},names[i]),
+      const noise=item=>item.noise?item.noise.levels.toFixed(2)+' levels · '+item.noise.patches+' patches':'No suitable patches';
+      measures.replaceChildren(...(b?[el('p',{},referenceSummary(a,b))]:[]),
+        ...keys.map((k,i)=>row(el('span',{},names[i]),
         el('span',{class:'mono'},a[k].toFixed(3)+(b?' → '+b[k].toFixed(3)+' ('+signed(numericDelta(a[k],b[k]))+')':'')))),
-        el('p',{class:'fine'},'Source previews at 512 px. Fine detail includes texture and noise. Warmth is relative.'),
+        el('p',{class:'fine'},'Source previews up to 512 px. Fine detail includes texture and noise. Warmth is relative.'),
+        row(el('span',{},'Estimated noise'),el('span',{class:'mono'},noise(a))),
+        ...(b?[row(el('span',{},'Reference noise'),el('span',{class:'mono'},noise(b)))]:[]),
+        el('p',{class:'fine'},'Luminance variation in smooth patches at original size, on a 0–255 scale. Texture and compression can affect this estimate.'),
         ...['rgb_highlight_clip_any','rgb_shadow_clip_any','mean_chroma','warmth'].flatMap((key,i)=>{
           const original=answer?.result?.global_stats?.[key],edited=answer?.result?.post_edit_stats?.[key];
           if(!Number.isFinite(original)||!Number.isFinite(edited))return [];
           return [row(['Source → edit · high clipping','Source → edit · low clipping','Source → edit · chroma','Source → edit · warmth'][i],
-            el('span',{class:'mono'},original.toFixed(3)+' → '+edited.toFixed(3)))];
+            el('span',{class:'mono'},original.toFixed(3)+' → '+edited.toFixed(3))),
+            ...(i<2 && edited>original?[el('p',{class:'fine'},'More '+(i?'shadow':'highlight')+' clipping after editing. Check detail at 100%.')]:[])];
         }),
         ...(answer?.result?.warnings||[]).map(w=>el('p',{},w)),
         ...(answer?.objects||[]).filter(o=>o.found===false).map(o=>el('p',{class:'fine'},o.name+' · no editable region')));
@@ -182,19 +227,18 @@ export function review({el,api,openSheet,me,request,versionBody,alive,getPhotoVa
           compare.replaceChildren(gallery([a.after,'Current'],[b.after,v.name]),
             button('Restore '+v.name,()=>update(changesForVersion(own(),v.values)),{class:'primary'}));
         })),button('Remove',()=>run(async()=>{
-          file.versions.splice(i,1);compare.replaceChildren();versions();
-          if(!await persistProject())throw Error('Could not save the project.');
+          await persistVersions(file,file.versions.filter(item=>item!==v),persistProject);
+          compare.replaceChildren();versions();
         },'Saving…')))));
     }
     versions();
     const name=el('input',{type:'text',maxLength:60,placeholder:'Version name','aria-label':'Version name'});
     const save=button('Save version',()=>run(async()=>{
       const label=name.value.trim();if(!label)throw Error('Enter a version name.');
-      const items=file.versions||=[];
+      const items=file.versions||[];
       if(items.length>=20 || items.some(v=>v.name===label))throw Error('Choose a new name or remove a version. Limit 20.');
-      items.push({name:label,values:own()});versions();
-      if(!await persistProject()){items.pop();versions();throw Error('Could not save this version.');}
-      name.value='';return 'Saved '+label;
+      await persistVersions(file,[...items,{name:label,values:own()}],persistProject);
+      versions();if(name.value.trim()===label)name.value='';return 'Saved '+label;
     },'Saving…'));
     const recover=button('Check interrupted save',()=>run(async()=>{
       const {project}=await api('/library/recovery',{dir:state.dir});

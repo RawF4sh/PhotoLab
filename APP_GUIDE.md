@@ -592,6 +592,11 @@ After **Run AI Edit**, use the **Edit stack** below Properties.
 
 ##### Artwork on a finished photo
 
+From **Studio**, choose **Artwork** to work on a local render. Compare the current edit
+with the saved background before changing it. **Keep saved** leaves the existing background
+in place. **Update background** keeps layer positions, so check them if you changed the crop.
+An earlier background reopens the layers saved with that version.
+
 Choose **Artwork…** in the Edit stack or **Export… → Export and open Artwork**.
 If you already have a current export, choose **Open Artwork**. The finished AI or Fine-tune
 photo becomes a locked background. The canvas shows a local preview up to 2048 pixels across
@@ -607,9 +612,17 @@ An artwork copy uses the full export dimensions. No additional AI pass is requir
   choose Normal, Multiply, Screen, Overlay, Darken, Lighten or Difference. **Move** drags the
   selection. **Transform** resizes from a corner and rotates from the round handle. Shift snaps
   rotation to 15° increments. **Apply** records one change. **Cancel** leaves the layer as it was.
+- **Find layer or group** searches layer names, layer types and folder names, including hidden
+  layers and folded groups. The number beside the field shows layers used out of 24, then the
+  match count as you type. Press Enter for the first match or use ↑ and ↓ to choose another.
+  Selecting a match opens its group and returns focus to the canvas. Hidden layers stay hidden.
+- Tick layer rows to **Link**, **Unlink**, **Lock** or **Unlock** them together. Dragging or
+  nudging a linked layer moves the other unlocked members by the same distance. If one would
+  go beyond the document's position range, make a smaller move or unlink it first.
 - To move a title and subtitle together, select one and Shift-click the other. Name the group
   and choose **Create group**. The folder button also lets you pick the top and bottom layers.
-  Everything between them stays in its original order. Groups cannot contain other groups.
+  Everything between them stays in its original order. Select the group and choose **Nest in
+  new folder** to add a parent. **Remove parent folder** keeps its child groups.
 - Select the folder row to move, transform, duplicate, reorder or delete all its layers.
   Transform uses the centre of the visible bounds and moves the hidden layers too. The arrow
   folds the list. The folder eye hides the contents and remembers each layer's visibility.
@@ -627,17 +640,28 @@ An artwork copy uses the full export dimensions. No additional AI pass is requir
   pixels. PSD keeps groups and hidden layers and turns each title into a raster layer. Both use 8-bit
   sRGB. The selection outline and handles stay out of the file. Save separately to edit text later.
 
-Artwork supports up to 24 layers, 50 megapixels and 16,384 pixels per side. A saved document
-can contain up to 64 MB including encoded images. PSD placement reads 8-bit RGB v1 pixel layers
-using raw or RLE compression. Use one level of Pass Through groups at 100% opacity. Flatten
-nested groups and convert effects, masks, type and smart objects to ordinary pixel layers in
-the source editor first. A placed PSD includes its background as an image layer.
+Artwork supports up to 24 layers on a background of up to 50 megapixels and 16,384 pixels per
+side. A saved document can contain up to 64 MiB including encoded images. Each copy of a placed
+image counts at its original resolution towards a combined 100 MP. To fit more, place smaller
+source files. Scaling a placed layer leaves its original intact.
+
+Export has a separate 100 MP limit for the combined layer rectangles inside the canvas,
+including effect margins and hidden layers. Resize or remove layers to reduce this total.
+An export error leaves your edits open. You can still **Save** the editable document.
+
+PSD placement accepts files up to 192 MiB and reads 8-bit RGB v1 pixel layers
+using raw or RLE compression. Use up to two levels of Pass Through groups at 100% opacity.
+When a folder contains both loose layers and groups, AutoEdit puts each adjacent set of
+loose layers in its own subgroup, preserving their order. Convert effects, masks, type and
+smart objects to ordinary pixel layers before placing. A placed PSD includes its background.
 Use sRGB inputs for predictable colour. Very large layers may exceed the device's canvas limits.
 
 | In Artwork | Action |
 |---|---|
 | V, T, P | Move, add type, place a file |
 | B, E, [ and ] | Brush, erase, change brush size |
+| Shift + [ or ] | Change paint or mask brush hardness by ten percentage points |
+| Ctrl/Cmd + Alt/Option + G | Clip to the layer below or release clipping |
 | I, Alt + click with Brush | Sample a colour |
 | D, X | Reset to black and white, swap colours |
 | H, Space + drag | Hand, temporarily pan |
@@ -645,12 +669,14 @@ Use sRGB inputs for predictable colour. Very large layers may exceed the device'
 | Ctrl/Cmd + T, Enter, Escape | Transform, apply, cancel |
 | Arrows, Shift + arrows | Nudge 1 or 10 pixels |
 | Ctrl/Cmd + J, Ctrl/Cmd + Shift + N, Delete | Duplicate, add a paint layer, delete |
+| Ctrl/Cmd + F | Find a layer from the canvas. Press Esc to cancel the search |
 | Ctrl/Cmd + G, Ctrl/Cmd + Shift + G | Group adjacent layers, ungroup |
 | Alt/Option + [ or ] | Select the row below or above, skipping folded layers |
 | Alt/Option + comma or period | Select the bottom or top row |
 | Ctrl/Cmd + [ or ] | Lower or raise a layer or group |
 | Ctrl/Cmd + Shift + [ or ] | Send to back or front within the current group or stack |
 | Ctrl/Cmd + 0, 1, + or − | Fit, 100%, zoom in or out |
+| Z | Switch between Fit and 100% |
 | Ctrl/Cmd + H | Toggle selection edges |
 | Ctrl/Cmd + Z, Ctrl/Cmd + Shift + Z | Undo or redo |
 | Ctrl/Cmd + S, Ctrl/Cmd + Shift + S | Save artwork or export a copy |
@@ -667,6 +693,10 @@ queue opens on its edit; the status line gives the reason. Another photo opens o
 arrival: **Run AI Edit** does, so browsing sends nothing, and Regions, Light, Crop, Looks, Explain and
 Ask Gemini wait for it.
 
+On a narrow screen **More** opens the photo actions, including comparison views, zoom
+and **Review and versions**. **Panels** opens the inspector. Press **Ctrl/Cmd + K** to
+search commands in either shortcut preset.
+
 Press **?** outside a text field or choose **Settings → Keyboard shortcuts…** to switch
 presets. **AutoEdit** keeps the original keys. **Photoshop-style** applies in this browser or
 desktop profile. It leaves Fine-tune's embedded editor with its own keys. Search by action or
@@ -680,8 +710,11 @@ the letters in this table. The choice stays in this profile.
 | Ctrl/Cmd + S, Ctrl/Cmd + Shift + S | Save the project, open the Export sheet |
 | F, Escape | Toggle Focus, leave the inspection view or close an open panel |
 | Ctrl/Cmd + Shift + N | New adjustment layer. Use **+ Adjust** if the browser reserves the keys |
+| Ctrl/Cmd + Shift + R | Open Select and mask |
+| F7 | Show or hide the edit stack |
 | Z, Ctrl/Cmd + 0, Ctrl/Cmd + 1 | Toggle zoom, fit the view, show the preview at 100% |
-| H, Space + drag | Pan at 100%, temporarily pan with the zoomed photo focused |
+| Ctrl/Cmd + plus or minus | Zoom in or out around the visible centre |
+| H, Space + drag | Pan at the current zoom, temporarily pan with the zoomed photo focused |
 | Backslash, Q | Toggle the original, toggle the masks |
 | C, W | Draw a crop, select a region in the photo |
 | B, E | Add to or subtract from a selected mask |
@@ -690,6 +723,26 @@ the letters in this table. The choice stays in this profile.
 | Ctrl/Cmd + Z, Ctrl/Cmd + Shift + Z | Undo, redo |
 
 Use **Run AI Edit** to start editing an original. Choosing a preset leaves the current edit alone.
+
+**Regions → Select and mask** works on the original frame. Choose a numbered object
+or draw a selection. **Edge check** outlines it in cyan. Amber marks spots where the
+brightness changes no more than a typical step between adjacent preview pixels. A
+low-contrast edge can still be correct. **Apply masks** makes one undoable change.
+
+| With the selection canvas focused | Action |
+|---|---|
+| W, B, E | Pick, brush to add, brush to subtract |
+| M, Shift + M | Rectangle, ellipse |
+| L, Shift + L | Freehand, polygon |
+| X, Q, [ and ] | Switch add and subtract, toggle mask view, resize the brush |
+| Arrow keys, Space, Enter | Move, mark a point, finish a shape |
+| Ctrl/Cmd + Shift + I, Ctrl/Cmd + Z, Ctrl/Cmd + Enter | Invert, undo a stroke, apply masks |
+
+**Review and versions → Measure** compares this photo with an optional reference.
+Read each row from this source to the reference. Edit comparisons are labelled separately.
+Fine detail includes texture in the preview. Estimated noise uses smooth areas at the
+original size and reports luminance variation in levels on a 0–255 scale. Compression
+and repeated patterns can affect the estimate. These readings do not change edits.
 
 - A quick preview arrives first, followed by a sharp one (up to 2560 pixels). Above the photo choose
   **Edited**, **Before / after** (drag across the image or use the divider's arrow keys; Home and

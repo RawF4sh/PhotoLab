@@ -7,7 +7,7 @@ from PIL import Image, ImageFilter
 
 from ..concepts import meta_for
 from ..segment import refine, selections as masks
-from . import service
+from . import inspection, service
 
 
 def _decode(data, size):
@@ -84,5 +84,9 @@ def handle(action, payload, configs_dir=None, profile=None):
             return {"asset": masks.save(profile, token, mask)}
         edge = masks.edge_options(payload.get("edge"))
         refined = np.asarray(masks.refined(mask, edge))
-        return {"alpha": service._png_alpha(refined), "area": float(refined.mean() / 255)}
+        result = {"alpha": service._png_alpha(refined), "area": float(refined.mean() / 255)}
+        if payload.get("inspect") is True:
+            result["boundary"], low = inspection.boundary(proxy.rgb, refined)
+            result["low"] = service._png_alpha(low)
+        return result
     raise ValueError("Unknown selection action")

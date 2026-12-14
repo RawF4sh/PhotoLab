@@ -143,6 +143,7 @@ async function once(kind) {   // cancel obsolete client work; never paint a resp
   // `same` is the request without its framing: M, the grey picker and Crop change only the view.
   const same = kind === 'edit' ? JSON.stringify(previewBody()) : key;
   const got = j => {
+    if(kind==='edit')me.answerKey=same;
     SHOW[kind](j); f.painted = key;
     me.u.localLine.hidden = !(cloud || (j.result?.adjustments || []).some(a => a.via));
     if (kind === 'edit') manualControls(j.editor && j.editor.sliders);
@@ -231,7 +232,7 @@ function fit() {
     if (canvas.scrollWidth > canvas.clientWidth) anchor.x = (canvas.scrollLeft + canvas.clientWidth / 2) / canvas.scrollWidth;
     if (canvas.scrollHeight > canvas.clientHeight) anchor.y = (canvas.scrollTop + canvas.clientHeight / 2) / canvas.scrollHeight;
   }
-  const s = v.zoom ? 1 : Math.min((canvas.clientWidth - 32) / w, (canvas.clientHeight - 32) / h);
+  const s = v.zoom ? v.previewScale : Math.min((canvas.clientWidth - 32) / w, (canvas.clientHeight - 32) / h);
   canvas.classList.toggle('zoomed', v.zoom);
   frame.style.width = Math.max(1, Math.floor(w * s)) + 'px'; frame.style.height = Math.max(1, Math.floor(h * s)) + 'px';
   if (anchor) {
@@ -239,10 +240,19 @@ function fit() {
     canvas.scrollTop = canvas.scrollHeight * anchor.y - canvas.clientHeight / 2;
   }
 }
-function setZoom(on) {
-  if (v.zoom === on) return;
-  v.zoomAnchor = on ? { x: .5, y: .5 } : null;
-  v.zoom = on; v.u.zoom.setAttribute('aria-pressed', String(on)); fit(); v.studio?.display();
+function setZoom(on,scale=1) {
+  if (v.zoom === on && (!on || v.previewScale===scale)) return;
+  if(v.zoom!==on)v.zoomAnchor = on ? { x: .5, y: .5 } : null;
+  v.zoom = on; v.previewScale=scale;
+  v.u.zoom.setAttribute('aria-pressed', String(on && scale===1)); fit(); v.studio?.display();
+}
+function stepZoom(direction){
+  const {after,canvas}=v.u;
+  if(!after.naturalWidth || !after.naturalHeight)return;
+  const ratio=v.zoom?v.previewScale:Math.min((canvas.clientWidth-32)/after.naturalWidth,(canvas.clientHeight-32)/after.naturalHeight);
+  const stops=[.03125,.0625,.125,.167,.25,.333,.5,.667,1,1.5,2,3,4,6,8,12,16];
+  const next=direction>0?stops.find(s=>s>ratio):stops.reverse().find(s=>s<ratio);
+  if(next)setZoom(true,next);
 }
 function setPan(on) {
   v.space = on;
@@ -1280,7 +1290,7 @@ function howPanel() {
       u.nextStep = button('Next step', () => chooseStep(v.step + 1), { class: 'line', disabled: true })),
     u.yoursTitle = el('h3', null, 'Yours'), u.hChanges,
     button('Try it yourself', () => { setView('try'); u.tryTitle.focus(); }, { class: 'line' }),
-    u.review = ratings());
+    u.ratings = ratings());
 }
 function tryPanel() {
   const u = v.u;
@@ -1336,7 +1346,7 @@ function compareTools() {
   u.orig = button('Original', toggleOriginal, { 'aria-pressed': 'false' });
   u.views = el('div', { class: 'editor-views', role: 'group', 'aria-label': 'View', hidden: true }, u.edited, u.split, u.orig);
   u.masks = button('Masks', toggleMasks, { class: 'line', hidden: true, 'aria-pressed': 'false' });
-  u.zoom = button('100%', () => setZoom(!v.zoom),
+  u.zoom = button('100%', () => setZoom(!v.zoom || v.previewScale!==1),
     { class: 'line', 'aria-pressed': 'false', title: 'Inspect preview pixels. Drag to pan, or use the scrollbars.' });
   return u.toolbar = el('div', { class: 'editor-compare' }, u.views, u.masks, u.zoom);
 }
@@ -1370,6 +1380,20 @@ function photoKey(e) {
     return true;
   }
   if (isTyping(e.target) || v.u.native.active || v.leavingManual || v.tools?.drawing) return false;
+  if(mod && ['+','=','-'].includes(key)){
+    e.preventDefault();stepZoom(key==='-'?-1:1);return true;
+  }
+  if(mod && e.shiftKey && key==='r' && !v.studio.inspecting){
+    e.preventDefault();
+    if(!e.repeat){
+      if(v.tools)v.tools.editMask();
+      else toast('Run AI Edit first to select a mask.');
+    }
+    return true;
+  }
+  if(!mod && !e.shiftKey && key==='f7' && v.studio.workspace && !v.studio.inspecting){
+    e.preventDefault();if(!e.repeat)v.studio.workspace.toggleStack();return true;
+  }
   if (mod && e.shiftKey && key === 'n') {
     e.preventDefault();
     if (!e.repeat && !v.studio.inspecting) v.studio.layer();
@@ -1400,7 +1424,7 @@ function photoKey(e) {
   if (e.repeat && key !== '[' && key !== ']') return true;
   if (tool === 'zoom') setZoom(!v.zoom);
   else if (tool === 'pan') {
-    v.tools?.setMode('none'); setZoom(true); v.u.frame.focus({ preventScroll: true });
+    v.tools?.setMode('none'); if(!v.zoom)setZoom(true); v.u.frame.focus({ preventScroll: true });
   } else if (!v.editing) {
     toast('Run AI Edit first to use this tool.');
   } else if (key === '\\') toggleOriginal();
@@ -1502,7 +1526,7 @@ export const screen = {
     }
     u.applyStyle = applyStyle;
     u.style.addEventListener('change', () => { me.stylePicked = true; if (me.editing) applyStyle(); });
-    u.run = button('Run AI Edit', () => { me.ran = true; u.run.hidden = me.editing; applyStyle(); }, {class:'primary'});
+    u.run = button('Run AI Edit', () => { me.ran = true; u.run.hidden = me.editing; applyStyle(); }, {class:'primary studio-run'});
     u.strengthSlot = el('div');   // filled with the rest of the edit
     u.aiActions = el('div', {class:'panel'}, el('div', {class:'field'}, el('label',{htmlFor:'photo-local-style'},'Style'), u.style),
       u.strengthSlot, u.sceneField, u.run);
@@ -1748,8 +1772,8 @@ export const screen = {
         el('p', { class: 'fine' }, 'Models only choose slider values. The same safety checks apply to what they choose.'));
       u.editSlot.append(u.panels.edit);
       under.prepend(me.tools.sourceNote);
-      const full = me.tools.detailButton(); full.textContent = 'Full resolution…';
-      u.toolbar.append(full);
+      u.full = me.tools.detailButton(); u.full.textContent = 'Full resolution…';
+      u.toolbar.append(u.full);
       u.run.hidden = true; u.views.hidden = u.masks.hidden = under.hidden = false;
       keyHints();
       drawChips(); showing(); paintNeutral(); copyState(); syncEditControls(); me.tools.sync(); paintStrip();
@@ -1788,7 +1812,7 @@ export const screen = {
       if (was !== now) { me.ran = false; if (me.editing) u.run.hidden = true; }
       const same = key === me.settingsKey; me.settingsKey = key;
       if (!me.editing) { setThumbs(); return; }
-      u.review.hidden = !store.get('labels', false);
+      u.ratings.hidden = !store.get('labels', false);
       me.tools.sync();
       if (same) return;
       syncEditControls(); paintNeutral(); copyState(); schedulePreview();
@@ -1831,7 +1855,8 @@ export const screen = {
   },
   key(e) {
     if (!v || !v.u.say || e.isComposing || e.defaultPrevented) return false;
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase()==='k' && v.studio.workspace) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !isTyping(e.target) && !v.u.native.active &&
+        !v.leavingManual && !v.tools?.drawing && e.key.toLowerCase()==='k' && v.studio.workspace) {
       e.preventDefault(); if (!e.repeat) v.studio.workspace.commands(); return true;
     }
     if (e.key === 'Escape' && v.studio.escape()) { e.preventDefault(); return true; }

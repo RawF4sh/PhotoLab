@@ -6,19 +6,20 @@ const vm = require('node:vm');
 
 const source = '/photos/example.png';
 const stored = new Map();
-async function launch() {
+async function launch({beforeWrite=()=>{},toast=assert.fail}={}) {
   const state = { dir: '', files: [{ path: source, checked: true }], settings: {} };
   const context = vm.createContext({
     location: { hash: '#/photo/0' }, window: { addEventListener() {} }, setTimeout, clearTimeout,
   });
   async function api(url, payload) {
     if (url === '/project' && payload) {
+      beforeWrite();
       stored.set(payload.dir, JSON.stringify(payload.project)); return { saved: true };
     }
     const dir = new URL(url, 'http://localhost').searchParams.get('dir');
     return { project: stored.has(dir) ? JSON.parse(stored.get(dir)) : null };
   }
-  const main = { api, state, toast: assert.fail, el() {}, nice: x => x };
+  const main = { api, state, toast, el() {}, nice: x => x };
   const mods = new Map([['./main.js', new vm.SyntheticModule(Object.keys(main), function () {
     for (const [key, value] of Object.entries(main)) this.setExport(key, value);
   }, { context })]]);
@@ -117,5 +118,26 @@ async function launch() {
   assert.deepEqual([...reopenedReview.project.getPhoto(path).base.wb], [1,2]);
   reopenedReview.project.undoPhoto(path);
   assert.equal(reopenedReview.project.getPhoto(path).base.auto_shoot.scene, 'mist');
+  await reopenedReview.project.persistProject();
+
+  // Save a removed version, then immediately put it back before the queued write begins.
+  let fail=false;
+  const test=await launch({beforeWrite(){if(fail)throw Error('disk full');},toast:()=>{}});
+  const versions=[{name:'First',values:{}}];
+  test.file.versions=versions;
+  assert(await test.project.persistProject());
+  test.file.versions=[];
+  const removing=test.project.persistProject();
+  test.file.versions=versions;
+  const restoring=test.project.persistProject();
+  assert(await removing && await restoring);
+  assert.deepEqual(JSON.parse(stored.get('/photos')).files[source].versions,versions,
+    'the newest save wins even when it matches the previous disk state');
+  fail=true;
+  test.file.versions=[];
+  assert.equal(await test.project.persistProject(),false);
+  fail=false;
+  test.file.versions=versions;
+  assert(await test.project.persistProject(),'a rolled back save must not block leaving the project');
   console.log('Named suggestions, selective acceptance, limits, persistence and undo passed.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
