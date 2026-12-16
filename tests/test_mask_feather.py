@@ -44,14 +44,9 @@ def test_build_alpha_no_guide_is_unchanged_behavior():
 
 # --- F136: the adaptive feather (a run setting that is off) ---------------------------------------
 
-import hashlib
-
 from autoedit.edit import mask as _mask
 
 _ADAPTIVE = {"wide": 0.03, "edge_lo": 0.015, "edge_hi": 0.05, "near": 2.0, "blend": 2.0}
-# SHA-256 of today's build_alpha bytes (recorded before the change) on _fixed(), float32 C order
-_TODAY_GUIDED = "b805b7ac228b14de05e505b19fcfbe7ee8853e0e02274aadc5e0d5f10b31e5cd"
-_TODAY_PLAIN = "64a5c2a6ad3dee168acefcfe0a652ddc8c446fcf0121a82105e54cafaeac6980"
 
 
 def _fixed():
@@ -65,20 +60,24 @@ def _fixed():
     return proxy, guide
 
 
-def _sha(a):
-    return hashlib.sha256(np.ascontiguousarray(a, dtype=np.float32).tobytes()).hexdigest()
+def _same(a, b):
+    """Byte for byte. Compared within one run: a stored hash would pin numpy's and Pillow's float
+    results, which differ between builds (CI failed on every platform with hashes recorded on macOS).
+    The off path against the code before F136 is proven by the export pins (ticket 33, ticket 56)."""
+    return a.dtype == b.dtype == np.float32 and a.shape == b.shape and a.tobytes() == b.tobytes()
 
 
 def test_adaptive_off_is_todays_alpha_to_the_byte():
     proxy, guide = _fixed()
     plain = build_alpha(proxy, (144, 192), 0.03)
-    assert _sha(plain) == _TODAY_PLAIN
-    for kw in ({}, {"adaptive": None}, {"adaptive": {**_ADAPTIVE, "wide": 0}}):
-        got = build_alpha(proxy, (144, 192), 0.03, guide=guide, **kw)
-        assert got.dtype == np.float32 and _sha(got) == _TODAY_GUIDED
-        assert _sha(build_alpha(proxy, (144, 192), 0.03, **kw)) == _TODAY_PLAIN   # no guide: the Gaussian feather
+    guided = build_alpha(proxy, (144, 192), 0.03, guide=guide)
+    for kw in ({"adaptive": None}, {"adaptive": {**_ADAPTIVE, "wide": 0}}):
+        assert _same(build_alpha(proxy, (144, 192), 0.03, guide=guide, **kw), guided)
+        assert _same(build_alpha(proxy, (144, 192), 0.03, **kw), plain)   # no guide: the Gaussian feather
     # no guide: the setting changes nothing either
-    assert _sha(build_alpha(proxy, (144, 192), 0.03, adaptive=_ADAPTIVE)) == _TODAY_PLAIN
+    assert _same(build_alpha(proxy, (144, 192), 0.03, adaptive=_ADAPTIVE), plain)
+    # with a guide it does change the alpha (else the checks above prove nothing)
+    assert not _same(build_alpha(proxy, (144, 192), 0.03, guide=guide, adaptive=_ADAPTIVE), guided)
 
 
 def test_adaptive_stays_narrow_on_an_edge_of_the_photo():
