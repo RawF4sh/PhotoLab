@@ -116,6 +116,7 @@ class RunConfig(BaseModel):
     light_shaping: bool = False  # a soft warm glow where the sun is (F18); off → the sun glow move does not exist
     snap_edges: bool = False  # region masks that stop just short of the frame edge are extended to it (F39); off → masks as segmented
     denoise: bool = False  # noise reduction (F7); off → the rule set is not loaded and the op is dropped after decide
+    gentle_nights: bool = False  # F71 trial, independent of F31 and the review thresholds
     night_sky: bool = False  # night sky tools (F31): night frames take the night rules; off → the rule set is not loaded and the ops are dropped after decide
     grain: float | None = Field(default=None, ge=0.0, le=100.0)  # film grain on the written picture (F23); None = the look's own, 0 = none
     grain_size: float = Field(default=1.0, ge=0.5, le=4.0)  # one grain clump in two-thousandths of the export's long edge
@@ -131,6 +132,8 @@ class RunConfig(BaseModel):
     # Saved visual edits (F55), hidden from the general settings form. Offsets themselves are
     # photo Adjustments; these names/masks/framing make replay use the same regions and frame.
     selected_regions: list[str] = Field(default_factory=list)
+    control_locks: dict[str, float] = Field(default_factory=dict)
+    mask_layers: list[dict] = Field(default_factory=list)
     mask_refinements: dict[str, list[dict]] = Field(default_factory=dict)
     photo_geometry: dict | None = None
     # A watermark (F48): set only by an export preset (exports.toml); drawn on the export alone,
@@ -260,6 +263,20 @@ class RunConfig(BaseModel):
         from .segment.refine import names
         return names(value)
 
+    @field_validator("control_locks", mode="before")
+    @classmethod
+    def _check_locks(cls, value):
+        from . import lessons, paths, teach
+        table = teach.sliders(lessons.load(paths.config_path("lessons.toml", packaged_fallback=True)))
+        teach.check_try({"sliders": value}, table)
+        return value  # A zero here explicitly locks the control at neutral.
+
+    @field_validator("mask_layers", mode="before")
+    @classmethod
+    def _check_mask_layers(cls, value):
+        from .segment.selections import check
+        return check(value)
+
     @field_validator("mask_refinements", mode="before")
     @classmethod
     def _check_mask_refinements(cls, value):
@@ -350,6 +367,7 @@ class GlobalStatsModel(BaseModel):
     # Explicit availability separates an older/hand-built zero-filled model from a newly computed
     # photo whose measured percentile/detail can legitimately be exactly zero (e.g. clipped black).
     pro_stats_valid: float = 0.0
+    after_dark: float = 0.0  # F71. One only when the optional treatment applies.
     # Pro-tone signals (0.0 defaults preserve older sidecar validation; rules gate on
     # `pro_stats_valid`, never on the measured value itself):
     veil: float = 0.0         # TRUE atmospheric haze (bright+smooth+desat+not-white) — unlike

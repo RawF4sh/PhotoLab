@@ -22,6 +22,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parent / "build" / "installer"
 HELD = OUT / "held"                     # files made for the build: constraints, notices, icons
+FONTS = HERE.parent / "src/autoedit/web/static/app/fonts_license.txt"
 NAME = "AutoEdit"
 BUNDLE_ID = "io.github.rawf4sh.autoedit"   # the owner's decision D6 (2026-12-09): permanent once a build is out
 SYSTEM = {"darwin": "macos-arm64", "win32": "windows-x64"}.get(sys.platform, "linux-x86_64")
@@ -132,6 +133,7 @@ def notices(dists) -> str:
         for f in dist.files or ():
             if ".dist-info/" in str(f).replace("\\", "/") and re.match(r"(LICEN[CS]E|COPYING|NOTICE)", f.name, re.I):
                 out.append(f"--- {f.name}\n" + dist.locate_file(f).read_text(encoding="utf-8", errors="replace"))
+    out.append(f"\n{'=' * 78}\n" + FONTS.read_text(encoding="utf-8"))
     return "".join(out)
 
 
@@ -208,7 +210,8 @@ def wrap() -> int:
         subprocess.run([os.environ["APPIMAGETOOL"], "--runtime-file", os.environ["APPIMAGE_RUNTIME"], str(appdir), str(out)],
                        env={**os.environ, "ARCH": "x86_64", "APPIMAGE_EXTRACT_AND_RUN": "1"}, check=True)
     digest = hashlib.sha256(out.read_bytes()).hexdigest()
-    out.with_name(out.name + ".sha256").write_text(f"{digest}  {out.name}\n", encoding="utf-8")
+    # LF on Windows too: with CR LF, sha256sum -c and shasum -c look for a file whose name ends in CR
+    out.with_name(out.name + ".sha256").write_text(f"{digest}  {out.name}\n", encoding="utf-8", newline="\n")
     print(f"{out.name}  {out.stat().st_size / 1e6:.1f} MB  sha256 {digest}")
     return 0
 

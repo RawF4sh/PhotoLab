@@ -231,7 +231,7 @@ def _check_photo_options(value, srcs, opts, configs_dir, profile, table=None):
         raise ValueError("photo_options must be an object with at most 10000 photos")
     known = {os.path.abspath(s) for s in srcs}
     allowed = {"style", "scene", "look", "intensity", "neutral", "reference", "reference_strength", "photo_settings", "photo_base", "hide", "hide_method",
-               "region_settings", "mask_refinements", "photo_geometry", "local_only", "edit_steps"}
+               "region_settings", "mask_refinements", "mask_layers", "control_locks", "photo_geometry", "local_only", "edit_steps"}
     checked, change_notes = {}, {}
     for path, req in value.items():
         if not isinstance(path, str) or os.path.abspath(path) not in known:
@@ -404,8 +404,11 @@ def _save_record(job: Job) -> None:
                 pass
 
 
-def _end_record(job: Job) -> None:
+def _end_record(job: Job, profile=None) -> None:
     """A batch that ends or is stopped leaves no record; one that ends with an error keeps it."""
+    # A counts-only receipt also works for AI jobs, whose requests are never persisted.
+    from .library import remember
+    remember(job, profile)
     if job.status == "error":
         _save_record(job)
     elif job.status in ("done", "cancelled"):
@@ -591,13 +594,13 @@ def _run(job: Job, configs_dir, profile=None, ai=None) -> None:
         for i, item in enumerate(job.items):
             if job.cancelled:
                 job.status = "cancelled"
-                _end_record(job)
+                _end_record(job, profile)
                 return
             while job.paused and not job.cancelled:
                 time.sleep(0.15)
             if job.cancelled:
                 job.status = "cancelled"
-                _end_record(job)
+                _end_record(job, profile)
                 return
             job.cur = i
             if _kept(item):              # exported before a restart (F74)
@@ -628,7 +631,7 @@ def _run(job: Job, configs_dir, profile=None, ai=None) -> None:
                     opts, ai_status, ai_reason, ai_notes = ai.refine(item.src, preview, table, configs_dir, profile)
                     if job.cancelled:
                         item.status, job.status = "waiting", "cancelled"
-                        _end_record(job)
+                        _end_record(job, profile)
                         return
                 photo_adjs += settings_adjustments(opts.get("photo_settings"))
                 region_offsets = opts.get("region_settings") or {}
@@ -648,10 +651,10 @@ def _run(job: Job, configs_dir, profile=None, ai=None) -> None:
                     decision = f"used the local edit. {ai_reason}" if ai_status == "fallback" else ai_status
                     ai_notes.insert(0, f"Gemini ({ai.style}): {decision}")
                     result.audit["gemini_edit"] = {"style": ai.style, "status": ai_status}
-                image_out, sidecar = emit.output_paths(
+                image_out, sidecar = emit.single_output_paths(
                     job.out_dir, item.src, cfg_i.out_format, taken, name=cfg_i.out_name,
                     subdir=cfg_i.out_subdir, fields={"style": cfg_i.style, "n": i + 1},
-                    sources=sources)
+                    sources=sources, skip_unowned=True)
                 change_notes = [*(job.photo_change_notes or {}).get(key, job.default_change_notes), *ai_notes]
                 result.notes.extend(change_notes)
                 item.auto_shoot = photo_base.shoot_receipt(result)
@@ -683,13 +686,13 @@ def _run(job: Job, configs_dir, profile=None, ai=None) -> None:
             job.avg_ms = sum(durs) / len(durs)
             _save_record(job)
         job.status = "done"
-        _end_record(job)
+        _end_record(job, profile)
     except Exception as e:               # model load / config error → fail the whole job
         job.status = "error"
         for it in job.items:
             if it.status in ("waiting", "editing"):
                 it.status, it.error = "failed", str(e)
-        _end_record(job)
+        _end_record(job, profile)
 
 
 def get(job_id: str) -> Job | None:

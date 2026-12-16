@@ -5,12 +5,13 @@ thresholds are data, [night_sky] in rules.toml."""
 from __future__ import annotations
 
 import dataclasses
+import math
 
 import numpy as np
 
 from .concepts import meta_for
 from .edit import build_alpha, ops
-from .imageio import Image, luma
+from .imageio import Image, luma, srgb_to_linear
 
 OPS = ("hot_pixels", "sky_gradient", "denoise_stars", "sharpen_stars")
 
@@ -20,6 +21,19 @@ RANGES = {"max_median": (0.0, 1.0), "min_iso": (0, 1_000_000), "tile": (0.005, 0
           "min_share": (0.05, 1.0), "degree": (1, 4), "clip": (1.0, 10.0), "level": (0, 100)}
 
 _LUMA = np.array([0.2126, 0.7152, 0.0722])
+
+
+# F71 uses exposure metadata and frame luminance. F31 instead needs high ISO.
+AFTER_DARK_DEFAULTS = {"max_light_ev": 2.0, "max_top": .10, "deep_light_ev": -6.0}
+AFTER_DARK_RANGES = {"max_light_ev": (-10, 8), "max_top": (0, .5), "deep_light_ev": (-20, 0)}
+
+
+def is_after_dark(g, exif, cfg) -> bool:
+    ev = (exif or {}).get("capture_ev100")
+    if ev is None or not math.isfinite(ev) or not g.pro_stats_valid:
+        return False
+    light = ev + math.log2(max(float(srgb_to_linear(np.float32(g.lum_p50))), 1e-7) / .18)
+    return light <= cfg["deep_light_ev"] or (light <= cfg["max_light_ev"] and g.band_top_p50 <= cfg["max_top"])
 
 
 def is_night(g, cfg) -> bool:

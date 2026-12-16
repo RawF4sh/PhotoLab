@@ -12,7 +12,7 @@ from . import aesthetic_jobs, curate_jobs, jobs, service, tools_jobs
 
 
 # F49: the minimal interface loads its own module files, never inline code.
-APP_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+APP_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "
            "connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 
@@ -52,6 +52,15 @@ def create_app(configs_dir: str | None = None, local_only: bool = True, profile:
             origin = request.headers.get("origin")
             if origin and urlparse(origin).hostname not in _LOCAL_HOSTS:
                 return JSONResponse(status_code=403, content={"error": "cross-origin request blocked", "code": "forbidden"})
+            if request.url.path.startswith("/api/v1/selections/"):
+                length = request.headers.get("content-length", "")
+                if not re.fullmatch(r"[0-9]{1,9}", length) or int(length) > 8_100_000:
+                    return _err(413, "too_large", "Reduce the mask size and try again.")
+            if request.url.path.startswith("/api/v1/artwork/"):
+                from .artwork import MAX_REQUEST
+                length = request.headers.get("content-length", "")
+                if not re.fullmatch(r"[0-9]{1,9}", length) or int(length) > MAX_REQUEST:
+                    return _err(413, "too_large", "Reduce the artwork size and try again (96 MB limit).")
         return await call_next(request)
 
     def _err(status: int, code: str, message: str) -> JSONResponse:
@@ -102,11 +111,16 @@ def create_app(configs_dir: str | None = None, local_only: bool = True, profile:
 
     @app.get("/app/{name}", include_in_schema=False)
     def app_file(name: str):
-        if (not re.fullmatch(r"[a-z][a-z0-9_]*\.(js|css)", name)
+        if (not re.fullmatch(r"[a-z][a-z0-9_]*\.(js|css|woff2)", name)
                 or not os.path.isfile(os.path.join(static_dir, "app", name))):
             return _err(404, "not_found", name)
-        kind = "text/javascript" if name.endswith(".js") else "text/css"
-        return Response(_page(os.path.join("app", name)), media_type=kind + "; charset=utf-8",
+        if name.endswith(".woff2"):
+            with open(os.path.join(static_dir, "app", name), "rb") as fh:
+                body, kind = fh.read(), "font/woff2"
+        else:
+            body = _page(os.path.join("app", name))
+            kind = ("text/javascript" if name.endswith(".js") else "text/css") + "; charset=utf-8"
+        return Response(body, media_type=kind,
                         headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"})
 
     @api.get("/local-styles")
@@ -205,6 +219,21 @@ def create_app(configs_dir: str | None = None, local_only: bool = True, profile:
             service.approve_root(folder)
             return {"dir": folder}
         return guard(go)
+
+    @api.post("/library/{action}")
+    def library_action(action: str, payload: dict = Body(...)):
+        from . import library
+        return guard(lambda: library.handle(action, payload, profile))
+
+    @api.post("/selections/{action}")
+    def selection_document(action: str, payload: dict = Body(...)):
+        from . import selections
+        return guard(lambda: selections.handle(action, payload, configs_dir, profile))
+
+    @api.post("/artwork/{action}")
+    def artwork_document(action: str, payload: dict = Body(...)):
+        from . import artwork
+        return guard(lambda: artwork.handle(action, payload, profile, configs_dir))
 
     @api.get("/thumb")
     def thumb(path: str, px: int = 360):

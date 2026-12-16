@@ -1,7 +1,9 @@
 """HEIC/HEIF/AVIF input: extensions, lazy plugin registration, clear error without the plugin."""
 
 import contextlib
+import importlib.util
 import io
+import json
 import os
 import sys
 import types
@@ -39,8 +41,7 @@ def test_legacy_camera_raws_are_openable_in_the_picker_and_batch(tmp_path):
 
 def test_avif_roundtrip(tmp_path):
     if not features.check("avif"):
-        print("skipped: this Pillow has no AVIF support")
-        return
+        pytest.skip("this Pillow has no AVIF support")
     src = _img()
     d = tmp_path / "in"
     d.mkdir()
@@ -107,17 +108,28 @@ def test_heif_without_the_package_says_what_to_install(tmp_path):
 
 
 def test_real_heic_decode(tmp_path):
-    try:
-        import pillow_heif
-    except Exception:
-        print("skipped: pillow-heif is not installed")
-        return
-    pillow_heif.register_heif_opener()
+    if importlib.util.find_spec("pillow_heif") is None:
+        pytest.skip("pillow-heif is not installed")
+    import pillow_heif
+
+    # Encode without registering a Pillow reader on behalf of the application.
     src = _img()
-    p = str(tmp_path / "a.heic")
-    src.save(p, quality=90)
-    img = imageio.load_image(p)
-    assert (img.width, img.height) == src.size
+    d, out = tmp_path / "in", tmp_path / "out"
+    d.mkdir()
+    pillow_heif.from_pillow(src).save(str(d / "a.heic"), quality=90)
+    (d / "b.HEIF").write_bytes((d / "a.heic").read_bytes())
+    for p in d.iterdir():
+        img = imageio.load_image(str(p))
+        assert (img.width, img.height) == src.size
+        assert abs(img.rgb.mean() * 255 - np.asarray(src).mean()) < 3
+    res = batch.run(RunConfig(backend="stub"), str(d), str(out))
+    assert res["processed"] == 2 and res["failed"] == 0
+    for stem in ("a", "b"):
+        with PILImage.open(out / (stem + ".jpg")) as exported:
+            assert exported.size == src.size
+            exported.load()
+        sidecar = json.loads((out / (stem + ".autoedit.json")).read_text(encoding="utf-8"))
+        assert sidecar["audit"]["run_config"]["backend"] == "stub"
 
 
 def test_doctor_reports_the_formats():

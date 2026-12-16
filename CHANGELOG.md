@@ -3,6 +3,160 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project uses [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Artwork** opens on a current AI or Fine-tune export. Compose editable type, paint and
+  placed images, sample colours, resize and rotate layers, and use seven blend modes. Save
+  locally, export a PNG or layered 8-bit PSD, and place compatible RGB PSD pixel layers.
+- **Layer groups** keep related artwork together. Move, scale, rotate, duplicate or hide a
+  group in one step. Navigate the stack with the keyboard. Compatible PSD files retain
+  a single level of Pass Through folders. Drag layers between folders or use the Group field.
+- **Regions** explains missing masks using the active score and area limits. A repeated search
+  reuses the selected result without writing an empty adjustment into the project.
+
+- Search the keyboard reference, reassign nine tool letters, check for conflicts or reset the
+  Photoshop-style preset. X switches between Brush and Erase. Ctrl/Cmd+D clears the selection.
+- **Tools → Your style → Check pairs** counts candidates before loading a model or saving a Style.
+  It reports the minimum still needed. Saving checks the actual scenes and alignment.
+- Photo opens in **Studio**. A tool rail, a local RGB histogram, **Properties**, **History**
+  and an edit stack surround the picture. **Compare** and **Focus** temporarily hide the panels.
+  The Photoshop-style preset adds F for Focus and Ctrl/Cmd+Shift+N for a new adjustment layer.
+- Add, rename, disable or delete adjustment layers for a whole photo or a detected region.
+  Correct a selection with Brush and Erase, or ignore and restore the mask. The same changes
+  follow the photo through project save, preview, Folder and export.
+- **Gentler night shadows** is an optional trial under Image quality and `--gentle-nights`.
+  It starts off and preserves the existing review checks.
+
+- Choose **Settings → Keyboard shortcuts…** or press **?** for a Photoshop-style preset.
+  The new keys select regions, adjust mask brushes, crop, zoom and pan. Ctrl/Cmd+S saves the
+  project and Ctrl/Cmd+Shift+S opens Export. AutoEdit's original keys remain the default.
+
+### Changed
+
+- The interface is set in **Instrument Sans**, its numbers and file names in **Geist Mono**. Both
+  ship inside the app (and the installers' notices) under the SIL Open Font License 1.1; nothing is
+  loaded from the network, and the system fonts remain the fallback.
+- **Edit a folder automatically…** is a sheet on Projects, not a screen: it starts on the open
+  folder, lists every original and runs the same local-only job. **Folder** follows the run, also
+  after a reload, and shows its results; a photo opened afterwards starts from the run's style. The
+  Automatic edit result screen and the `#/automatic` and `#/edit/N` addresses are gone (they lead to
+  Projects and Photo). In the default preset Ctrl/Cmd+O opens a folder. The app has three levels, **Projects**,
+  **Folder** and **Photo**.
+- On Projects, a card from before this version shows only **Open project**, card buttons name their
+  folder to a screen reader, and card pictures are asked for again after a restart.
+- One start screen, **Projects**, replaces the two-choice start, the Guided workspace start and the
+  Photo editor start. A card per recent folder shows pictures, counts and scenes, with **Open
+  project**, **Continue with** the last photo and **Show folder**; beside them are the three ways in
+  and what this computer has ready. Esc from Folder goes to Projects. Opening a companion JPEG of a
+  RAW pair gives it its own tile from any way in. The old `#/workspace` and `#/editor` addresses
+  lead to Projects.
+- On Folder, the panel on the right holds the folder's settings, the ticked photos or the one photo
+  you selected. A click now selects a tile; a second click opens it, and Esc clears the selection.
+  The photo form shows its scene and confidence, **Set scene**, why it looks like this, the regions
+  found with brightness before and after, and the photo's own choices. The folder form gained
+  **Style** and **Consistency**. **Set scene** moved from above the grid into the panel, and the
+  scene line moved off the tiles. `GET /api/v1/why` also returns `confidence`, `regions` and
+  `missing`.
+- On Folder, each photo is shown whole with its name under it, and only a photo that needs review,
+  failed or is being edited has a mark. Above the grid are **Tick all in view**, the chips **All**,
+  **Needs review** and **Failed**, **Find by what is in the photos** (moved from the top bar),
+  **Original | Edited** and **Review next**. A new folder starts with no photo ticked (a saved one
+  with all ticked opens with none) and **Edit N photos** then takes all of them; applying or planning
+  recipes still needs ticks. The status line moved to the bottom and gained **Show exports** and the
+  time a run took. The "Start with one photo" strip is gone.
+- Photo follows Settings from every way in. If cloud refine is on, a photo opened through **Photo
+  editor** now sends the thumbnail and numbers on **Run AI Edit**, each change, **Explain** (or a
+  click on a step; one more call), the first uncropped view of a cropped or rotated photo (one more
+  call) and export; before, it stayed on the computer. Typed sentences the built-in reader cannot
+  read go to the cloud sentence reader when Settings says so. An export is a fresh cloud decision and
+  may differ from the preview, and **Copy to similar** is refused after it. Arriving on a photo or
+  turning cloud refine on sends nothing, other changes of view send nothing, an unticked **Allow
+  cloud refine** keeps Photo and Folder's **Edit N photos** local even when the server's environment
+  allows the cloud, an export waits for **Run AI Edit** as the preview does, and Looks pictures and
+  practice always use this computer's rules. The default settings are still local.
+- On Photo, **Looks** has three tabs. **Looks** draws the six-per-page gallery in the panel (the
+  look picker sheet is gone), with **Surprise me**, **Use for all N photos**, the folder's intent,
+  palette, grain and LUT rows, and the look files. **Styles** has the Styles, the strength, **Match
+  a reference** and your saved Styles. **Recipes** shows the recipes themselves; **Save as recipe…**
+  opens it.
+- On Photo, **Fine-tune** shows LightCraft in a bay with a dashed edge, with its version, one way
+  out (**Done, back to AutoEdit**) and, while it opens, this photo's stages and its limits. Its
+  setup page uses the app's dark colours and says "Fine-tune" instead of "Photo editor". The notice
+  in AI Edit reads **View with Fine-tune**. Loading, saving, export and undo are unchanged.
+- On Photo, **Explain** is one form from every way in: the recorded steps with how far each moved
+  the picture and what was held back, your changes, and **Try it yourself**. A new edit strip under
+  the photo shows a bar per step, **Yours · N**, Fine-tune and whether the export is current;
+  **Link original** moved there. The Good / Not good buttons moved to Explain and gained tags. The
+  engine and its pixels are unchanged.
+- On Photo, **Regions** shows what was found where it is: the selected region stays lit and outlined
+  while the rest dims, each region has a pin on the photo and a row with its colour and coverage, and
+  a name that was not found reads "not in this photo". The selected region shows its brightness
+  before and after and what AutoEdit did there. **Show all** matches **Masks**. With the stub finder
+  there is a **Set up object selection** button. What is found and how brushes work are unchanged.
+- On Photo, AI Edit, Light, Crop and Ask Gemini are plain sections. AI Edit has the strength, the
+  **Look** and one **Your changes** list, where each typed sentence shows what it became. Light lists
+  **What AutoEdit set**. **Ask for suggestions** stays off until you allow it and there is a key.
+- On Photo, **Export…** first opens a sheet: what will be exported, **Export as**, where it goes and
+  whether the last export is current, then **Export**. Ctrl/Cmd + S exports at once in the AutoEdit preset.
+- Guided photo and Photo editor are one **Photo** workspace: a tool rail (AI Edit, Regions, Light,
+  Crop, Looks, Fine-tune, Explain, Ask Gemini), the views **Edited**, **Before / after** and
+  **Original** with **Masks**, **100%** and **Full resolution…** above the photo, **Say what to
+  change** and **Mark** below it, and the filmstrip always shown. **Undo**, **Redo** and
+  **Export…** are in the top bar. "Adjust" is now Fine-tune, "Isolate" Regions, "Learn" Explain,
+  "Local style" Style, and "Save this photo" Export….
+- A photo with an edit of its own opens on it; with cloud refine on it waits for **Run AI Edit**,
+  so browsing sends nothing. **Run AI Edit** no longer pins the folder's style on
+  the photo, and does not mark an exported photo as changed. Fine-tune entered from a showing edit
+  starts from that edit.
+- Every screen has the same top bar: where you are, **Folder | Photo** (back to the photo that was
+  open last), the screen's own controls, a pill that says edits run on this computer (or **Cloud
+  refine on**, which opens Settings), **Share**, **Tools** and Settings. The start screen now has
+  Settings. Share and Tools show once a folder is open. In a narrow window the bar stays one row and
+  shows symbols in place of some words.
+- The dark theme takes the Safelight colours: graphite surfaces, an amber accent and a darker top
+  bar. The light theme looks as before.
+- The accent colour now marks only what you set, your changes and the main action; pressed buttons,
+  current tabs and links are grey. Status marks differ by shape as well as colour, each region mask
+  has its own colour, and your ovals and chips carry the accent.
+- Settings has **Photo surround** (Theme, Mid grey, Dark) in place of the "Dark surround" tick box,
+  and **Show setting descriptions** is remembered.
+
+### Fixed
+
+- Artwork can draw the photo and later edits even when a desktop window stops delivering
+  animation frames. Closing the editor cancels pending redraws.
+- Reloading Folder in the same tab restores the completed run's counts and **Show exports**.
+  A fresh app session still requires access to the folder.
+- Your style skips disabled, zero-strength and cancelled adjustments and counts mask corrections.
+  A file cannot serve as its own finished version.
+- The reveal evaluation page keeps imported ticks and shows disputes for candidate terms.
+  Scoring includes only successful or reusable measurements for the requested files.
+- At 100%, Photo keeps the area you were inspecting when the sharper preview arrives.
+- Brush size shows the actual starting value of the slider.
+- After a reload, **Show export** and the **Edited** grid keep the last export in a preset
+  subfolder even when an older JPEG is still in **AutoEdit Exports**. Missing files and
+  older copies no longer read as current.
+- On Windows, two render workers can no longer overwrite each other's line in the edit history.
+- **Edit N photos** keeps a companion JPEG's earlier export and sidecar when editing its RAW
+  into the same folder. Each source gets its own file name.
+- **Finish it** can retry a photo after a batch stops between writing the image and its notes.
+  Folder keeps the existing image and saves the retry under the next free name.
+- Folder no longer shows a green **Done** message when a batch has failed photos. If all
+  photos fail, the status line says **No photos exported**.
+- Changing **Export as** in Folder no longer leaves a hidden companion JPEG's old export
+  marked as current when you reopen it.
+- When SAM 3 finds none of the requested objects, Regions suggests trying another name or
+  drawing an oval. Setup advice stays with the demo finder.
+- A region pin stays inside the selection even when several separate objects share one mask.
+- Opening a paired JPEG no longer gives it the RAW's export, or vice versa. Reopening a project
+  after **Edit N photos** brings back the finished counts and **Show exports** in the same session.
+- The automatic folder sheet becomes available again when a pending batch cannot start or finishes.
+- Gemini's connection timeout stays within its budget even when two clock readings are identical.
+- The Windows installer's `.sha256` ends its line in LF, as the other two do, so `sha256sum -c`
+  and `shasum -c` read it on every system. Python wrote it with CR LF on Windows.
+
 ## [0.3.0] — 2026-12-09
 
 The first release, on the GitHub release page: the wheel, and an unsigned installer for
@@ -202,8 +356,7 @@ changes, further down, ship here too.
   an installer for Windows, an AppImage for Linux. `installer/` holds the launcher, the
   PyInstaller spec file, the build script and the Windows installer's script, and
   `.github/workflows/installers.yml` builds and checks the three on a pull request that touches
-  them, or when started by hand. No build has been made yet: the build tool is not installed
-  here and the job has not run. Releases do not carry installers yet, and they are unsigned.
+  them, or when started by hand. They are unsigned.
 - In an installer build, **Install** under Settings › Object selection setup adds SAM 3's packages
   with the pip its Python ships, from the Python package index, into a folder of its own in your
   cache (`.cache/autoedit/packages` in your home folder).

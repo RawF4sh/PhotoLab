@@ -36,11 +36,11 @@ def test_manual_state_rebuild_cas_undo_redo_and_automatic_skip(tmp_path):
     saved = projects.load(folder, profile)
     assert saved["photos"][path]["history"] == [{}]
     assert projects.manual_sources(folder, profile) == {str(Path(path).resolve())}
-    with pytest.raises(ValueError, match="Finish in Photo editor"):
+    with pytest.raises(ValueError, match="Finish in Photo to"):
         service.run_one(path, str(tmp_path / "out"), {"backend": "stub"}, profile=profile)
     cfg = service.make_cfg({"backend": "stub"}, paths.configs_dir(), profile)
     result = batch.run(cfg, folder, str(tmp_path / "out"), consistent=False, workers=1)
-    assert result["processed"] == 0 and "Finish in Photo editor" in str(result["failures"])
+    assert result["processed"] == 0 and "Finish in Photo to" in str(result["failures"])
     undo = copy.deepcopy(saved)
     undo["photos"][path] = {"future": [{"manual": pointer}]}
     projects.save(folder, undo, profile, manual_expected={path: pointer["sha256"]})
@@ -152,7 +152,7 @@ def test_a_lost_manual_file_is_removed_once_and_the_photo_works_again(tmp_path):
     folder = str(Path(path).parent)
     pointer = manual_stage.save(path, _stage(3), "cached-1", None, profile)["manual"]
     out = str(tmp_path / "out")
-    with pytest.raises(ValueError, match="Finish in Photo editor"):
+    with pytest.raises(ValueError, match="Finish in Photo to"):
         service.run_one(path, out, {"backend": "stub"}, profile=profile)
     next(Path(profile).rglob(pointer["sha256"] + ".json")).unlink()
     lost = manual_stage.load(path, profile)
@@ -180,7 +180,7 @@ def test_a_command_line_rerender_cannot_drop_a_manual_stage(tmp_path):
     first = service.run_one(path, str(tmp_path / "out"), {"backend": "stub"}, paths.configs_dir(), profile)
     exported = Path(first["image_out"]).read_bytes()
     manual_stage.save(path, _stage(3), "cached-1", None, profile, baseline={"light": {"exposure": 0}})
-    with pytest.raises(ValueError, match="Finish in Photo editor"):
+    with pytest.raises(ValueError, match="Finish in Photo to"):
         adjust.rerender(first["sidecar"], sets=["global.exposure=0.1"], source=path, profile=profile)
     assert Path(first["image_out"]).read_bytes() == exported
     assert adjust.rerender(first["sidecar"], sets=["global.exposure=0.1"], source=path, profile=profile, apply=False)

@@ -25,6 +25,7 @@ class Element {
   }
   get textContent() { return this.children.map(c => typeof c === 'object' ? c.textContent : String(c)).join(''); }
   set textContent(value) { this.replaceChildren(value); }
+  get options() { return this.children; }
   get isConnected() { return this.tagName === 'BODY' || !!this.parentNode?.isConnected; }
   addEventListener(event, fn) { this.events[event] = fn; }
   setAttribute(key, value) { this[key] = value; }
@@ -41,8 +42,8 @@ class Element {
   }
 }
 
-async function fixture() {
-  const events = {}, session = {};
+async function fixture({ hash = '#/start', session = {}, gone = false, ended = false, listed = [], access = false } = {}) {
+  const events = {};
   let lastJob;
   const folderPath = '/photos/saved-shoot', photoPath = folderPath + '/second.jpg';
   const saved = { version: 1, folder: { look: 'natural_clean' }, photos: {
@@ -50,7 +51,7 @@ async function fixture() {
       history: [{ sliders: {} }], future: [] },
   }, files: {}, last_index: 1 };
   const before = JSON.stringify(saved), requests = [], timers = new Map();
-  let timer = 0, approved = false, picked = null, failure = null, scenes = null;
+  let timer = 0, approved = access || !!session['autoedit.automatic.job'], picked = null, failure = null, scenes = null;
   const body = new Element('body');
   for (const id of ['bar', 'view', 'sheet', 'toast']) { const element = new Element('div'); element.id = id; body.append(element); }
   const document = { body, createElement: tag => new Element(tag), addEventListener() {},
@@ -58,7 +59,9 @@ async function fixture() {
   const store = {};
   const answer = (status, json) => ({ ok: status < 400, status, json: async () => JSON.parse(JSON.stringify(json)) });
   const context = vm.createContext({ document, window: { addEventListener: (event, fn) => { events[event] = fn; } }, crypto: require('node:crypto').webcrypto,
-    sessionStorage: { getItem: k => session[k], setItem: (k,v) => { session[k] = v; }, removeItem: k => { delete session[k]; } }, location: { hash: '#/start' },
+    sessionStorage: { getItem: k => session[k], setItem: (k,v) => { session[k] = v; }, removeItem: k => { delete session[k]; } }, location: { hash },
+    history: { replaceState: (_state, _title, url) => { context.location.hash = url; } },
+    EventSource: class { addEventListener() {} close() {} },
     localStorage: { getItem: key => store[key] || null, setItem: (key, value) => { store[key] = value; } },
     setTimeout: (fn, ms) => { if (ms === 50) fn(); else timers.set(++timer, fn); return timer; },
     clearTimeout: id => timers.delete(id), console,
@@ -68,9 +71,11 @@ async function fixture() {
         if (failure === 'offline') throw new Error('offline');
         if (failure) return answer(500, { error: 'Could not read photos', code: 'internal' });
         if (!approved) return answer(403, { error: 'technical path error', code: 'forbidden' });
-        return answer(200, [{ pixel: 'first.jpg' }, { pixel: 'second.jpg' }]);
+        return answer(200, [{ raw: 'first.dng', pixel: 'first.jpg' }, { pixel: 'second.jpg' }]);
       }
       if (route.pathname.endsWith('/pick')) { if (picked) approved = true; return answer(200, { path: picked }); }
+      if (route.pathname.endsWith('/genres')) return answer(200, []);
+      if (route.pathname.endsWith('/schema')) return answer(200, { settings: [] });
       if (route.pathname.endsWith('/local-styles')) return answer(200, { styles: [{ id: 'standard', label: 'Simple' }] });
       if (route.pathname.endsWith('/project')) {
         assert(approved, 'reading/writing a saved project must wait for the picker');
@@ -84,19 +89,23 @@ async function fixture() {
         return answer(200, lastJob);
       }
       if (route.pathname.endsWith('/jobs/auto-job')) {
-        return answer(200, { ...lastJob, status: 'done', processed: lastJob.total, done: lastJob.total,
-          items: lastJob.items.map((i, n) => ({ ...i, out: lastJob.out_dir + '/' + n + '.jpg', ...scenes })) });
+        if (gone) return answer(404, { error: 'unknown job' });
+        if (ended) lastJob = { id: 'auto-job', total: 1, out_dir: folderPath + '/AutoEdit Exports/Automatic 1', items: [{ src: photoPath, name: 'second.jpg' }] };
+        return answer(200, { ...lastJob, status: 'done', processed: lastJob.total, done: lastJob.total, review: 0, failed: 0,
+          items: lastJob.items.map((i, n) => ({ ...i, status: 'finished', out: lastJob.out_dir + '/' + n + '.jpg', ...scenes })) });
       }
-      if (route.pathname.endsWith('/list')) return answer(200, []);
+      if (route.pathname.endsWith('/list')) return answer(200, listed);
+      if (route.pathname.endsWith('/editor/status')) return answer(200, { ready: false, version: '1', download_mb: 40 });
+      if (route.pathname.endsWith('/batches')) return answer(200, { batches: [] });
       throw new Error('Unexpected request: ' + url);
     },
   });
   const node = () => new Element('div');
   const stubs = {
-    './settings.js': { openSettings() {}, applySurround() {}, runOptions: () => ({}), assistantOptions: () => ({}), setAssistantKey() {} },
+    './settings.js': { openSettings() {}, applySurround() {}, applyHelp() {}, runOptions: () => ({}), assistantOptions: () => ({}), setAssistantKey() {}, row() {}, keep() {} },
     './photo.js': { screen: { mount() {} }, loadEntries: () => [], textOf: () => '', marksOf: () => [], hideRequest: () => null },
     './tools.js': { runTool: async () => ({}) }, './share.js': { openShare() {}, exportsDir: () => folderPath + '/AutoEdit Exports' },
-    './presets.js': { openPhotoPresets() {} }, './workflow.js': { workflowSteps: node, readinessCard: node },
+    './presets.js': { openPhotoPresets() {} }, './workflow.js': { readinessCard: node },
   };
   const modules = new Map();
   function moduleFor(name) {
@@ -105,7 +114,7 @@ async function fixture() {
       modules.set(name, stub ? new vm.SyntheticModule(Object.keys(stub), function () {
         for (const [key, value] of Object.entries(stub)) this.setExport(key, value);
       }, { context }) : new vm.SourceTextModule(fs.readFileSync(path.join(app, name), 'utf8'),
-        { context, identifier: name, importModuleDynamically: moduleFor }));   // modes.js imports folder.js and project.js on a click
+        { context, identifier: name }));
     }
     return modules.get(name);
   }
@@ -113,7 +122,7 @@ async function fixture() {
   return { main: main.namespace, folder: moduleFor('./folder.js').namespace, project: moduleFor('./project.js').namespace,
     folderPath, photoPath, requests, saved, before, context,
     navigate: name => { context.location.hash = '#/' + name; events.hashchange(); },
-    view: document.querySelector('#view'),
+    view: document.querySelector('#view'), session,
     get sheet() { return document.querySelector('#sheet'); }, get toast() { return document.querySelector('#toast').textContent; },
     button: label => document.querySelector('#sheet').find(e => e.tagName === 'BUTTON' && e.textContent === label),
     pick: value => { picked = value; }, fail: value => { failure = value; }, tell: value => { scenes = value; },
@@ -121,69 +130,161 @@ async function fixture() {
 }
 
 (async () => {
+  const settle = () => new Promise(resolve => setImmediate(resolve));
   for (const single of [true, false]) {
     const mode = await fixture();
-    assert(mode.view.find(e => e.href === '#/automatic'));
-    assert(mode.view.find(e => e.href === '#/editor'));
-    mode.navigate('automatic');
-    const button = text => mode.view.find(e => e.tagName === 'BUTTON' && e.textContent === text);
-    await button(single ? 'Choose photo' : 'Choose folder').click();
-    assert(button('Run AI Edit & export').disabled, 'cancelling the picker keeps the job idle');
+    for (const label of ['Open folder…', 'Open photo…', 'Edit a folder automatically…', 'Try a sample set'])
+      assert(mode.view.find(e => e.tagName === 'BUTTON' && e.textContent === label), label);
+    await mode.view.find(e => e.tagName === 'BUTTON' && e.textContent === 'Edit a folder automatically…').click();
+    assert(mode.sheet.open);
+    await mode.button(single ? 'Choose photo' : 'Choose folder').click();
+    assert(mode.button('Run AI Edit & export').disabled, 'cancelling the picker keeps the job idle');
     mode.pick(single ? mode.photoPath : mode.folderPath);
-    await button(single ? 'Choose photo' : 'Choose folder').click();
-    assert(!mode.requests.some(r => r.route.endsWith('/jobs')), 'opening photos only shows the originals');
-    const start = button('Run AI Edit & export');
+    await mode.button(single ? 'Choose photo' : 'Choose folder').click();
+    await settle();
+    assert(!mode.requests.some(r => r.route.endsWith('/jobs')), 'choosing only shows the originals');
+    const start = mode.button('Run AI Edit & export');
     await Promise.all([start.click(), start.click()]);
     const posts = mode.requests.filter(r => r.route.endsWith('/jobs'));
     assert.equal(posts.length, 1);
     const submitted = JSON.parse(posts[0].opts.body);
-    assert.deepEqual(submitted.files, single ? [mode.photoPath] : [mode.folderPath + '/first.jpg', mode.photoPath]);
+    assert.deepEqual(submitted.files, single ? [mode.photoPath] : [mode.folderPath + '/first.dng', mode.photoPath]);
     assert(submitted.local_only && submitted.out_dir.startsWith(mode.folderPath + '/AutoEdit Exports/Automatic '));
-    mode.navigate('start'); mode.navigate('automatic');
-    await new Promise(resolve => setImmediate(resolve));
-    assert(mode.view.textContent.includes('Export complete')); assert(button('Show exports'));
-    await button('Choose more photos').click(); assert(button('Choose photo'));
-    assert.equal(mode.context.sessionStorage.getItem('autoedit.automatic.job'), undefined);
+    assert(!mode.sheet.open);
+    assert.deepEqual([mode.main.state.dir, mode.context.location.hash, mode.main.state.job.status], [mode.folderPath, '#/folder', 'running']);
+    assert.equal(JSON.parse(mode.session['autoedit.automatic.job']).id, 'auto-job', 'a reload can find the run');
   }
-  // F68: the unsure list opens a photo on AI Edit. Without a shoot receipt it starts from Auto alone, with one it
-  // takes the fit of its shoot, and saved edits stay.
-  async function unsureList(told) {
-    const mode = await fixture(); mode.tell(told);
-    const press = text => mode.view.find(e => e.tagName === 'BUTTON' && e.textContent === text);
-    mode.navigate('automatic');
-    mode.pick(mode.folderPath); await press('Choose folder').click();
-    await press('Run AI Edit & export').click();
-    mode.open = async n => {
-      mode.navigate('start'); mode.navigate('automatic');
-      await new Promise(resolve => setImmediate(resolve));
-      await mode.view.find(e => e.tagName === 'DETAILS' && e.textContent.startsWith('Check the scene of 2 photos'))
-        .find(e => e.tagName === 'UL').children[n].find(e => e.tagName === 'BUTTON').click();
-    };
-    mode.values = path => JSON.stringify(mode.project.getPhotoValues(path));   // through text: the page's objects are another realm's
-    return mode;
+
+  // F78: a reload with a receipt opens the folder and follows the job; one that ended meanwhile is applied once.
+  const receipt = () => ({ 'autoedit.automatic.job': JSON.stringify({ id: 'auto-job', dir: '/photos/saved-shoot' }) });
+  const back = await fixture({ session: receipt(), ended: true });
+  await settle(); await settle();
+  assert.equal(back.main.state.dir, back.folderPath);
+  assert.equal(back.main.state.files[1].exported, back.folderPath + '/AutoEdit Exports/Automatic 1/0.jpg');
+  assert.equal(back.main.state.job.status, 'done');
+  assert.equal(back.requests.filter(r => r.route.endsWith('/jobs/auto-job')).length, 1);
+  assert.equal(back.session['autoedit.automatic.job'], undefined, 'dropped when the run has ended');
+  const lost = await fixture({ session: receipt(), gone: true });
+  await settle();
+  assert(lost.toast.includes('AutoEdit closed after this export started.'));
+  assert.equal(lost.session['autoedit.automatic.job'], undefined);
+  assert.equal(lost.main.state.dir, '');
+  // Reload a completed job on Folder. The tab remembers the path but cannot grant access.
+  {
+    const dir = '/photos/saved-shoot';
+    const session = { 'autoedit.folder.last': dir, 'autoedit.automatic.finished': JSON.stringify({[dir]:'auto-job'}) };
+    const reopened = await fixture({ hash:'#/folder', session:{...session}, access:true, ended:true, listed:['second.jpg'] });
+    await settle();
+    assert.equal(reopened.main.state.dir,dir,'a Folder reload stays in the completed project');
+    assert.equal(reopened.view.find(n => n.textContent === 'Show exports').hidden,false);
+    assert.match(reopened.view.textContent,/1 photo in AutoEdit Exports/);
+    assert(!reopened.requests.some(r => r.route.endsWith('/jobs') && r.opts.method === 'POST'));
+    const restarted = await fixture({ hash:'#/folder', session:{...session} });
+    await settle();
+    assert(!restarted.main.state.dir && !restarted.sheet.open);
+    assert(!restarted.requests.some(r => /\/(project|pick|jobs)/.test(r.route)));
   }
-  const told = { scene: 'landscape', scene_how: 'broader', auto_simple: true };
-  const unsure = await unsureList(told);
-  await unsure.open(0);
-  assert.equal(unsure.context.location.hash, '#/edit/0');
-  assert.equal(unsure.main.state.editorTool, 'ai', 'Photo editor reads this once and opens on AI Edit');
-  assert.equal(unsure.values(unsure.folderPath + '/first.jpg'), JSON.stringify({ style: 'auto', ai_enabled: true }));
-  assert.equal(unsure.project.getPhoto(unsure.folderPath + '/first.jpg').history.length, 0, 'opening is no step to undo');
-  await unsure.open(1);
-  assert.equal(unsure.context.location.hash, '#/edit/1');
-  assert(unsure.toast.includes('Opened this photo with its saved edits.'));
-  assert.equal(unsure.values(unsure.photoPath), JSON.stringify({ sliders: { exposure: .25 }, region_settings: { sky: { highlights: -8 } } }));
-  const shoot = { scene: 'landscape', median: {}, intensity: .8, scene_override: null };
-  const fitted = await unsureList({ ...told, auto_shoot: shoot });
-  await fitted.open(0);
-  const opened = JSON.parse(fitted.values(fitted.folderPath + '/first.jpg'));
-  assert.equal(opened.style, 'auto'); assert.equal(opened.intensity, .8);
-  assert.equal(JSON.stringify(opened.base.auto_shoot), JSON.stringify(shoot), 'with a receipt the fit of its shoot comes along');
-  assert.equal(fitted.project.getPhoto(fitted.folderPath + '/first.jpg').history.length, 0);
-  // F70: an export made under a Style saved from your edits opens under that Style.
-  const styled = await unsureList({ ...told, style: 'mine' });
-  await styled.open(0);
-  assert.equal(styled.values(styled.folderPath + '/first.jpg'), JSON.stringify({ style: 'mine', ai_enabled: true }));
+  // Old links still land somewhere.
+  assert.equal((await fixture({ hash: '#/automatic' })).context.location.hash, '#/start');
+  assert.equal((await fixture({ hash: '#/edit/0' })).context.location.hash, '#/photo/0');
+
+  // F78: one bar, built by the shell. Share, Tools and Folder | Photo need an open folder; Settings is always there.
+  const barred = await fixture();
+  const inBar = label => barred.context.document.querySelector('#bar').find(e => e['aria-label'] === label);
+  assert(inBar('Settings') && !inBar('Share') && !inBar('Tools') && !inBar('Photo'));
+  barred.pick(barred.folderPath); await barred.folder.loadFolderPath(barred.folderPath);
+  await barred.button('Choose folder').click();
+  barred.navigate('start');   // this stand-in cannot mount the Folder screen
+  assert(inBar('Share') && inBar('Tools') && inBar('Settings'));
+  assert.equal(barred.main.state.lastPhoto, 1, 'the saved last photo');
+  assert.equal(inBar('Folder')['aria-pressed'], 'false');
+  await inBar('Photo').click();
+  assert.equal(barred.context.location.hash, '#/photo/1');
+  Object.assign(barred.main.state.settings, { decider: 'llm', allow_cloud: true });
+  barred.navigate('start');   // this stand-in cannot mount the Folder screen
+  assert(inBar('Cloud refine on'));
+
+  // F78: an explicitly opened companion JPEG has its own row; a finished run writes the folder's summary.
+  for (const fromRaw of [true, false]) {
+    const pair = await fixture({ listed: ['first.jpg'] });
+    const raw = pair.folderPath + '/first.dng', jpeg = pair.folderPath + '/first.jpg';
+    const out = pair.folderPath + '/AutoEdit Exports/first.jpg';
+    pair.saved.files[fromRaw ? raw : jpeg] = { out, status: 'finished' };
+    pair.pick(pair.folderPath);
+    await pair.folder.loadFolderPath(pair.folderPath, { photo: jpeg });
+    await pair.button('Choose folder').click(); await settle();
+    const outputOf = path => pair.main.state.files.find(f => f.path === path).exported;
+    assert.equal(outputOf(raw), fromRaw ? out : undefined, 'the RAW has only its own export');
+    assert.equal(outputOf(jpeg), fromRaw ? undefined : out, 'the JPEG has only its own export');
+    await pair.folder.loadFolderPath(pair.folderPath); await settle();
+    await pair.folder.loadFolderPath(pair.folderPath, { photo: jpeg }); await settle();
+    assert.equal(outputOf(jpeg), fromRaw ? undefined : out, 'opening the folder keeps the companion export separate');
+  }
+
+  // A missing export of the companion cannot fall back to the RAW's same-stem JPEG.
+  {
+    const pair = await fixture({ listed: ['first.jpg'] });
+    const jpeg = pair.folderPath + '/first.jpg', top = pair.folderPath + '/AutoEdit Exports';
+    pair.saved.files[pair.folderPath + '/first.dng'] = { out: top + '/first.jpg', status: 'finished' };
+    pair.saved.files[jpeg] = { out: top + '/webp/first.webp', status: 'finished' };
+    pair.pick(pair.folderPath);
+    await pair.folder.loadFolderPath(pair.folderPath, { photo: jpeg });
+    await pair.button('Choose folder').click(); await settle();
+    assert.equal(pair.main.state.files[0].exported, top + '/first.jpg');
+    assert.equal(pair.main.state.files.find(f => f.path === jpeg).exported, undefined);
+  }
+
+  // A folder preset applies to the companion even when only its RAW has a tile.
+  {
+    const pair = await fixture({ listed: ['first.jpg'] });
+    const jpeg = pair.folderPath + '/first.jpg', out = pair.folderPath + '/AutoEdit Exports/first.jpg';
+    pair.saved.files[jpeg] = { out, status: 'finished', dirty: false };
+    pair.pick(pair.folderPath);
+    await pair.folder.loadFolderPath(pair.folderPath);
+    await pair.button('Choose folder').click(); await settle();
+    assert(!pair.main.state.files.some(f => f.path === jpeg));
+    pair.main.state.exportPreset = 'webp';
+    pair.project.folderSettingsChanged();
+    await pair.project.persistProject();
+    const post = pair.requests.filter(r => r.route.endsWith('/project') && r.opts.method === 'POST').at(-1);
+    const saved = JSON.parse(post.opts.body).project;
+    assert.equal(saved.folder.exportPreset, 'webp');
+    assert.equal(saved.files[jpeg].dirty, true, 'a hidden JPEG export is stale under the new preset');
+    await pair.folder.loadFolderPath(pair.folderPath, { photo: jpeg }); await settle();
+    const companion = pair.main.state.files.find(f => f.path === jpeg);
+    assert.equal(companion.exported, out);
+    assert.equal(companion.dirty, true);
+  }
+
+  const own = await fixture();
+  let finish;
+  own.context.EventSource = class { addEventListener(name, fn) { if (name === 'done') finish = fn; } close() {} };
+  own.pick(own.folderPath); await own.folder.loadFolderPath(own.folderPath);
+  await own.button('Choose folder').click();
+  await own.folder.loadFolderPath(own.folderPath, { photo: own.folderPath + '/first.jpg' });
+  assert.equal(own.main.state.files.length, 3);
+  assert.equal(own.context.location.hash, '#/photo/2');
+  await new Promise(resolve => setImmediate(resolve));
+  const row = () => JSON.parse(own.context.localStorage.getItem('autoedit.app.v1')).recent[0];
+  assert.equal(row().summary.edited, 0);
+  own.folder.folder.key({ ctrlKey: true, key: 'Enter', preventDefault() {} });
+  await new Promise(resolve => setImmediate(resolve));
+  finish({ data: JSON.stringify({ id: 'auto-job', status: 'done', total: 2, processed: 2, done: 2, review: 0, failed: 0,
+    items: [{ src: own.photoPath, status: 'finished', out: own.folderPath + '/AutoEdit Exports/second.jpg', scene: 'mist' }] }) });
+  assert.equal(JSON.stringify(row().summary), JSON.stringify({ raw: 1, scenes: { mist: 1 }, edited: 1, review: 0, failed: 0, unsure: 0,
+    last: own.photoPath, thumbs: [own.folderPath + '/first.jpg', own.photoPath] }));
+  own.navigate('start');
+  assert(own.view.textContent.includes('2 photos · 1 raw · 1 not edited yet'));
+  assert(own.view.textContent.includes('Open project'));
+  assert(own.view.find(e => e['aria-label'] === 'Open project: saved-shoot') && own.view.find(e => e['aria-label'] === 'Show folder: saved-shoot'));
+  assert(!own.view.textContent.includes('undefined'));
+  own.view.find(e => e.tagName === 'IMG').events.error();
+  assert(own.view.textContent.includes('Choose folder again'));
+
+  own.context.localStorage.setItem('autoedit.app.v1', JSON.stringify({ recent: [{ path: '/old', name: 'old', count: 3, at: 1 }] }));
+  own.navigate('start');
+  assert(own.view.find(e => e.tagName === 'BUTTON' && e.textContent === 'Open project'));
+  assert(!own.view.find(e => e.tagName === 'BUTTON' && e.textContent === 'Show folder'));
 
   const f = await fixture();
   await assert.rejects(f.main.api('/groups?dir=locked'), error => error.status === 403 && error.code === 'forbidden');

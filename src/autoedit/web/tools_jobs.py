@@ -238,44 +238,83 @@ def looks_delete(p, configs_dir, profile, log):
 
 
 # a Style saved from your own edits (F70)
-# What counts as a change of the photographer's own in a photo's saved state.
-_HAND = ("sliders", "edit_steps", "region_settings", "entries", "manual", "neutral")
+def _hand_edited(photo, table):
+    """Disabled layers, zero offsets and exact cancellations contribute no personal adjustment."""
+    from . import edit_steps
+
+    if any(photo.get(key) for key in ("entries", "manual", "neutral")) or any((photo.get("mask_refinements") or {}).values()):
+        return True
+    # A lock can merely preserve an automatic value. Only a selection that
+    # actually applies an adjustment is evidence of a hand edit.
+    if any(item["on"] and any(item["ops"].values()) for item in photo.get("mask_layers", [])):
+        return True
+    folded, _ = edit_steps.fold({"edit_steps": photo.get("edit_steps", []),
+                                 "photo_settings": photo.get("sliders") or {},
+                                 "region_settings": photo.get("region_settings") or {}}, table)
+    regions = folded["region_settings"].values()
+    return any(folded["photo_settings"].values()) or any(any((ops or {}).values()) for ops in regions)
+
+
+def _distinct_pair(source, out):
+    if not service.path_allowed(source) or not service.path_allowed(out):
+        return False
+    try:
+        return os.path.isfile(source) and os.path.isfile(out) and not os.path.samefile(source, out)
+    except OSError:
+        return False
 
 
 def _finished_pairs(folder, profile) -> list:
-    """(original, export, the scene set by hand) of the photos of `folder` finished in Photo editor: the
-    photo carries a change of the photographer's own and an export that no later change has outdated."""
+    """Current exports carrying a change of the photographer's own."""
     from . import projects
 
     project = projects.load(folder, profile) or {}
     files = project.get("files", {})
+    table, _ = service.editor_sliders()
     pairs = []
     for path, photo in project.get("photos", {}).items():
         file = files.get(path) or {}
         out = file.get("out")
-        # ponytail: a slider left at zero still counts as a change; compare with the folder's values if that ever misleads
-        if (out and not file.get("dirty") and any(photo.get(key) for key in _HAND)
-                and service.path_allowed(out) and os.path.isfile(out) and os.path.isfile(path)):
+        if out and not file.get("dirty") and _distinct_pair(path, out) and _hand_edited(photo, table):
             pairs.append((path, out, photo.get("scene")))
     return pairs
 
 
-def style_save(p, configs_dir, profile, log):
+def _style_pairs(p, profile):
     from .. import dataset
-    from .. import style_save as saver
 
     folder, finished = _folder(p), _text(p, "finished")
-    if finished:
-        if not os.path.isdir(finished):
-            raise FileNotFoundError(f"folder not found: {finished}")
-        pairs = [(o, f, None) for o, f in dataset.pair_by_stem(dataset._list(folder), dataset._list(finished))[0]]
-        if not pairs:
-            raise ValueError("No pairs: a finished photo is matched to its original by file name (IMG_1.jpg, IMG_1_edit.jpg).")
-    else:
-        pairs = _finished_pairs(folder, profile)
-        if not pairs:
-            raise ValueError("No photo of this folder was finished in Photo editor: change a photo there, save it, "
-                             "then come back. Or choose a folder of finished photos.")
+    if not finished:
+        return _finished_pairs(folder, profile)
+    if not os.path.isdir(finished):
+        raise FileNotFoundError(f"folder not found: {finished}")
+    pairs, _, _ = dataset.pair_by_stem(dataset._list(folder), dataset._list(finished))
+    return [(o, f, None) for o, f in pairs if _distinct_pair(o, f)]
+
+
+def _style_counts(pairs, configs_dir, profile):
+    from .. import style_save as saver
+
+    minimum = saver.load_config(profile, configs_dir)["min_photos"]
+    return {"pairs": len(pairs), "min_photos": minimum, "needed": max(0, minimum - len(pairs))}
+
+
+def style_check(p, configs_dir, profile, log):
+    """Count candidates before loading a segmenter. Only Save measures the scenes."""
+    return _style_counts(_style_pairs(p, profile), configs_dir, profile)
+
+
+def style_save(p, configs_dir, profile, log):
+    from .. import style_save as saver
+
+    pairs = _style_pairs(p, profile)
+    if not pairs:
+        if _text(p, "finished"):
+            raise ValueError("No pairs. Match separate files by name (IMG_1.jpg and IMG_1_edit.jpg).")
+        raise ValueError("No photo of this folder was finished in Photo: change a photo and export it, or choose a folder of finished photos.")
+    counts = _style_counts(pairs, configs_dir, profile)
+    if counts["needed"]:
+        raise ValueError(f"At least {counts['needed']} more needed. A scene needs {counts['min_photos']} finished photos.")
     # Simple as the app renders it, with the app's resident region finder; previews wait meanwhile.
     cfg = service.make_cfg({"backend": _text(p, "backend"), "local_only": True}, configs_dir, profile)
     with service.INFERENCE_LOCK:    # ponytail: held for the whole measuring; take it per pair if previews must stay live
@@ -461,7 +500,7 @@ TOOLS = {
     "models_download": (models_download, True),
     "models_remove": (models_remove, True), "doctor": (doctor, True),
     "rank_variants": (rank_variants, True), "train_recipe": (train_recipe, True), "reveal": (reveal, False),
-    "style_save": (style_save, True), "style_delete": (style_delete, False),
+    "style_check": (style_check, False), "style_save": (style_save, True), "style_delete": (style_delete, False),
 }
 
 # Fields a tool cannot run without: checked before the job starts, so a bad body is a 400, not a failed job.
@@ -471,7 +510,7 @@ REQUIRED = {"plan-recipes": ("folder", "recipes"), "find": ("folder", "words"), 
             "looks_export": ("name", "out"), "looks_import": ("file",), "looks_card": ("name", "out"),
             "calibrate_start": ("photos", "out"), "calibrate_advance": ("out",), "rank_variants": ("input",),
             "train_recipe": ("dataset", "out_model"), "reveal": ("path",),
-            "style_save": ("name", "folder"), "style_delete": ("name",)}
+            "style_check": ("folder",), "style_save": ("name", "folder"), "style_delete": ("name",)}
 
 
 _STR = PATH_KEYS[:5] + PATH_KEYS[6:] + ("name", "backend", "style", "look", "palette", "new_name", "mode",

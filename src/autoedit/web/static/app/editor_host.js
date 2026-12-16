@@ -269,7 +269,7 @@ function showBoot(title, message = '', retry = false) {
 
 function failed(message) {
   clearInterval(bootWatch);
-  showBoot('Photo editor could not open', message, true);
+  showBoot('Fine-tune could not open', message, true);
 }
 
 function watchEditor() {
@@ -283,11 +283,11 @@ function watchEditor() {
       ready = false;
       dirty = false;
       recovery = true;
-      for (const cancel of outstanding) cancel(new Error('The photo editor stopped.'));
+      for (const cancel of outstanding) cancel(new Error('The Fine-tune editor stopped.'));
       lockPhotoActions(true);
       $('open').disabled = true;
-      $('retry').textContent = 'Recover photo editor';
-      showBoot('Photo editor stopped', 'Recover to open the library with only TIFF copies visible. Your saved edits are kept.', true);
+      $('retry').textContent = 'Recover Fine-tune';
+      showBoot('Fine-tune stopped', 'Recover to open the library with only TIFF copies visible. Your saved edits are kept.', true);
     } else if (filter && !checking) {
       checking = true;
       try {
@@ -302,21 +302,21 @@ function watchEditor() {
 async function start() {
   clearInterval(bootWatch);
   clearInterval(monitor);
-  showBoot('Opening photo editor…');
+  showBoot('Opening the Fine-tune editor…');
   try {
     const state = await api('/editor/status');
     $('native').hidden = !state.native;
     if (!state.ready) {
       if (!downloadAllowed) {   // like the SAM 3 weights: a download never starts by itself
         const size = state.download_mb ? ' (about ' + state.download_mb + ' MB)' : '';   // absent until the app restarts
-        showBoot('Download the photo editor?', 'Photo editor is LightCraft ' + state.version +
+        showBoot('Download the Fine-tune editor?', 'Fine-tune is LightCraft ' + state.version +
           ', a separate open-source editor. AutoEdit downloads it once from its GitHub releases' + size +
           ', checks it against the published checksum and keeps it on this computer.');
         $('install').hidden = false;
         notifyHost('manual-attention');
         return;
       }
-      showBoot('Installing photo editor…', 'Downloading LightCraft ' + state.version + ' for local use.');
+      showBoot('Installing the Fine-tune editor…', 'Downloading LightCraft ' + state.version + ' for local use.');
       await api('/editor/install', {});
     }
     // eframe needs a nonzero canvas size while it is starting.
@@ -423,7 +423,7 @@ act('native', async () => {
 document.querySelector('a.tools').addEventListener('click', async event => {
   if (!ready || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
-  // An unsupported file can stall LightCraft. Guided must still open in that case.
+  // An unsupported file can stall LightCraft. Photo must still open in that case.
   if (stage.busy) return;
   const link = event.currentTarget.href;
   try { await stage.flush(); } catch (error) { tell(error.message,true); return; }

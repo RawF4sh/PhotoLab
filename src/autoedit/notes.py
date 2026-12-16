@@ -24,7 +24,9 @@ def build_notes(
         notes.append(f"{g.blown_sky * 100:.0f}% of sky blown → recovered highlights")
     if g.haze > 0.4:
         notes.append("hazy scene → added dehaze")
-    if g.shadow_clip > 0.1:
+    if g.after_dark:
+        notes.append(f"after dark (top third {g.band_top_p50:.2f}): gentler night shadow rules selected")
+    elif g.shadow_clip > 0.1:
         notes.append(f"{g.shadow_clip * 100:.0f}% shadows crushed → lifted")
     if g.highlight_clip > 0.05:
         notes.append(f"{g.highlight_clip * 100:.0f}% highlights clipped → pulled back")

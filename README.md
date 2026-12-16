@@ -176,22 +176,24 @@ choosing the best variants from a batch.
 Install the local app with `pip install -e '.[app]'`. Run `autoedit ui` for a browser tab
 at `127.0.0.1:8765`, or `autoedit app` for a desktop window.
 
-- **Automatic edit** shows the originals in a photo or folder. Choose **Run AI Edit & export**
-  to apply Simple locally and save the finished photos with their decision sidecars.
-- **Photo editor** opens the original first. Choose **AI Edit → Run AI Edit** for the same local
-  development, then drag the **Before / After** divider. Use **Isolate** for one object and
-  **Learn** to inspect changes. **Ask Gemini** is a separate, optional command with preview-sharing
-  consent. Bookmarked Guided folders, recipes and existing edits remain accessible.
-- **Adjust** opens the LightCraft curves, mixer, crop, masks and retouching controls directly
-  beside the photo. AI Edit, Isolate and Learn stay in the same workspace. The ordinary photo picker develops Canon CR2 and other supported RAWs into
+- **Projects** is the start screen: your folders, **Open folder…**, **Open photo…** and **Edit a
+  folder automatically…**, a sheet that lists the originals, then **Run AI Edit & export** saves the
+  finished photos locally with their decision sidecars.
+- **Folder** is the grid of one folder: edit many photos, follow a run and check the results.
+- **Photo** opens the original first. Choose **AI Edit → Run AI Edit** for the same local
+  development, then drag the **Before / After** divider. Use **Regions** for one object and
+  **Explain** to inspect changes. **Ask Gemini** is a separate, optional command with preview-sharing
+  consent. Saved folders, recipes and existing edits remain accessible.
+- **Fine-tune** opens the LightCraft curves, mixer, crop, masks and retouching controls directly
+  beside the photo. AI Edit, Regions and Explain stay in the same workspace. The ordinary photo picker develops Canon CR2 and other supported RAWs into
   16-bit working pictures. The original stays linked. AutoEdit saves manual settings beside
-  the project and uses full-size pixels for export. The first use of Adjust offers a verified
+  the project and uses full-size pixels for export. The first use of Fine-tune offers a verified
   download of LightCraft 0.21.1 (about 75 MB). [App guide](APP_GUIDE.md)
 
 **Simple** is the default local edit. In **AI Edit**, choose **Auto** to see which scene the editor
 detects. You can correct the scene and undo the correction, on one photo or, in the folder grid,
-for all ticked photos at once (**Set scene**). The grid names each export's scene and filters by
-it, with the photos Auto was not sure of first. Auto uses Simple until that scene has passed its
+for all ticked photos at once (**Set scene**). The grid filters by scene, with the photos Auto was
+not sure of first, and a selected photo shows its scene in the inspector. Auto uses Simple until that scene has passed its
 blind evaluation. [Auto release plan](docs/plans/F62-auto.md)
 
 Run without installing:
@@ -210,14 +212,25 @@ provider and bills **your** key per photo — full-resolution pixels never leave
 Without consent or a key it transparently falls back to the local rules. Run `autoedit doctor`
 to see your current status.
 
-The photo editor also offers an optional **Gemini assistant**. Enable it explicitly in Settings
+In the app, a photo's preview and export, and a Folder run, follow the folder's Settings. Cloud refine is on only when
+**Edit method** is LLM and **Allow cloud refine** is ticked; otherwise the rules decide, also when
+`AUTOEDIT_ALLOW_CLOUD` and a key are set. A photo opened with cloud refine already on, or after it is
+turned on, exports on this computer until **Run AI Edit** has run. Then these send that thumbnail and those
+stats: **Run AI Edit**; each later change; opening **Explain** or clicking a step (one more call);
+the first uncropped view of a cropped or rotated photo (one more call); and export, which is a fresh
+cloud decision and may differ from the preview. Typed sentences the built-in reader cannot read are
+sent as text to the cloud sentence reader, unless **Let cloud refine read instructions** is unticked
+or **Understand free text on this computer** is set to local. **Copy to similar** is refused after
+such an export. Opening or browsing photos, or turning the setting on, sends nothing.
+
+Photo also offers an optional **Gemini assistant**. Enable it explicitly in Settings
 and supply a session-only key or `GEMINI_API_KEY`. Each request sends a stripped thumbnail
 (at most 512 pixels) and numeric editing context to Google. Review the proposed adjustments
 and apply selected changes. Each keeps its own switch, amount and undo history, and subsequent previews
 and exports run locally. No key is saved in projects or presets. Provider errors leave the
 local edit usable. Automated checks use a fake provider and do not upload photos.
 
-The guided workspace includes object sliders, **Find an object**, selection brushes, crop and
+Folder and Photo include object sliders, **Find an object**, selection brushes, crop and
 straighten, native-resolution detail inspection, and portable **Recipes** for photos and folders. Recipes
 can include object adjustments and match conditions. Preview the folder plan, review missing
 objects, then apply the first matching recipe to each selected photo. Precise object selection requires SAM 3; the stub offers explicitly approximate demo
@@ -283,4 +296,6 @@ this: see the approved plan referenced in [CHANGELOG.md](CHANGELOG.md).
 
 [MIT](LICENSE) for AutoEdit's code. **SAM 3** ships under Meta's custom SAM License (not
 MIT) — its weights are fetched from Hugging Face on first use and never redistributed here;
-read Meta's license before any commercial use.
+read Meta's license before any commercial use. The interface's typefaces,
+**Instrument Sans** and **Geist Mono**, ship under the SIL Open Font License 1.1
+([texts](src/autoedit/web/static/app/fonts_license.txt)).

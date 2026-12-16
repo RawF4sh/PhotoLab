@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import csv
 import dataclasses
+import hashlib
 import html
 import json
 import os
@@ -94,7 +95,8 @@ function load() {
   var state = {};
   try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { state = {}; }
   blocks.forEach(function (b) {
-    var on = state[b.getAttribute('data-name')] || [];
+    var on = state[b.getAttribute('data-name')];
+    if (!Array.isArray(on)) return;  // No draft for this row. Preserve imported ticks, including new photos.
     boxes(b).forEach(function (c) { c.checked = on.indexOf(c.value) >= 0; });
   });
 }
@@ -150,21 +152,22 @@ def _crop(img: Image, box: list[float], dest: str) -> None:
     _preview(Image(rgb=img.rgb[y0:y0 + h, x0:x0 + w]), dest, CROP_EDGE)
 
 
-def _found(entry: dict | None, kind) -> list[dict]:
+def _found(entry: dict | None, kind, *, measured=False) -> list[dict]:
     """The findings of the kind's words at the floor, largest area first."""
     fs = [f for f in (entry or {}).get("proxy", [])
-          if f["kind"] == kind.name and f["word"] in kind.words and f["score"] >= LABEL_FLOOR]
+          if f["kind"] == kind.name and (measured or f["word"] in kind.words)
+          and f["score"] >= LABEL_FLOOR]
     return sorted(fs, key=lambda f: -(f["box"][2] - f["box"][0]) * (f["box"][3] - f["box"][1]))
 
 
 def label_page(folder: str, out: str, labels: dict | None = None,
-               results: dict | None = None) -> tuple[str, int, list[str]]:
+               results: dict | None = None, *, config=None) -> tuple[str, int, list[str]]:
     """Write DIR/label.html and the previews; (page path, photos in it, files that would not decode).
 
     With `labels` the kind ticks start from that file ("looked at" always starts empty). With
     `results` the photos where the findings and the ticks disagree come first, each with crops
     of what was found but not ticked."""
-    cfg = reveal.load(config_path("reveal.toml", packaged_fallback=True))
+    cfg = config or reveal.load(config_path("reveal.toml", packaged_fallback=True))
     photos = list_images(folder)
     if not photos:
         return "", 0, []
@@ -184,7 +187,7 @@ def label_page(folder: str, out: str, labels: dict | None = None,
         if results is not None and name in results:
             figs, notes = [], []
             for k in cfg.kinds:
-                fs, ticked = _found(results[name], k), on.get(k.name) == 1
+                fs, ticked = _found(results[name], k, measured=config is None), on.get(k.name) == 1
                 if fs and not ticked:
                     disputed = True
                     os.makedirs(os.path.join(out, "crops"), exist_ok=True)
@@ -212,7 +215,9 @@ def label_page(folder: str, out: str, labels: dict | None = None,
     kinds = "".join(f"<span>{html.escape(k.name)}</span>" for k in cfg.kinds)
     means = "<ul>" + "".join(f"<li>{html.escape(k.label)}: {html.escape(TICK_MEANS[k.name])}</li>"
                              for k in cfg.kinds if k.name in TICK_MEANS) + "</ul>"
-    key = os.path.basename(os.path.abspath(folder)) + (":prefilled" if labels else "")
+    # A different import, vocabulary or folder must never inherit earlier answers.
+    scope = json.dumps([os.path.realpath(folder), labels, [(k.name, k.words) for k in cfg.kinds]], sort_keys=True)
+    key = hashlib.sha256(scope.encode()).hexdigest()
     page = (_PAGE.replace("__FOLDER__", html.escape(key, quote=True))
             .replace("__N__", str(len(blocks)))
             .replace("__MEANS__", means)
@@ -233,14 +238,18 @@ def _no_folder(folder: str) -> bool:
 def cmd_label(args) -> int:
     if _no_folder(args.folder):
         return 2
-    for f in (args.labels, args.results):
+    for f in (args.labels, args.results, args.config):
         if f and not os.path.isfile(f):
             print(f"There is no file {f}.")
             return 2
-    cfg = reveal.load(config_path("reveal.toml", packaged_fallback=True))
+    cfg = reveal.load(args.config or config_path("reveal.toml", packaged_fallback=True))
+    if any(not k.name.replace("-", "").replace("_", "").isalnum() for k in cfg.kinds):
+        print("Each kind needs a simple name for the crop files.")
+        return 2
     labels = read_labels(args.labels, [k.name for k in cfg.kinds]) if args.labels else None
     results = read_results(args.results) if args.results else None
-    path, n, bad = label_page(args.folder, args.out or default_out(args.folder), labels, results)
+    path, n, bad = label_page(args.folder, args.out or default_out(args.folder), labels, results,
+                              config=cfg if args.config else None)
     for name in bad:
         print(f"could not decode, left out: {name}")
     if not n:
@@ -482,11 +491,15 @@ def cmd_run(args) -> int:
     todo = [n for n in seen if n in files]
     if args.limit:
         todo = todo[:args.limit]
-    seg = DiskMaskCache(make_segmenter("sam3"), os.path.join(out, MASK_CACHE_DIR, "sam3"))
+    used = {}
+    seg = None
     for n in todo:
         e = results.get(n)
-        if e and set(wds) <= set(e.get("words", [])) and (not args.tiles or "tiles" in e):
+        if e and "proxy" in e and set(wds) <= set(e.get("words", [])) and (not args.tiles or "tiles" in e):
+            used[n] = e
             continue
+        if seg is None:
+            seg = DiskMaskCache(make_segmenter("sam3"), os.path.join(out, MASK_CACHE_DIR, "sam3"))
         try:
             img = load_image(files[n])
             proxy = downscale_long_edge(img, PROXY_EDGE)
@@ -503,11 +516,11 @@ def cmd_run(args) -> int:
         except Exception as exc:
             print(f"failed, left out: {n} ({type(exc).__name__})")
             continue
-        results[n] = e
+        used[n] = e
         with open(res_path, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(e) + "\n")
         print(f"measured {n}")
-    text = render(score(labels, results, cfg))
+    text = render(score(labels, used, cfg))
     with open(os.path.join(out, "report.md"), "w", encoding="utf-8") as fh:
         fh.write(text)
     print(text)
@@ -522,6 +535,7 @@ def main(argv: list[str] | None = None) -> int:
     lb.add_argument("--out")
     lb.add_argument("--labels", help="start the kind ticks from this labels.csv (nothing is 'looked at')")
     lb.add_argument("--results", help="put the photos where the findings and the ticks disagree first")
+    lb.add_argument("--config", help="restrict disputes to these words (default: all measured words per kind)")
     lb.set_defaults(fn=cmd_label)
     rn = sub.add_parser("run", help="measure SAM 3 on the labelled photos")
     rn.add_argument("folder")

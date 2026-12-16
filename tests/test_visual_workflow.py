@@ -257,3 +257,58 @@ def test_detail_assist_and_creative_preset_routes_keep_existing_concept_presets(
         assert response.status_code == 200 and response.json()["status"] == "unavailable"
         assert suggest.call_args.args[0] == str(path)
     assert client.post("/api/v1/detail", json={"file": ["not a path"]}).status_code == 400
+
+
+def test_ignore_false_positive_and_restore_the_previous_strokes(tmp_path):
+    path = tmp_path / "sky.png"
+    _image(path)
+    service.approve_root(str(tmp_path))
+    opts = {"backend": "stub", "concepts": ["sky", "subject"], "compose": False, "consistent": False}
+    brushed = {"sky": [_stroke()]}
+    ignored = {"sky": [_stroke(), {"mode": "ignore"}]}
+    assert refine.check(ignored) == ignored
+    for bad in [[{"mode": "ignore"}, _stroke()], [{"mode": "ignore", "radius": .2}],
+                [{"mode": "ignore"}, {"mode": "ignore"}]]:
+        with pytest.raises(ValueError):
+            refine.check({"sky": bad})
+    with patch.object(service, "build_pipeline", _build):
+        def preview(masks):
+            return service.preview(str(path), {**opts, "mask_refinements": masks})
+        before, after, restored = preview(brushed), preview(ignored), preview(brushed)
+        saved = service.run_one(str(path), str(tmp_path / "out"), {**opts, "mask_refinements": ignored})
+        assert before["after"] == restored["after"]
+        assert any(o["name"] == "sky" and o["found"] for o in before["objects"])
+        assert [o["name"] for o in after["objects"] if o["found"]] == ["subject"]
+        for item in [after, saved]:
+            assert any("ignored sky" in line for line in item["result"]["notes"])
+            assert all(r["target"] != "sky" for r in item["result"]["masks"])
+
+
+def test_ignored_mask_kept_for_share_check(tmp_path):
+    from autoedit import reveal
+    path = tmp_path / "frame.png"
+    _image(path)
+    model = _build(RunConfig(backend="stub", concepts=["sky"], reveal_check=True,
+                             mask_refinements={"sky": [{"mode": "ignore"}]}))
+    with patch.object(reveal, "report", wraps=reveal.report) as check:
+        model.process_one(str(path))
+        assert any(r.name == "sky" and r.mask.any() for r in check.call_args.args[0])
+
+
+def test_selection_evidence_is_separate_from_the_visible_mask():
+    from autoedit.contract import DetectedConcept
+    from autoedit.web.service import _selection_info
+
+    rules = {"trees": ConceptMeta("trees", min_score=.61, min_coverage=.04)}
+    candidate = DetectedConcept(name="trees", present=False, score=.51, coverage=.16)
+    missing = _selection_info(candidate, {}, rules)
+    assert not missing["found"] and missing["coverage"] == 0 and missing["alpha"] is None
+    assert missing["detection"] == {"score": .51, "coverage": .16, "min_score": .61,
+                                    "min_coverage": .04, "accepted": False}
+    candidate.score = .72
+    candidate.present = True
+    obscured = _selection_info(candidate, {}, rules)
+    assert not obscured["found"] and obscured["detection"]["accepted"]
+    visible = _selection_info(candidate, {"trees": {"coverage": .05, "alpha": "mask"}}, rules)
+    assert visible["found"] and visible["coverage"] == .05 and visible["alpha"] == "mask"
+    assert visible["detection"]["coverage"] == .16

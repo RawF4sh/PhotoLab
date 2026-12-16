@@ -4,6 +4,7 @@ Stub backend, small JPEGs."""
 import json
 import os
 import time
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
@@ -84,6 +85,31 @@ def _finish_it_edits_only_what_is_missing(tmp_path):
     assert scene and again.items[0].scene == scene      # the result screen still shows the kept photo's scene
     assert all(os.path.exists(i.out) for i in again.items)
     assert jobs.snapshot(again)["done"] + jobs.snapshot(again)["review"] == 3
+    assert not os.path.exists(_record(out))
+
+
+def test_finish_it_keeps_an_image_left_without_its_sidecar(tmp_path):
+    _, out, job = _run(tmp_path)
+    # The process stopped after the image write, before the sidecar and the next record.
+    last = job.items[-1]
+    image = Path(last.out)
+    before = image.read_bytes(), image.stat().st_mtime_ns
+    image.with_suffix(".autoedit.json").unlink()
+    last.status, last.out = "waiting", None
+    jobs._save_record(job)
+
+    service.approve_root(str(tmp_path))
+    try:
+        resumed = _wait(jobs.resume(out))
+    finally:
+        service._ALLOWED_ROOTS.clear()
+    retry = resumed.items[-1]
+    assert resumed.status == "done" and retry.status in ("finished", "review"), retry.error
+    saved = Path(retry.out)
+    assert saved.name == "c-2.jpg" and saved.is_file()
+    assert json.loads(saved.with_suffix(".autoedit.json").read_text(encoding="utf-8"))["image"] == "c.jpg"
+    assert (image.read_bytes(), image.stat().st_mtime_ns) == before
+    assert not image.with_suffix(".autoedit.json").exists()
     assert not os.path.exists(_record(out))
 
 

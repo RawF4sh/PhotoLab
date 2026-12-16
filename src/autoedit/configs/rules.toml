@@ -168,7 +168,7 @@ highlight_rolloff = "if(pro_stats_valid > 0, clamp((0.9 - headroom_ev) * 45, 0, 
 # the part of the foreground exposure ask that the highlight headroom denied the global
 # `exposure`. A gain, not an offset, so a dark foreground under a bright sky opens up while
 # black stays black and the highlights are untouched.
-shadows_ev = "if(pro_stats_valid > 0, clamp(0.5 * (0.6 * 2.2 * log2(0.45 / max(fg_p50, 0.02)) - planned_exposure), 0, 1.5), 0)"
+shadows_ev = "(1 - 0.5 * after_dark) * (if(pro_stats_valid > 0, clamp(0.5 * (0.6 * 2.2 * log2(0.45 / max(fg_p50, 0.02)) - planned_exposure), 0, 1.5), 0))"
 # Depth follows the lift (loop iter-10). An exposure lift is a multiply: it raises the black point
 # along with the foreground (p2 0.09 -> 0.17 on a +0.8 EV dusk meadow) and the frame goes flat,
 # while `contrast` is faded to zero on dark sources. The filmic curve is pinned at both ends, so
@@ -180,7 +180,7 @@ curve      = "if(pro_stats_valid > 0, clamp(60 * (planned_exposure - 0.25) * cla
 contrast   = "if(pro_stats_valid > 0, 8 * clamp((if(band_bottom_p50 > 0, min(fg_p50, band_bottom_p50 + 0.12), fg_p50) - 0.20) / 0.15, 0, 1) * clamp(headroom_ev, 0, 1), 8)"
 highlights = "clamp(-max(highlight_clip, channel_highlight_clip, recovered_highlight) * 85, -10, 0)" # recover blown/channel-clipped background
 # open shadows for DARKNESS (foreground median, dark coverage), not only for clipped pixels
-shadows    = "clamp(shadow_clip * 65 + 5 + if(pro_stats_valid > 0, max(0, 0.35 - fg_p50) * 80 + dark_cov * 30, 0), 5, 40)"
+shadows    = "(1 - 0.5 * after_dark) * (clamp(shadow_clip * 65 + 5 + if(pro_stats_valid > 0, max(0, 0.35 - fg_p50) * 80 + dark_cov * 30, 0), 5, 40))"
 # Both white-point lifts share the headroom left after exposure; negative recovery stays.
 whites     = "min(clamp(3 - max(highlight_clip, channel_highlight_clip, recovered_highlight) * 55, -4, 5), 0) + (max(clamp(3 - max(highlight_clip, channel_highlight_clip, recovered_highlight) * 55, -4, 5), 0) + if(pro_stats_valid > 0, clamp((0.82 - lum_p90) * 40, 0, 8), 0)) * if(pro_stats_valid > 0, clamp((headroom_ev - max(0, planned_exposure) - 0.15) / 0.30, 0, 1), 1)"
 # Black anchor (loop iter-02): the shadows op adds its lift at full weight on pure black, which
@@ -189,7 +189,7 @@ whites     = "min(clamp(3 - max(highlight_clip, channel_highlight_clip, recovere
 # never negative at any luma. The older "deepen" term now only applies when the frame has no
 # dark tail (dark_cov < 1%): it used to be cancelled by the shadow lift, and on frames with real
 # blacks it would now push them into clipping.
-blacks     = "if(pro_stats_valid > 0, -3 * clamp((if(band_bottom_p50 > 0, min(fg_p50, band_bottom_p50 + 0.12), fg_p50) - 0.20) / 0.15, 0, 1) * clamp(1 - dark_cov / 0.01, 0, 1) - clamp(shadow_clip * 65 + 5 + (max(0, 0.35 - fg_p50) * 80 + dark_cov * 30), 5, 40), -3)"
+blacks     = "if(pro_stats_valid > 0, -3 * clamp((if(band_bottom_p50 > 0, min(fg_p50, band_bottom_p50 + 0.12), fg_p50) - 0.20) / 0.15, 0, 1) * clamp(1 - dark_cov / 0.01, 0, 1) - (1 - 0.5 * after_dark) * clamp(shadow_clip * 65 + 5 + (max(0, 0.35 - fg_p50) * 80 + dark_cov * 30), 5, 40), -3)"
 vibrance   = "4"
 clarity    = "4"
 # Output sharpening halved (loop iter-08) and no longer repeated per region (mountain/subject were
@@ -235,7 +235,7 @@ exposure   = "if(pro_stats_valid > 0, clamp(0.6 * 2.2 * log2(0.45 / max(fg_p50, 
 # files). Strength rises as headroom vanishes; 0 on frames with ≥ 0.9 EV of room.
 highlight_rolloff = "if(pro_stats_valid > 0, clamp((0.9 - headroom_ev) * 45, 0, 40), 0)"
 # black-pinned shadow lift: see [people.global]
-shadows_ev = "if(pro_stats_valid > 0, clamp(0.5 * (0.6 * 2.2 * log2(0.45 / max(fg_p50, 0.02)) - planned_exposure), 0, 1.5), 0)"
+shadows_ev = "(1 - 0.5 * after_dark) * (if(pro_stats_valid > 0, clamp(0.5 * (0.6 * 2.2 * log2(0.45 / max(fg_p50, 0.02)) - planned_exposure), 0, 1.5), 0))"
 # depth follows the lift: see [people.global]
 curve      = "if(pro_stats_valid > 0, clamp(60 * (planned_exposure - 0.25) * clamp((lum_p10 - 0.07) / 0.05, 0, 1), 0, 30), 0)"
 # Adaptive contrast from the tonal spread: flat frames (p90-p10 ~0.25) get decisive contrast,
@@ -251,7 +251,7 @@ highlights = "clamp(-max(highlight_clip, channel_highlight_clip, recovered_highl
 # DARKNESS, not just clipping: shadow_clip counts luma < 0.02 and reads ~0 on a frame whose
 # foreground median is 0.17 with a quarter of its pixels below 0.10 — so the lift also scales
 # with the foreground-median deficit and the dark-pixel coverage.
-shadows    = "clamp(shadow_clip * 70 + 8 + if(pro_stats_valid > 0, if(snow_cov > 0.2, 3, 0) + max(0, 0.35 - fg_p50) * 90 + dark_cov * 40, 0), 8, 45)"
+shadows    = "(1 - 0.5 * after_dark) * (clamp(shadow_clip * 70 + 8 + if(pro_stats_valid > 0, if(snow_cov > 0.2, 3, 0) + max(0, 0.35 - fg_p50) * 90 + dark_cov * 40, 0), 8, 45))"
 # white point: the old clip-guard PLUS a dull-highlight lift when p90 never reaches bright
 # (washed/overcast files get their whites placed deliberately — the "finished" look). The lift
 # fades out as highlight headroom vanishes, including the positive base term. Negative recovery
@@ -260,7 +260,7 @@ shadows    = "clamp(shadow_clip * 70 + 8 + if(pro_stats_valid > 0, if(snow_cov >
 whites     = "min(clamp(3 - max(highlight_clip, channel_highlight_clip, recovered_highlight) * 60 - max(0, mean_lum - 0.62) * 42, -4, 5), 0) + (max(clamp(3 - max(highlight_clip, channel_highlight_clip, recovered_highlight) * 60 - max(0, mean_lum - 0.62) * 42, -4, 5), 0) + if(pro_stats_valid > 0, clamp((0.82 - lum_p90) * 50, 0, 10), 0)) * if(pro_stats_valid > 0, clamp((headroom_ev - max(0, planned_exposure) - 0.15) / 0.30, 0, 1), 1)"
 # black point: deepen washed files toward a true black (never lifts — shadows does the lifting).
 # The haze factor backs off when dehaze is already working (dehaze deepens blacks too).
-blacks     = "if(pro_stats_valid > 0, clamp((0.055 - lum_p10) * 180, -18, 0) * (1 - 0.6 * clamp((haze - 0.32) * 2.8, 0, 1)) * clamp((if(band_bottom_p50 > 0, min(fg_p50, band_bottom_p50 + 0.12), fg_p50) - 0.20) / 0.15, 0, 1) * clamp(1 - dark_cov / 0.01, 0, 1) - clamp(shadow_clip * 70 + 8 + (if(snow_cov > 0.2, 3, 0) + max(0, 0.35 - fg_p50) * 90 + dark_cov * 40), 8, 45), 0)"
+blacks     = "if(pro_stats_valid > 0, clamp((0.055 - lum_p10) * 180, -18, 0) * (1 - 0.6 * clamp((haze - 0.32) * 2.8, 0, 1)) * clamp((if(band_bottom_p50 > 0, min(fg_p50, band_bottom_p50 + 0.12), fg_p50) - 0.20) / 0.15, 0, 1) * clamp(1 - dark_cov / 0.01, 0, 1) - (1 - 0.5 * after_dark) * clamp(shadow_clip * 70 + 8 + (if(snow_cov > 0.2, 3, 0) + max(0, 0.35 - fg_p50) * 90 + dark_cov * 40), 8, 45), 0)"
 vibrance   = "4"
 # Adaptive clarity: soft frames (low measured detail) get more local contrast, already-crisp
 # frames get less (they were previously over-clarified at a constant 6).
@@ -368,14 +368,14 @@ exposure   = "if(pro_stats_valid > 0, if(subj_cov > 0, clamp(0.6 * 2.2 * log2(0.
 # files). Strength rises as headroom vanishes; 0 on frames with ≥ 0.9 EV of room.
 highlight_rolloff = "if(pro_stats_valid > 0, clamp((0.9 - headroom_ev) * 45, 0, 40), 0)"
 # black-pinned shadow lift: see [people.global]
-shadows_ev = "if(pro_stats_valid > 0, clamp(0.5 * (0.6 * 2.2 * log2(0.45 / max(if(subj_cov > 0, subj_lum, fg_p50), 0.02)) - planned_exposure), 0, 1.5), 0)"
+shadows_ev = "(1 - 0.5 * after_dark) * (if(pro_stats_valid > 0, clamp(0.5 * (0.6 * 2.2 * log2(0.45 / max(if(subj_cov > 0, subj_lum, fg_p50), 0.02)) - planned_exposure), 0, 1.5), 0))"
 # depth follows the lift: see [people.global]
 curve      = "if(pro_stats_valid > 0, clamp(60 * (planned_exposure - 0.25) * clamp((lum_p10 - 0.07) / 0.05, 0, 1), 0, 30), 0)"
 contrast   = "if(pro_stats_valid > 0, clamp(3 + (0.60 - (lum_p90 - lum_p10)) * 40, 3, 16) * clamp((if(band_bottom_p50 > 0, min(fg_p50, band_bottom_p50 + 0.12), fg_p50) - 0.20) / 0.15, 0, 1) * clamp(headroom_ev, 0, 1), 6)"
 highlights = "clamp(-max(highlight_clip, channel_highlight_clip, recovered_highlight) * 90 - max(0, mean_lum - 0.62) * 28, -10, 0)"
-shadows    = "clamp(shadow_clip * 65 + 8 + if(pro_stats_valid > 0, max(0, 0.35 - fg_p50) * 90 + dark_cov * 40, 0), 8, 45)"
+shadows    = "(1 - 0.5 * after_dark) * (clamp(shadow_clip * 65 + 8 + if(pro_stats_valid > 0, max(0, 0.35 - fg_p50) * 90 + dark_cov * 40, 0), 8, 45))"
 whites     = "min(clamp(3 - max(highlight_clip, channel_highlight_clip, recovered_highlight) * 55, -4, 5), 0) + (max(clamp(3 - max(highlight_clip, channel_highlight_clip, recovered_highlight) * 55, -4, 5), 0) + if(pro_stats_valid > 0, clamp((0.82 - lum_p90) * 50, 0, 10), 0)) * if(pro_stats_valid > 0, clamp((headroom_ev - max(0, planned_exposure) - 0.15) / 0.30, 0, 1), 1)"
-blacks     = "if(pro_stats_valid > 0, clamp((0.055 - lum_p10) * 180, -18, 0) * (1 - 0.6 * clamp((haze - 0.32) * 2.8, 0, 1)) * clamp((if(band_bottom_p50 > 0, min(fg_p50, band_bottom_p50 + 0.12), fg_p50) - 0.20) / 0.15, 0, 1) * clamp(1 - dark_cov / 0.01, 0, 1) - clamp(shadow_clip * 65 + 8 + (max(0, 0.35 - fg_p50) * 90 + dark_cov * 40), 8, 45), 0)"
+blacks     = "if(pro_stats_valid > 0, clamp((0.055 - lum_p10) * 180, -18, 0) * (1 - 0.6 * clamp((haze - 0.32) * 2.8, 0, 1)) * clamp((if(band_bottom_p50 > 0, min(fg_p50, band_bottom_p50 + 0.12), fg_p50) - 0.20) / 0.15, 0, 1) * clamp(1 - dark_cov / 0.01, 0, 1) - (1 - 0.5 * after_dark) * clamp(shadow_clip * 65 + 8 + (max(0, 0.35 - fg_p50) * 90 + dark_cov * 40), 8, 45), 0)"
 vibrance   = "4"
 clarity    = "if(pro_stats_valid > 0, clamp(4 + (0.035 - detail_rms) * 250, 3, 12), 6)"
 dehaze     = "clamp((haze - 0.32) * 70, 0, 18)"
@@ -525,3 +525,10 @@ highlights = "-clamp(12 + 20 * region_clip_high, 12, 32) * clamp((0.55 - region_
 [opt_in.lights.people.lights]
 exposure = "-clamp(0.82 * (0.52 - mean_lum), 0, 0.55) * clamp((0.55 - region_clip_high) / 0.2, 0, 1)"
 highlights = "-clamp(12 + 20 * region_clip_high, 12, 32) * clamp((0.55 - region_clip_high) / 0.2, 0, 1)"
+
+# F71 trial. The flag stays zero unless gentle_nights is explicitly enabled and
+# the camera exposure and frame medians indicate an after-dark capture.
+[after_dark]
+max_light_ev = 2.0
+max_top = 0.10
+deep_light_ev = -6.0

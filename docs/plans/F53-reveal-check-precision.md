@@ -1,6 +1,6 @@
 # F53. Reveal check precision: measure the seven unmeasured kinds
 
-Status: spec (2026-11-22). Size M. Follows [F21](F21-reveal-check.md). Builds after F22 (hide on
+Status: measurement tool checked 2026-12-13. Waiting for owner labels. Size M. Follows [F21](F21-reveal-check.md). Builds after F22 (hide on
 request) has landed, as both edit `configs/reveal.toml`. No engine code changes, nothing changes a
 pixel, and the check stays off by default.
 
@@ -201,8 +201,23 @@ reaches no alarm); `test_score_words_that_add_nothing` keeps one of two words wi
 - **Box-level hits:** a hit stays a photo (F21), so a finding in the wrong place on a photo with the
   thing counts as found; staged photos with one thing in the frame keep that rare.
 
+## Decisions taken without the owner
+
+Use a per-folder, per-import and per-vocabulary draft key. The first view preserves imported
+ticks. An explicitly cleared row stays clear. A changed import starts from its own values.
+Export an existing draft to CSV before regenerating the page with this version.
+
+Show findings for all measured candidate terms by default. Pass `label --config PATH` to review
+only the words in that file. Keep cached measurements reusable but score only the successfully
+measured or reusable files selected for the current run. Missing, failed and out-of-limit files
+do not contribute to the report.
+
 ## Result
 
-Built (2026-11-22, Builder): T1 and T2 (script, `scripts/data/reveal_candidates.toml`, tests 1 to 7 in
-`tests/test_eval_reveal.py`). Waiting for the Check, then T3 (owner labels), T4 (SAM 3 run), T5.
-Open: Check, T3 to T5.
+T1 and T2 built 2026-11-22. Check completed 2026-12-13. All three new regressions reproduced
+against the earlier script. Generated colour fields preserved two imported ticks with scripting
+on and off, a candidate-only term produced one disputed crop and removing one of three files
+left two in the score. These are software checks. The photographer has supplied no new labels.
+
+Open work remains T3 (owner labels), T4 (representative SAM 3 run) and T5 (a separate decision
+on any vocabulary or threshold changes). No detection threshold was changed.

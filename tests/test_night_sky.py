@@ -362,3 +362,43 @@ def test_a_day_frame_never_takes_the_night_tools(tmp_path):
     _, res = pipe.process_one(day)
     assert not any(k in res.global_settings for k in ("hot_pixels", "sky_gradient", "denoise_stars", "sharpen_stars"))
     assert not any(n.startswith("night sky: the sky") for n in res.notes)
+
+
+def test_gentle_nights_uses_capture_light_and_an_explicit_switch(tmp_path):
+    from autoedit.web import service
+    from autoedit.imageio import load_image
+
+    path = tmp_path / 'test.jpg'
+    _photo(str(path))
+    base = load_image(str(path))
+    assert not service.make_cfg({}).gentle_nights
+    assert service.make_cfg({"gentle_nights": True}).gentle_nights
+    default, ref = _pipe().process_one(str(path))
+    without, missing = _pipe(gentle_nights=True).process_one(str(path))
+    assert np.array_equal(default, without)
+    assert missing.global_stats.after_dark == ref.global_stats.after_dark == 0
+    assert not night.is_after_dark(ref.global_stats, base.exif, night.AFTER_DARK_DEFAULTS)
+    assert night.is_after_dark(ref.global_stats, {"capture_ev100": 1}, night.AFTER_DARK_DEFAULTS)
+    bright_top = ref.global_stats.model_copy(update={"band_top_p50": .8})
+    assert not night.is_after_dark(bright_top, {"capture_ev100": 1}, night.AFTER_DARK_DEFAULTS)
+    assert night.is_after_dark(bright_top, {"capture_ev100": -12}, night.AFTER_DARK_DEFAULTS)
+    legacy = ref.global_stats.model_copy(update={"pro_stats_valid": 0.0})
+    assert not night.is_after_dark(legacy, {"capture_ev100": -12}, night.AFTER_DARK_DEFAULTS)
+
+    ex = PILImage.Exif()
+    ex[0x8769] = {0x8827: 6400, 0x829A: 10., 0x829D: 2.8}
+    with PILImage.open(path) as im:
+        im.save(tmp_path / 'dark.jpg', quality=98, exif=ex.tobytes())
+    dark = str(tmp_path / 'dark.jpg')
+    regular, normal = _pipe().process_one(dark)
+    reduced, trial = _pipe(gentle_nights=True).process_one(dark)
+    assert normal.global_stats.after_dark == 0 and trial.global_stats.after_dark == 1
+    assert not np.array_equal(regular, reduced)
+    assert any('after dark' in n for n in trial.notes)
+    assert not any('shadows crushed' in n for n in trial.notes)
+    assert trial.audit['run_config']['gentle_nights']
+    assert _pipe(gentle_nights=True, night_sky=True).process_one(dark)[1].global_stats.after_dark == 0
+    rules = tmp_path / 'bad.toml'
+    rules.write_text('[after_dark]\nmax_top = 1.5\n', encoding='utf-8')
+    with pytest.raises(ValueError):
+        _pipe(rules_path=str(rules), gentle_nights=True)

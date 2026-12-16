@@ -11,7 +11,7 @@ const vm = require('node:vm');
   }
   const controls = load('edit_steps.js');
   await controls.link(spec => {
-    const keys = spec === './main.js' ? ['el', 'nice', 'toast'] : ['getPhoto', 'updatePhoto'];
+    const keys = spec === './main.js' ? ['el', 'nice', 'toast'] : spec === './scenes.js' ? ['opName'] : ['getPhoto', 'updatePhoto'];
     return new vm.SyntheticModule(keys, function () { keys.forEach(k => this.setExport(k, () => {})); }, { context });
   });
   const suite = load('recipe_application.js');

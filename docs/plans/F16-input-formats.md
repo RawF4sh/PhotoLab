@@ -1,6 +1,6 @@
 # F16. More input formats
 
-Status: spec (2026-11-11). Size S. Plan entry: [FEATURE_PLAN.md](../FEATURE_PLAN.md), section F16.
+Status: done (2026-12-13). Size S. Plan entry: [FEATURE_PLAN.md](../FEATURE_PLAN.md), section F16.
 
 ## Demand check (the plan asked for one)
 
@@ -118,3 +118,12 @@ and wait for one check with the plugin installed.
   run installs nothing, so that test returned early. One command closes it:
   `pip install pillow-heif`, then `PYTHONPATH=src python3 tests/run_all.py`.
 - **Default output:** JPEG, PNG, TIFF, WebP and RAW input take the same code path as before.
+
+### Optional reader check on 2026-12-13
+
+The development environment already had `pillow-heif` 1.8.1. A generated RGB frame encoded
+as HEIC was read under both the .heic and .HEIF extensions. Both decoded at the original size
+within three mean levels of the source, then produced readable JPEGs and JSON sidecars in a
+stub batch. All eight input tests passed. The system interpreter passed seven and explicitly
+skipped this one because the plugin was absent. This verifies the optional Python extra.
+Bundling it in the installers remains a separate decision.

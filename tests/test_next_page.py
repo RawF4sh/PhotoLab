@@ -38,7 +38,7 @@ def test_the_root_route_serves_the_page_with_a_strict_policy():
     assert r.status_code == 200
     assert r.text == _read(os.path.join(APP, "index.html"))
     csp = r.headers["content-security-policy"]
-    for part in ("default-src 'none'", "script-src 'self'", "style-src 'self'", "connect-src 'self'", "img-src 'self' data:"):
+    for part in ("default-src 'none'", "script-src 'self'", "style-src 'self'", "connect-src 'self'", "img-src 'self' data:", "font-src 'self';"):
         assert part in csp, part
     assert "frame-ancestors 'none'" in csp and r.headers["x-frame-options"] == "DENY"
     assert "frame-src 'self'" in csp
@@ -62,6 +62,23 @@ def test_the_app_files_are_served_and_nothing_else():
     assert client.get("/app/main.js", headers={"Host": "evil.com"}).status_code == 403
     assert client.get("/app/app.css").headers["content-type"].startswith("text/css")
     for bad in ("/app/../app.py", "/app/x.py", "/app/index.html", "/app/nope.js"):
+        assert client.get(bad).status_code == 404, bad
+
+
+def test_the_fonts_ship_with_the_app_and_are_served():
+    named = re.findall(r'url\("/app/([^"]+)"\)', _read(os.path.join(APP, "fonts.css")))
+    assert sorted(named) == ["geist_mono.woff2", "instrument_sans.woff2"]
+    assert all(os.path.isfile(os.path.join(APP, n)) for n in named)
+    html = _read(os.path.join(APP, "index.html"))
+    assert html.index("/app/fonts.css") < html.index("/app/app.css")
+    client = _client()
+    if client is None:
+        return
+    for name in named:
+        r = client.get("/app/" + name)
+        assert r.status_code == 200 and r.headers["content-type"] == "font/woff2", name
+        assert r.headers["x-content-type-options"] == "nosniff" and r.content[:4] == b"wOF2"
+    for bad in ("/app/nope.woff2", "/app/fonts_license.txt", "/app/geist_mono.woff"):
         assert client.get(bad).status_code == 404, bad
 
 

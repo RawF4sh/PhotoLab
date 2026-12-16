@@ -1,0 +1,14 @@
+/* F78 ticket 15: the publishers' own variable files, unchanged; licences in fonts_license.txt. */
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("/app/instrument_sans.woff2") format("woff2");
+  font-weight: 400 700;
+  font-stretch: 75% 100%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/app/geist_mono.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}

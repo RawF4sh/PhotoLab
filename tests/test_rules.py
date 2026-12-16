@@ -463,3 +463,18 @@ def test_depth_curve_follows_the_lift_and_spares_dark_frames():
         legacy, _ = apply(rules, scene, washed.model_copy(update={"pro_stats_valid": 0.0}), {}, {}, intensity=1.0)
         assert legacy["curve"] == 0.0, scene
 
+
+
+def test_after_dark_halves_only_the_paired_shadow_lifts():
+    g = GlobalStatsModel(mean_lum=.14, mean_sat=.1, shadow_clip=.2, highlight_clip=0, haze=.1,
+                         pro_stats_valid=1., fg_p50=.09, lum_p50=.07, lum_p10=.01, headroom_ev=2)
+    rules = load_rules(config_path('rules.toml'))
+    for scene in ('people', 'landscape', 'other'):
+        plain, _ = apply(rules, scene, g, {}, {}, 1)
+        dark, _ = apply(rules, scene, g.model_copy(update={'after_dark': 1.}), {}, {}, 1)
+        assert plain['shadows'] > 0 and plain['shadows_ev'] > 0
+        for op in ('shadows', 'shadows_ev'):
+            assert dark[op] == pytest.approx(plain[op] * .5)
+        assert dark['blacks'] + dark['shadows'] == pytest.approx(plain['blacks'] + plain['shadows'])
+        for op in set(plain) - {'blacks', 'shadows', 'shadows_ev'}:
+            assert dark[op] == plain[op]

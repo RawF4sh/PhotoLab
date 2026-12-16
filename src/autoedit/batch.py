@@ -148,7 +148,7 @@ def run(cfg: RunConfig, input_dir: str, out_dir: str, do_apply: bool = True, res
         # (F58, D11). The app's own exports and `autoedit adjust` refuse here too.
         raise ValueError(
             f"The app's saved project for this folder cannot be read ({exc}), so photos finished by "
-            "hand in Photo editor cannot be told apart. Repair or remove that project file in your "
+            "hand in Photo cannot be told apart. Repair or remove that project file in your "
             "AutoEdit profile, then run again.") from exc
     pipeline = Pipeline.build(cfg)
     cfg = pipeline.cfg   # "auto" is resolved to the backend that actually runs

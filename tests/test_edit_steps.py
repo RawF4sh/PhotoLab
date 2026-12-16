@@ -186,3 +186,21 @@ def test_batch_reports_missing_object_from_actual_render(tmp_path):
     assert snapshot["object_checks"] == {"red kite": False}
     assert "red kite" not in snapshot["quality_warn"]
     assert (tmp_path / "out" / "photo.autoedit.json").is_file()
+
+
+def test_manual_layers_share_the_same_bounds_and_replay_path():
+    table, _ = service.editor_sliders()
+    first = change(origin="manual", amount=.5)
+    second = change(origin="manual", id="layer-2", amount=1, on=False)
+    original = copy.deepcopy(first)
+    settings, limits = edit_steps.fold({"edit_steps": [first, second]}, table)
+    assert settings == {"photo_settings": {"exposure": .2}, "region_settings": {"sky": {"highlights": -4}}}
+    assert not limits and first == original
+    assert edit_steps.notes([first, second], limits) == [
+        "Change: Recover sky (manual, 0.5×): global.exposure +0.2, sky.highlights -4"]
+    settings, limits = edit_steps.fold({"edit_steps": [first, {**second, "on": True}]}, table)
+    assert settings["photo_settings"] == {"exposure": .6}
+    assert settings["region_settings"] == {"sky": {"highlights": -12}}
+    for invalid in (change(origin="manual", plan={}), change(origin="manual", regions={"sky": {"exposure": 8}})):
+        with pytest.raises(ValueError):
+            edit_steps.check([invalid], table)

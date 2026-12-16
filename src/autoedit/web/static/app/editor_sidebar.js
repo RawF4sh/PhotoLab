@@ -1,9 +1,10 @@
 // Tool navigation stays visible while each section uses its own part of the canvas.
-const sections = [['adjust','Adjust'], ['ai','AI Edit'], ['isolate','Isolate'], ['learn','Learn'], ['gemini','Ask Gemini']];
+const sections = [['ai','AI Edit'], ['isolate','Regions'], ['light','Light'], ['crop','Crop'], ['looks','Looks'],
+  ['adjust','Fine-tune'], ['learn','Explain'], ['gemini','☁ Ask\u00a0Gemini']];   // the no-break space keeps the name on one line
 
 export function createEditorSidebar(el, select) {
   const rail = el('nav', {class:'editor-rail', 'aria-label':'Editing tools'});
-  const aside = el('aside', {class:'side pv-side editor-sidebar', 'aria-label':'Tool settings'});
+  const aside = el('aside', {class:'side editor-sidebar', 'aria-label':'Tool settings'});
   const panels = new Map();
   let active;
   function show(id) {
@@ -13,16 +14,14 @@ export function createEditorSidebar(el, select) {
       button.setAttribute('aria-expanded', String(selected));
       panel.hidden = !selected;
     }
-    // Adjust has its own native inspector beside the photograph.
-    aside.hidden = id === 'adjust';
   }
   for (const [id,label] of sections) {
     const panel = el('section', {id:'editor-panel-' + id, class:'editor-section-content', 'aria-label':label});
-    const button = el('button', {type:'button', class:'editor-section-tab', 'aria-controls':id === 'adjust' ? 'photo-manual-adjust' : panel.id,
+    const button = el('button', {type:'button', class:'editor-section-tab', 'aria-controls':panel.id,
       on:{click:() => select(id)}}, label);
     panels.set(id,{button,panel});
     rail.append(button); aside.append(panel);
   }
-  show('adjust');
-  return {rail, aside, show, active:() => active, panel:id => panels.get(id).panel};
+  return {rail, aside, show, active:() => active, panel:id => panels.get(id).panel,
+    button:id => panels.get(id).button};
 }

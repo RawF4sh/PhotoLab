@@ -6,7 +6,7 @@
 # Internal configuration, release-only controls, and values edited directly on a photo.
 hidden = ["rules_path", "looks_path", "concepts_path", "styles_path", "targets_path", "auto_path", "compose_path", "intents_path",
           "palettes_path", "instructions_path", "exports_path", "reveal_path", "api_key", "emit", "profile_dir", "rule_sets",
-          "mask_refinements", "photo_geometry", "selected_regions", "scene", "auto_unreleased"]
+          "mask_refinements", "mask_layers", "control_locks", "photo_geometry", "selected_regions", "scene", "auto_unreleased"]
 
 [groups]
 look = "Look"
@@ -137,6 +137,11 @@ label = "Reduce noise"
 group = "quality"
 help = "Smooths grain in dark, high-ISO photos while keeping edges."
 
+[setting.gentle_nights]
+label = "Gentler night shadows"
+group = "quality"
+help = "Try half the usual shadow lift on dark captures with exposure metadata. Night sky rules take priority. Review warnings stay on."
+
 [setting.night_sky]
 label = "Night sky"
 group = "quality"
@@ -167,7 +172,7 @@ advanced = true
 [setting.consistency]
 label = "Consistency"
 group = "batch"
-help = "Brightness evens out the shoot; bursts evens frames of one scene; timelapse evens flicker between frames in order."
+help = "Brightness evens out the shoot by at most 0.15 EV for a photo; bursts evens frames of one scene; timelapse evens flicker in frame order."
 
 [setting.consistency_wb]
 label = "Same white balance"

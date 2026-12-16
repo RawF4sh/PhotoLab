@@ -143,6 +143,14 @@ jobs:
       - name: "Windows: sign the installer"
         if: runner.os == 'Windows' && env.SIGN_WINDOWS == 'true'
         run: echo "sign build/installer/AutoEdit-*-setup.exe, then write its .sha256 again" && exit 1
+      - name: Verify the finished package, open its window and export the smoke set
+        timeout-minutes: 10
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a "$PY" installer/check_package.py
+          else
+            "$PY" installer/check_package.py
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: installer-${{ runner.os }}

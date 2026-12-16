@@ -42,7 +42,7 @@ def _flatten(d: dict) -> dict:
         if src in dec:
             kw[dst] = dec[src]
     for k in ("style", "scene", "auto_unreleased", "prompt", "edit", "preset", "look", "intensity", "palette", "palette_strength",
-              "decider", "emit", "consistency", "levels", "denoise", "night_sky", "highlight_hold", "highlight_detail", "light_shaping", "snap_edges", "reveal_check", "hide", "hide_method",
+              "decider", "emit", "consistency", "levels", "denoise", "gentle_nights", "night_sky", "highlight_hold", "highlight_detail", "light_shaping", "snap_edges", "reveal_check", "hide", "hide_method",
               "translator", "grain", "grain_size", "lut", "lut_amount", "history", "genre", "straighten", "neutral", "wb", "backdrop",
               "consistency_wb", "colour_report"):
         if k in run:
@@ -166,6 +166,7 @@ def load_run_config(args) -> RunConfig:
         "colour_report": getattr(args, "colour_report", None),
         "out_aspect": getattr(args, "aspect", None),
         "denoise": getattr(args, "denoise", None),
+        "gentle_nights": getattr(args, "gentle_nights", None),
         "night_sky": getattr(args, "night_sky", None),
         "grain": getattr(args, "grain", None),
         "grain_size": getattr(args, "grain_size", None),
@@ -306,6 +307,8 @@ def _add_run_flags(p: argparse.ArgumentParser) -> None:
     p.add_argument("--aspect", help='crop the export to a shape W:H, e.g. 4:5, placed on the subject; "" keeps the photo\'s shape')
     p.add_argument("--denoise", dest="denoise", action="store_true", default=None,
                    help="reduce colour and luma noise on high-ISO frames, chroma first (opt-in)")
+    p.add_argument("--gentle-nights", action="store_true", default=None,
+                   help="halve the normal shadow lift on after-dark captures with EXIF (opt-in trial)")
     p.add_argument("--night-sky", dest="night_sky", action="store_true", default=None,
                    help="night sky tools: night frames keep their darkness, a town's glow comes off the sky, stuck pixels are repaired, "
                         "and noise reduction and sharpening spare the stars (opt-in; the astro pack sets it)")

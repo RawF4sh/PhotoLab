@@ -15,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from functools import wraps
 from inspect import signature
+from itertools import chain
 
 import numpy as np
 
@@ -217,6 +218,7 @@ class Pipeline:
     neutral_cfg: dict = field(default_factory=lambda: dict(neutral_mod.DEFAULTS))  # [neutral] of rules.toml, checked (F34)
     backdrop_cfg: dict | None = None  # [backdrop] of rules.toml, checked; None when the clean backdrop is off (F34)
     reveal: "reveal_mod.Config | None" = None  # the list of things the reveal check looks for; None when the check is off (F21)
+    after_dark_cfg: dict = field(default_factory=dict)
     night_cfg: dict = field(default_factory=dict)  # [night_sky] of rules.toml, checked (F31)
 
     @classmethod
@@ -319,6 +321,7 @@ class Pipeline:
             neutral_cfg=rules_mod.block(rules, "neutral", neutral_mod.DEFAULTS, neutral_mod.RANGES),
             backdrop_cfg=(rules_mod.block(rules, "backdrop", backdrop_mod.DEFAULTS, backdrop_mod.RANGES)
                           if cfg.backdrop else None),
+            after_dark_cfg=rules_mod.block(rules, "after_dark", night.AFTER_DARK_DEFAULTS, night.AFTER_DARK_RANGES),
             night_cfg=rules_mod.block(rules, "night_sky", night.DEFAULTS, night.RANGES),
             reveal=pipe_reveal,
         )
@@ -511,6 +514,8 @@ class Pipeline:
         if px:   # once, at the root: regions, instruction cells and marks all see the same masks. New arrays: cached masks are shared and never written into.
             snap = set(concepts) | set(instructions.extra_concepts(adjs + self._all_habits(), concepts))
             raw = [replace(rm, mask=snap_to_edges(rm.mask, px)) if rm.name in snap else rm for rm in raw]
+        # Ignoring a mistaken editing region must never remove a reveal or hide candidate.
+        unedited_masks = raw
         raw, refinement_notes = refine_masks.apply(raw, cfg.mask_refinements, self.meta, proxy.rgb.shape[:2])
         stage_timings["segment"] = (time.perf_counter() - stage_started) * 1000
         stage_started = time.perf_counter()
@@ -540,6 +545,10 @@ class Pipeline:
         # Night sky (F31): with the run setting on, a night frame takes the scene "night", whose rules
         # are the [opt_in.night_sky.night.*] blocks; any other frame keeps the usual scene.
         night_frame = cfg.night_sky and night.is_night(gstats, self.night_cfg)
+        if cfg.gentle_nights and not night_frame and night.is_after_dark(gstats, proxy.exif, self.after_dark_cfg):
+            gstats.after_dark = 1.0
+            if candidate_stats is not None:
+                candidate_stats[0].after_dark = 1.0
         sc = scene_mod.classify(gstats, present, region_stats, override=cfg.scene or ("night" if night_frame else None))
         detected_light = None
         auto_scene = ""
@@ -590,12 +599,14 @@ class Pipeline:
         to_hide: list = []
         if self.reveal is not None:   # beside stats and scene: a reveal mask is never a region, so nothing is edited by it (F21)
             stage_started = time.perf_counter()
-            reveal_rep = reveal_mod.report(raw, self.reveal, sc.name, getattr(self.segmenter, "open_vocabulary", False),
+            ignored = {n for n, marks in cfg.mask_refinements.items() if marks and marks[-1]["mode"] == "ignore"}
+            check_masks = raw + [m for m in unedited_masks if m.name in ignored] if ignored else raw
+            reveal_rep = reveal_mod.report(check_masks, self.reveal, sc.name, getattr(self.segmenter, "open_vocabulary", False),
                                     path, cfg.metadata, cfg.out_format)
             stage_timings["reveal"] = (time.perf_counter() - stage_started) * 1000
             if cfg.hide:
                 if reveal_rep.picture == "checked":
-                    to_hide = reveal_mod.hide_candidates(raw, self.reveal, sc.name, cfg.hide)
+                    to_hide = reveal_mod.hide_candidates(check_masks, self.reveal, sc.name, cfg.hide)
                     if not to_hide:
                         reveal_rep.hide_note = f"hide asked for {', '.join(cfg.hide)}: none was found, nothing was hidden"
                 else:
@@ -1083,6 +1094,18 @@ class Pipeline:
             comp_settings.update({instructions.LAYER + name: delta for name, delta in adj_plan.layers.items()})
             comp_settings.update({instructions.LAYER + name + "/guarded": g[0] for name, g in adj_plan.guarded.items()})
 
+        if cfg.control_locks:
+            global_settings.update(cfg.control_locks)
+            notes_extra.append("Held controls: " + ", ".join(
+                f"{op} {value:+g}" for op, value in cfg.control_locks.items()))
+        selected_masks = []
+        if cfg.mask_layers:
+            from .segment import selections
+            selected_masks, mask_notes = selections.plan(cfg.mask_layers, path, cfg.profile_dir, resolved.regions,
+                                                         self.meta, proxy.rgb.shape[:2])
+            notes_extra.extend(mask_notes)
+            comp_settings.update({name: settings for name, _, settings in selected_masks})
+
         out_rgb = None
         gate_src = None   # the oversaturation gate's reference, when it is not the plain source
         guard_note = None
@@ -1226,6 +1249,7 @@ class Pipeline:
                     red = 0.35 if baction == "fail" else 0.55
 
                     gs2 = banding.damp_settings(global_settings, red)
+                    gs2.update(cfg.control_locks)
                     regions2 = [[(a, banding.damp_settings(s, red)) for a, s in e]
                                 if isinstance(e, list) else (e[0], banding.damp_settings(e[1], red))
                                 for e in regions_apply]
@@ -1249,13 +1273,35 @@ class Pipeline:
                     band_remediated = True
                     band_pre_score = bscore
                     band_reduce_factor = red
-                elif baction == "warn" and not (cfg.reference or global_settings.get("lut")):
+                elif baction == "warn" and not (selected_masks or cfg.reference or global_settings.get("lut")):
                     # No remediation to attempt and nothing left that could still change out_rgb
                     # (no reference match queued) — this IS the final verdict; report it now. When
                     # cfg.reference IS set, defer: reference matching could still change the final
                     # banding state, so let the post-reference reassessment below decide.
                     notes_extra.append(f"banding watch: smooth-region banding {bscore:.2f} (dither applied)")
                     residual_banding = (bscore, baction, False)
+
+            if selected_masks:
+                # A bright selection can trip banding remediation or move global contrast.
+                # Freeze the baseline first. Re-render with manual masks claiming pixels
+                # before the regular regions, then keep only the explicitly touched area.
+                affected = np.zeros(full_hw, bool)
+                manual = selections.composite(selected_masks, full_hw, affected)
+                named = regions2 if band_remediated else regions_apply
+                selected = apply_image(
+                    img.rgb, chain(manual, named), global_settings,
+                    compositional=[(a, s) for _n, a, s in comp],
+                    guard_mask=guard_mask, guard_ops=self.guard_ops,
+                    chroma_max_increase=chroma_max,
+                    chroma_neutral_allowance=chroma_neutral_allowance,
+                    protect_chroma=chroma_mask, palette=palette_arg,
+                    on_stage=on_stage, highlight_hold=self.highlight_hold,
+                    chroma_reference=gate_src, on_step=on_step,
+                )
+                np.copyto(selected, out_rgb, where=~affected[..., None])
+                out_rgb = selected
+                del affected, manual, selected
+                notes_extra.append("Manual masks take priority over named regions inside the selection.")
 
         # Optional finishing grade: match the look of a reference photo (degrades safely).
         ref_note = None
@@ -1369,7 +1415,7 @@ class Pipeline:
         # out_rgb can differ from what the FIRST assess() already judged, so a "pass"-and-untouched
         # photo doesn't pay for a second identical assessment. Reuses band_smooth/band_s_small
         # (the source doesn't change) — never recomputes the smoothness mask.
-        if self.banding and band_smooth is not None and (band_remediated or cfg.reference or global_settings.get("lut")):
+        if self.banding and band_smooth is not None and (band_remediated or selected_masks or cfg.reference or global_settings.get("lut")):
             e_final_small = downscale_long_edge(Image(rgb=out_rgb), 1280).rgb
             final_score, final_action, _ = banding.assess(
                 band_s_small, e_final_small, self.banding, smooth=band_smooth)

@@ -202,3 +202,14 @@ def test_the_closure_follows_what_a_package_requires():
     assert build.NO_STDLIB <= sys.stdlib_module_names and "json" not in build.NO_STDLIB
     away = build.strangers([("pydantic", ())])      # Pillow is here and is no part of pydantic
     assert "PIL" in away and not {"pydantic", "pydantic_core", "typing_extensions"} & set(away)
+
+
+def test_the_notices_hold_both_font_licences():
+    sys.path.insert(0, str(ROOT / "installer"))
+    try:
+        import build
+    finally:
+        sys.path.remove(str(ROOT / "installer"))
+    text = build.notices({})
+    assert "Instrument Sans Project Authors" in text and "Geist Project Authors" in text
+    assert text.count("SIL OPEN FONT LICENSE Version 1.1") == 2

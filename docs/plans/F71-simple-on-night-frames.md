@@ -1,6 +1,6 @@
 # F71. Simple on night frames
 
-Status: spec (2026-12-06). Nothing is built. Every number below comes from runs made for this spec
+Status: opt-in trial built 2026-12-13. Defaults unchanged. The original measurements below come from runs made for the 2026-12-06 spec
 on a scratch copy of `src/` at commit 6c3ed15: Simple as it is, and two prototypes of the change
 on further copies (V1 and V2, section 3). Size M. Plan entry: [FEATURE_PLAN.md](../FEATURE_PLAN.md),
 the table and "Next", item 1. Origin: decision O6 of [F61](F61-style-round-two.md), which calls
@@ -500,3 +500,22 @@ lifts it less), `ARCHITECTURE.md` (the `night.py` paragraph gains F71's test and
    account.
 5. **The stub calls 12 of the 16 night originals "people"**: it finds skin (5 to 59 % of the
    frame) and its fixed subject (38 %) where SAM 3 finds no person. D6.
+
+## Decisions taken without the owner
+
+The trial uses the proposed half lift in the nine global expressions for people, landscape
+and other. Select **Gentler night shadows** in Image quality or add `--gentle-nights`. The
+switch starts off. The detector requires usable capture EV and image statistics. Its parameters
+live in `[after_dark]` in rules.toml. A frame handled by F31 takes F31's rules first. All
+review and clipping rules remain in force, including on a dark sky.
+
+## Result of the opt-in trial
+
+On one licensed night image both the stub and local SAM 3 took the trial path. Separate
+blind pairs were generated without a vote. One example demonstrates routing and the visible
+effect only. The two licensed RAW/JPEG pairs passed the darkening and clipping checks with
+the option off and on. Both renders were dimmer than the camera JPEGs. These pairs do not
+establish night quality. See `tests/test_night_sky.py` and `tests/test_rules.py`.
+
+D1 to D6, representative night and dusk originals, the full comparison and the photographer's
+blind review remain open. Neither a default change nor relaxed review criteria are approved.

@@ -2,7 +2,7 @@
 // Imports are circular with main.js; access shared state only from functions/events.
 import { api, state, toast } from './main.js';
 
-const PHOTO_KEYS = ['style', 'scene', 'ai_enabled', 'manual', 'look', 'intensity', 'neutral', 'sliders', 'entries', 'hide', 'hideMethod', 'reference', 'reference_strength', 'base', 'region_settings', 'mask_refinements', 'photo_geometry', 'local_only', 'edit_steps'];
+const PHOTO_KEYS = ['style', 'scene', 'ai_enabled', 'manual', 'look', 'intensity', 'neutral', 'sliders', 'entries', 'hide', 'hideMethod', 'reference', 'reference_strength', 'base', 'region_settings', 'mask_refinements', 'mask_layers', 'control_locks', 'photo_geometry', 'local_only', 'edit_steps'];
 const FOLDER_KEYS = ['look', 'genre', 'strength', 'runText', 'exportPreset', 'finder', 'folderSliders', 'recipes'];
 const HISTORY_LIMIT = 30;
 let activeDir = '', project = fresh(), timer = 0, saving = Promise.resolve(), revision = 0, lastSaved = '';
@@ -108,6 +108,8 @@ export const redoPhoto = path => travel(path, false);
 
 export function folderSettingsChanged() {
   state.files.forEach(file => { if (file.exported) file.dirty = true; });
+  // A companion JPEG keeps its saved export even when only the RAW has a tile.
+  for (const file of Object.values(project.files)) if (file.out) file.dirty = true;
   scheduleProjectSave();
 }
 
@@ -122,6 +124,8 @@ function snapshot() {
     result.folder = Object.fromEntries(FOLDER_KEYS.map(key => [key, state[key]]));
     result.folder.settings = safeSettings(state.settings);
     result.files = Object.fromEntries(state.files.map(f => [f.path, {
+      ...(f.rating ? {rating:f.rating} : {}), ...(f.pick ? {pick:f.pick} : {}),
+      ...(f.color ? {color:f.color} : {}), ...(f.versions?.length ? {versions:f.versions} : {}),
       checked: !!f.checked, dirty: !!f.dirty, status: ['finished', 'review', 'failed', 'saved'].includes(f.status) ? f.status : '',
       ...(f.status === 'review' && f.error ? { qualityReason: f.error.slice(0, 2048) } : {}),
       ...(Object.keys(f.objectChecks || {}).length ? { objectChecks: f.objectChecks } : {}),
@@ -131,6 +135,12 @@ function snapshot() {
       ...(f.sceneUsed ? { sceneUsed: f.sceneUsed } : {}), ...(f.sceneHow ? { sceneHow: f.sceneHow } : {}),
       ...(typeof f.autoSimple === 'boolean' ? { autoSimple: f.autoSimple } : {}),
     }]));
+    // A companion is only a separate tile when explicitly opened. Keep its
+    // export associated with the JPEG while the folder shows the RAW alone.
+    for (const f of state.files) {
+      if (f.isRaw && f.thumb !== f.path && project.files[f.thumb]?.out && !result.files[f.thumb])
+        result.files[f.thumb] = project.files[f.thumb];
+    }
     const match = location.hash.match(/^#\/(?:photo|edit)\/(\d+)/);
     if (match) result.last_index = Number(match[1]);
   }
@@ -149,10 +159,12 @@ export async function persistProject() {
   // Keep the last workspace snapshot when the caller starts opening another folder. A second
   // flush after state.dir changes must not replace it with the original load-time values.
   Object.assign(project, { folder: current.folder, files: current.files, last_index: current.last_index });
-  if (encoded === lastSaved && !manualMoves.size) return saving;
   const moves = new Map(manualMoves), confirmed = confirmedManual;
   // A request is captured before joining the queue: switching folders cannot redirect it.
   saving = saving.catch(() => {}).then(async () => {
+    // An earlier queued write may replace the previous disk state before we get here.
+    // Compare only after it settles, including when this edit restores that state.
+    if (dir === activeDir && encoded === lastSaved && !moves.size) return true;
     try {
       const expected = Object.fromEntries([...moves].filter(([path, desired]) => confirmed.get(path) !== desired)
         .map(([path]) => [path,confirmed.get(path)]));
@@ -161,9 +173,15 @@ export async function persistProject() {
         confirmed.set(path,desired);
         if (confirmed === confirmedManual && manualMoves.get(path) === desired) manualMoves.delete(path);
       }
-      if (dir === activeDir && seq === revision) { lastSaved = encoded; warned = false; emit(null, 'saved'); }
+      if (dir === activeDir) {
+        lastSaved = encoded;
+        warned = false;
+        if (seq === revision) emit(null, 'saved');
+      }
       return true;
     } catch (error) {
+      // A lost reply cannot tell us whether the server replaced the old file.
+      if (dir === activeDir) lastSaved = '';
       emit(null, 'error');
       if (!warned) { warned = true; toast('Your changes are still open, but the project could not be saved: ' + error.message); }
       return false;
@@ -195,6 +213,7 @@ export async function loadProject(dir, { initialize } = {}) {
   state.files.forEach(f => {
     const savedFile = project.files[f.path];
     if (!object(savedFile)) return;
+    for (const key of ['rating','pick','color','versions']) if(savedFile[key]!==undefined) f[key]=clone(savedFile[key]);
     if (typeof savedFile.checked === 'boolean') f.checked = savedFile.checked;
     if (['finished', 'review', 'failed', 'saved'].includes(savedFile.status)) f.status = savedFile.status;
     if (object(savedFile.objectChecks)) f.objectChecks = { ...savedFile.objectChecks };
@@ -206,6 +225,9 @@ export async function loadProject(dir, { initialize } = {}) {
     if (typeof savedFile.sceneHow === 'string') f.sceneHow = savedFile.sceneHow;
     if (typeof savedFile.autoSimple === 'boolean') f.autoSimple = savedFile.autoSimple;
   });
+  // Every photo ticked was the old start of a folder, not a choice (F78): it opens with none ticked.
+  const known = state.files.filter(f => !f.companion && object(project.files[f.path]));
+  if (known.length && known.every(f => project.files[f.path].checked === true)) known.forEach(f => { f.checked = false; });
   emit(null, 'load');
   return project;
 }

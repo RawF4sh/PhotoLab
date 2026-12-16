@@ -23,7 +23,7 @@ MAX_HISTORY = 50
 _LOCK = threading.RLock()
 _ACTIVE_FILES = set()
 _PHOTO = {"look", "intensity", "neutral", "sliders", "entries", "reference", "reference_strength", "hide", "hideMethod", "base",
-          "region_settings", "mask_refinements", "photo_geometry", "local_only", "edit_steps", "manual", "ai_enabled", "style", "scene"}
+          "region_settings", "mask_refinements", "mask_layers", "control_locks", "photo_geometry", "local_only", "edit_steps", "manual", "ai_enabled", "style", "scene"}
 _FOLDER = {"look", "genre", "strength", "runText", "exportPreset", "settings", "finder", "folderSliders", "recipes"}
 _STATUS = {"", "waiting", "editing", "finished", "review", "failed", "cancelled", "saved"}
 
@@ -82,6 +82,11 @@ def _photo(value, table, history=True):
         from ..segment.refine import names
         base_regions = (value.get("base") or {}).get("selected_regions", [])
         names(list(dict.fromkeys([*base_regions, *(folded.get("region_settings") or {})])))
+    if "control_locks" in value:
+        edit_steps.controls(value["control_locks"], table)
+    if "mask_layers" in value:
+        from ..segment.selections import check
+        check(value["mask_layers"], table)
     if "mask_refinements" in value:
         check_refinements(value["mask_refinements"])
     if "photo_geometry" in value:
@@ -165,7 +170,22 @@ def check_project(folder, project):
                 _photo(value, table)
             else:
                 _object(value, {"checked", "status", "out", "dirty", "recipeReview", "qualityReason", "objectChecks",
-                                "sceneUsed", "sceneHow", "autoSimple"}, "file")
+                                "sceneUsed", "sceneHow", "autoSimple", "rating", "pick", "color", "versions"}, "file")
+                if type(value.get("rating", 0)) is not int or not 0 <= value.get("rating", 0) <= 5:
+                    raise ValueError("Choose zero to five stars")
+                if value.get("color", "") not in ("", "Red", "Orange", "Green", "Blue", "Purple"):
+                    raise ValueError("Invalid colour label")
+                if value.get("pick", "") not in ("", "Pick", "Reject"):
+                    raise ValueError("Invalid pick flag")
+                versions = value.get("versions", [])
+                if not isinstance(versions, list) or len(versions) > 20:
+                    raise ValueError("Keep up to 20 versions per photo")
+                for version in versions:
+                    _object(version, {"name", "values"}, "version")
+                    _text(version.get("name"), "version name", 60)
+                    _photo(version.get("values"), table, history=False)
+                    if "manual" in version["values"]:
+                        raise ValueError("Save Fine-tune edits separately")
                 if "sceneUsed" in value:          # the scene of the export in `out` (F68)
                     _text(value["sceneUsed"], "sceneUsed", 40)
                 if "sceneHow" in value:
@@ -265,7 +285,7 @@ def manual_sources(folder, profile=None):
 
 def require_automatic_export(path, manual):
     if os.path.realpath(path) in manual:
-        raise ValueError("Finish in Photo editor to include the saved manual adjustments.")
+        raise ValueError("Finish in Photo to include the saved manual adjustments.")
 
 
 def _photo_paths(folder, project, *, canonical):
@@ -302,6 +322,19 @@ def load(folder, profile=None):
             data = json.load(fh)
     check_project(folder, data)
     return _photo_paths(folder, data, canonical=False)
+
+
+def recover(folder, profile=None):
+    """Offer a validated draft for inspection. Never replace the committed project on read."""
+    base = _location(folder, profile)
+    with transaction(folder, profile):
+        file = base + (".pending" if os.path.isfile(base + ".pending") else ".recovery")
+        if not os.path.isfile(file):
+            return None
+        with open(file, "rb") as stream:
+            data = json.loads(stream.read(MAX_BYTES + 1))
+        check_project(folder, data)
+        return _photo_paths(folder, data, canonical=False)
 
 
 def save(folder, project, profile=None, *, manual_update=False, manual_expected=None):
@@ -351,7 +384,11 @@ def save(folder, project, profile=None, *, manual_update=False, manual_expected=
                 fh.write(encoded)
                 fh.flush()
                 os.fsync(fh.fileno())
-            os.replace(temporary, file)
+            # A crash between durable write and final replacement leaves a recoverable draft.
+            if os.path.exists(file + ".pending"):
+                os.replace(file + ".pending", file + ".recovery")
+            os.replace(temporary, file + ".pending")
+            os.replace(file + ".pending", file)
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)
