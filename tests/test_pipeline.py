@@ -346,7 +346,9 @@ def _analysis(result):
     return (d["scene"], d["confidence"], d["concepts"], d["global_settings"],
             [(m["target"], m["coverage"], m["confidence"], m["ops"]) for m in d["masks"]],
             [(r["name"], r["coverage"]) for r in d["region_stats"]],
-            d["global_stats"])
+            # noise_levels is measured on the full-size picture the pipeline decodes itself (F140), never on
+            # a picture handed in, so it is not part of what the analysis picture decides
+            {k: v for k, v in d["global_stats"].items() if k != "noise_levels"})
 
 
 def test_a_given_analysis_picture_is_used(tmp_path):

@@ -137,7 +137,8 @@ def rerender(target: str, sets=(), edit: str | None = None, reset: bool = False,
                                        wb_bias=tuple(old.wb_bias), on_plan=_planned if explain else None)
     if not apply:           # a plan only: nothing is written
         return {"result": result, "problems": problems}
-    if result.decider != old.decider:
+    # A photo the rules decided because cloud refine fell back (F143) may be decided by the model now.
+    if result.decider != old.decider and not old.audit.get("llm_fallback"):
         raise ValueError(f"the re-render used the {result.decider} decider, the run used "
                          f"{old.decider}; nothing was written")
     warnings: list[str] = []

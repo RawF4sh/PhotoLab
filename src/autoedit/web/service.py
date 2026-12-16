@@ -202,14 +202,16 @@ def ensure_allowed(*candidate_paths: str | None) -> None:
 
 
 def shared_segmenter(cfg: RunConfig):
-    key = (cfg.backend, cfg.device)
+    from ..concepts import load_sam3_thresholds
+    tuning = load_sam3_thresholds(cfg.concepts_path)
+    key = (cfg.backend, cfg.device, tuple(sorted(tuning.items())))
     with _SEG_LOCK:
         seg = _SEG_CACHE.get(key)
         if seg is None:
             from ..segment import CachingSegmenter, make_segmenter
             # Wrap in the per-concept cache so re-previewing the same image under a different
             # style/intensity only segments the *new* concepts (style switches feel instant).
-            seg = CachingSegmenter(make_segmenter(cfg.backend, cfg.device))
+            seg = CachingSegmenter(make_segmenter(cfg.backend, cfg.device, **tuning))
             _SEG_CACHE[key] = seg
         return seg
 

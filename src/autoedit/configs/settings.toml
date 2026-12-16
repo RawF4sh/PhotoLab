@@ -6,7 +6,7 @@
 # Internal configuration, release-only controls, and values edited directly on a photo.
 hidden = ["rules_path", "looks_path", "concepts_path", "styles_path", "targets_path", "auto_path", "compose_path", "intents_path",
           "palettes_path", "instructions_path", "exports_path", "reveal_path", "api_key", "emit", "profile_dir", "rule_sets",
-          "mask_refinements", "mask_layers", "control_locks", "photo_geometry", "selected_regions", "scene", "auto_unreleased"]
+          "mask_refinements", "mask_layers", "control_locks", "photo_geometry", "selected_regions", "scene", "auto_unreleased", "measured_noise"]
 
 [groups]
 look = "Look"
@@ -122,6 +122,11 @@ label = "Glow where the sun is"
 group = "quality"
 help = "Adds a soft warm glow around the sun or a bright light when the photo has a clear one."
 
+[setting.adaptive_feather]
+label = "Soft edges follow the picture"
+group = "quality"
+help = "Where an area's edge lies on a clear edge of the photo it stays sharp. Where there is none, a strong edit fades out wider, leaving no seam."
+
 [setting.snap_edges]
 label = "Fill gaps at the frame edge"
 group = "quality"
@@ -141,6 +146,16 @@ help = "Smooths grain in dark, high-ISO photos while keeping edges."
 label = "Gentler night shadows"
 group = "quality"
 help = "Try half the usual shadow lift on dark captures with exposure metadata. Night sky rules take priority. Review warnings stay on."
+
+[setting.fault_check]
+label = "Check what is exported"
+group = "quality"
+help = "Checks each finished photo for faults the edit adds, such as new clipping, and fades a failing edit back until it passes."
+
+[setting.knee_follows_lift]
+label = "Room under white after a lift"
+group = "quality"
+help = "When a lift leaves little room at the top, the brightest tones ease down earlier, keeping texture instead of turning pure white."
 
 [setting.night_sky]
 label = "Night sky"

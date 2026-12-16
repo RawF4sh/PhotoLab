@@ -170,19 +170,24 @@ def _eval_block(block: dict[str, str], ctx: dict) -> Settings:
     # regardless of TOML key order, and expose its intensity-scaled baseline value to later
     # rules. Looks do not change exposure beyond this scaling; later decider/intent changes
     # remain subject to the post-edit quality gate. Keep this context local to each block.
-    ctx = {**ctx, "planned_exposure": 0.0}
-    order = (["exposure"] if "exposure" in block else []) + [k for k in block if k != "exposure"]
-    for op in order:
+    # The black-pinned shadow lift is evaluated next and exposed the same way (F140), so the noise
+    # rules can count the whole planned lift. The returned order is today's: exposure, then the block's.
+    ctx = {**ctx, "planned_exposure": 0.0, "planned_shadows_ev": 0.0}
+    first = [k for k in ("exposure", "shadows_ev") if k in block]
+    for op in first + [k for k in block if k not in first]:
         expr = block[op]
         try:
             out[op] = eval_expr(expr, ctx)
             if op == "exposure":
                 ctx["planned_exposure"] = out[op] * ctx["intensity"]
+            elif op == "shadows_ev":
+                ctx["planned_shadows_ev"] = out[op] * ctx["intensity"]
         except Exception as e:  # a bad single rule must not kill the photo
             import sys
 
             print(f"rule eval failed [{op} = {expr}]: {e}", file=sys.stderr)
-    return out
+    order = (["exposure"] if "exposure" in block else []) + [k for k in block if k != "exposure"]
+    return {k: out[k] for k in order if k in out}
 
 
 def apply(

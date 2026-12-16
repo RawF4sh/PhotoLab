@@ -57,5 +57,16 @@ def load_concepts(path: str) -> tuple[dict[str, list[str]], dict[str, ConceptMet
     return presets, meta
 
 
+# SAM 3's tuning values: what a file without the [segmenter.sam3] table (or a key) gives.
+SAM3_DEFAULTS = {"score_threshold": 0.4, "mask_threshold": 0.5, "side_share": 0.25}
+
+
+def load_sam3_thresholds(path: str) -> dict[str, float]:
+    """[segmenter.sam3] of concepts.toml: score_threshold, mask_threshold, side_share."""
+    with open(path, "rb") as fh:
+        body = tomllib.load(fh).get("segmenter", {}).get("sam3", {})
+    return {k: float(body.get(k, v)) for k, v in SAM3_DEFAULTS.items()}
+
+
 def meta_for(name: str, meta: dict[str, ConceptMeta]) -> ConceptMeta:
     return meta.get(name, default_meta(name))

@@ -409,3 +409,20 @@ def test_no_manifest_legacy_still_requires_all_sources_and_recorded_hashes(tmp_p
     result, report, csv = _run_export_report(src, out, tmp_path)
     assert result.returncode == 1 and not report["summary"]["complete"]
     assert len(report["rows"]) == 1 and "source integrity unavailable" in csv
+
+
+def test_a_relative_out_folder_is_read(tmp_path):
+    # `--out` given relative to the working folder was joined to itself, so every photo was an error
+    corpus = tmp_path / "c"
+    corpus.mkdir()
+    a = np.full((64, 96, 3), [90, 100, 120], np.uint8)
+    PILImage.fromarray(a, "RGB").save(str(corpus / "p0.jpg"), quality=95)
+    src = str(pathlib.Path(__file__).resolve().parent.parent / "src")
+    env = {"PYTHONPATH": src, "PATH": "/usr/bin:/bin", "AUTOEDIT_PROFILE": ""}
+    run = subprocess.run([sys.executable, "-m", "autoedit.cli", "run", "c", "o", "--backend", "stub"],
+                         cwd=str(tmp_path), env=env, capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    rep = subprocess.run([sys.executable, str(_TR), "c", "--out", "o", "--json", "r.json"],
+                         cwd=str(tmp_path), env=env, capture_output=True, text=True)
+    d = json.loads((tmp_path / "r.json").read_text())
+    assert rep.returncode == 0 and not d["errors"], d["errors"]

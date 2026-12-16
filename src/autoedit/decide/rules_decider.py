@@ -11,7 +11,14 @@ from .base import DecisionContext
 class RulesDecider:
     name = "rules"
 
+    def __init__(self, fallback: str = ""):
+        # Why the rules stand in for a decider that was asked for (a key of base.FALLBACK_REASONS);
+        # "" when the rules themselves were asked for.
+        self.fallback = fallback
+
     def decide(self, ctx: DecisionContext) -> tuple[Settings, dict[str, Settings]]:
+        if self.fallback:
+            ctx.fallback = self.fallback
         g, regions = rules_apply(
             ctx.rules, ctx.scene, ctx.gstats, ctx.region_stats, ctx.region_rule, ctx.intensity
         )

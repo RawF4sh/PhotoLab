@@ -71,11 +71,11 @@ def make_decider(cfg) -> Decider:
 
     if not consented(cfg):
         _say_once(f"[cloud disabled] {DISCLOSURE}\n  -> falling back to local rules.")
-        return RulesDecider()
+        return RulesDecider("no_consent")
     key = _api_key(cfg)
     if not key:
         _say_once("[cloud] no API key (--api-key or ANTHROPIC_API_KEY) -> falling back to rules.")
-        return RulesDecider()
+        return RulesDecider("no_key")
 
     _say_once(f"[cloud ENABLED] {DISCLOSURE}")
     from .llm_decider import LlmDecider

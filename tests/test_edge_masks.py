@@ -106,3 +106,71 @@ def test_auto_regions_reach_the_frame_edge(tmp_path):
     assert not _auto_sky_row0(tmp_path, style="standard")[0].any()
     snapped = _auto_sky_row0(tmp_path, snap=True, **auto)[0]
     assert (snapped == row0).all()
+
+
+def test_adaptive_feather_setting_and_pipeline(tmp_path):
+    """F136: the run setting is off by default, the flag sets it, and regional alphas take the keys only when it is on."""
+    import argparse
+    from PIL import Image
+    from autoedit import cli
+    from autoedit.contract import RunConfig
+    from autoedit.pipeline import Pipeline
+    assert RunConfig().adaptive_feather is False
+    p = argparse.ArgumentParser()
+    cli._add_run_flags(p)
+    for argv, want in ((["in"], False), (["in", "--adaptive-feather"], True)):
+        ns = p.parse_args(argv)
+        ns.configs_dir = ns.config = None
+        assert cli.load_run_config(ns).adaptive_feather is want
+    assert Pipeline.build(RunConfig(backend="stub"))._adaptive() is None
+    keys = Pipeline.build(RunConfig(backend="stub", adaptive_feather=True))._adaptive()
+    assert set(keys) == {"wide", "edge_lo", "edge_hi", "near", "blend"} and all(isinstance(v, float) for v in keys.values())
+    assert keys["wide"] > 0 and keys["edge_hi"] > keys["edge_lo"]
+
+    src = tmp_path / "in"
+    src.mkdir()
+    Image.fromarray((np.random.RandomState(1).rand(64, 96, 3) * 255).astype("uint8")).save(src / "a.jpg")
+    (tmp_path / "off.toml").write_text("[run]\nadaptive_feather = false\n")
+    outs = {}
+    for name, extra in (("plain", []), ("off", ["--config", str(tmp_path / "off.toml")]), ("on", ["--adaptive-feather"])):
+        assert cli.main(["run", str(src), str(tmp_path / name), "--backend", "stub", *extra]) == 0
+        outs[name] = tmp_path / name / "a.jpg"
+    assert outs["plain"].read_bytes() == outs["off"].read_bytes()
+    assert Image.open(outs["on"]).size == Image.open(outs["plain"]).size
+    # a fake segmenter gives real regions: the apply stage builds their alphas with the keys, and the picture keeps its size
+    for on in (False, True):
+        seen, _ = _snap_run(tmp_path, False, adaptive_feather=on)
+        assert seen["res"].regions
+
+
+def test_adaptive_keys_reach_the_regional_alphas(tmp_path):
+    """F136: with the setting on, the apply stage hands the [masks] keys to build_alpha; off, it hands None."""
+    import autoedit.pipeline as P
+    real, calls = P.build_alpha, []
+    def spy(*a, **k):
+        calls.append(k["adaptive"] if "adaptive" in k else "absent")
+        return real(*a, **k)
+    P.build_alpha = spy
+    try:
+        for on in (False, True):
+            calls.clear()
+            _snap_run(tmp_path, False, adaptive_feather=on)
+            given = [c for c in calls if c != "absent"]
+            assert calls and (len(given) > 0) is on          # off: the keyword is not passed at all
+            if on:
+                assert all(set(c) == {"wide", "edge_lo", "edge_hi", "near", "blend"} for c in given)
+    finally:
+        P.build_alpha = real
+
+
+def test_adaptive_feather_refuses_rules_without_its_keys():
+    """F136: the setting on with a rule set that lacks the [masks] keys is an error, not a silent no-op."""
+    import pytest
+    from autoedit.pipeline import Pipeline
+    pipe = Pipeline.__new__(Pipeline)
+    pipe.cfg = type("C", (), {"adaptive_feather": True})()
+    pipe.rules = {"masks": {"adaptive_wide": 0.03}}
+    with pytest.raises(ValueError, match="adaptive_edge_lo"):
+        pipe._adaptive()
+    pipe.cfg.adaptive_feather = False
+    assert pipe._adaptive() is None

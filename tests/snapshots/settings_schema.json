@@ -314,6 +314,15 @@
       "advanced": false
     },
     {
+      "key": "adaptive_feather",
+      "label": "Soft edges follow the picture",
+      "group": "quality",
+      "type": "bool",
+      "default": false,
+      "help": "Where an area's edge lies on a clear edge of the photo it stays sharp. Where there is none, a strong edit fades out wider, leaving no seam.",
+      "advanced": false
+    },
+    {
       "key": "snap_edges",
       "label": "Fill gaps at the frame edge",
       "group": "quality",
@@ -347,6 +356,24 @@
       "type": "bool",
       "default": false,
       "help": "Try half the usual shadow lift on dark captures with exposure metadata. Night sky rules take priority. Review warnings stay on.",
+      "advanced": false
+    },
+    {
+      "key": "fault_check",
+      "label": "Check what is exported",
+      "group": "quality",
+      "type": "bool",
+      "default": false,
+      "help": "Checks each finished photo for faults the edit adds, such as new clipping, and fades a failing edit back until it passes.",
+      "advanced": false
+    },
+    {
+      "key": "knee_follows_lift",
+      "label": "Room under white after a lift",
+      "group": "quality",
+      "type": "bool",
+      "default": false,
+      "help": "When a lift leaves little room at the top, the brightest tones ease down earlier, keeping texture instead of turning pure white.",
       "advanced": false
     },
     {

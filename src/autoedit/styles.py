@@ -175,6 +175,8 @@ def load_auto(path, style):
         cfg = tomllib.load(fh)
     for key in ("fallback_strength", "shoot_pull", "white_hold"):
         _number(cfg["auto"].get(key), 0, 1, key)     # an older file without the key says which one
+    if "lift_cap" in cfg["auto"]:       # optional: a file frozen before it means 2.0
+        _number(cfg["auto"]["lift_cap"], 0, 4, "lift_cap")
     shoot = cfg.get("shoot")
     if not isinstance(shoot, dict):
         raise ValueError("auto: the [shoot] table is missing")
@@ -195,6 +197,12 @@ def load_auto(path, style):
         for key in ("clip_budget", "shadow_clip_budget"):
             _number(options[key], 0, 1, key)
         for key, value in cfg["limits"].get(name, {}).items():
+            if key == "neighbour_ev":       # F138: a setting of the fit's end, only under [limits.landscape]
+                if name != "landscape":
+                    raise ValueError("auto: neighbour_ev belongs to [limits.landscape]")
+                if not (type(value) in (int, float) and 0 < value <= 6):
+                    raise ValueError("auto: neighbour_ev must be a number above 0 and at most 6")
+                continue
             if key == "chroma":
                 bound = 0.90
             elif key in OP_BOUNDS:
@@ -202,6 +210,14 @@ def load_auto(path, style):
             else:
                 raise ValueError(f"auto: unknown limit {key!r}")
             _number(value, 0, bound, key)
+    fit = cfg.get("fit", {})        # F138: optional, a file without it means today's fit
+    if not isinstance(fit, dict):
+        raise ValueError("auto: fit must be a table")
+    for key, allowed in (("hold", ("start", "range")), ("loss", ("plain", "width"))):
+        if fit.get(key, allowed[0]) not in allowed or type(fit.get(key, allowed[0])) is not str:
+            raise ValueError(f"auto: fit.{key} must be one of {allowed}")
+    if set(fit) - {"hold", "loss"}:
+        raise ValueError(f"auto: unknown key in [fit]: {sorted(set(fit) - {'hold', 'loss'})}")
     if set(style.targets) - set(cfg["scene"]):
         raise ValueError("Auto names an unknown scene in its targets")
     return cfg

@@ -10,7 +10,9 @@ __all__ = ["RegionMask", "Segmenter", "ResolvedRegions", "resolve", "StubSegment
            "sam3_ready", "resolve_backend", "finds"]
 
 
-def make_segmenter(backend: str = "stub", device: str = "auto", model_id: str = "facebook/sam3") -> Segmenter:
+def make_segmenter(backend: str = "stub", device: str = "auto", model_id: str = "facebook/sam3",
+                   score_threshold: float | None = None, mask_threshold: float | None = None,
+                   side_share: float | None = None) -> Segmenter:
     """Construct a segmenter backend. `sam3` is imported lazily so torch stays optional."""
     backend = resolve_backend(backend)   # "auto" is accepted here so no caller has to know about it
     if backend == "stub":
@@ -18,7 +20,9 @@ def make_segmenter(backend: str = "stub", device: str = "auto", model_id: str = 
     if backend == "sam3":
         from .sam3 import Sam3Segmenter
 
-        return Sam3Segmenter(model_id=model_id, device=device)
+        tuned = {k: v for k, v in (("score_threshold", score_threshold), ("mask_threshold", mask_threshold),
+                                   ("side_share", side_share)) if v is not None}
+        return Sam3Segmenter(model_id=model_id, device=device, **tuned)
     raise ValueError(f"unknown segmentation backend: {backend!r}")
 
 

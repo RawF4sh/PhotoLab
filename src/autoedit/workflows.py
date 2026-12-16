@@ -19,6 +19,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from . import emit, stats, scene
+from .concepts import load_sam3_thresholds
 from .contract import RunConfig
 from .edit import ops
 from .edit.gates import chroma_guard
@@ -268,7 +269,8 @@ class WorkflowEngine:
             concepts = presets.get(self.cfg.preset, []) if self.cfg.preset else style.concepts
         concepts = list(concepts or []) if enabled and self.options["workflow"]["segmentation"] else []
         if concepts and self._segmenter is None:
-            self._segmenter = make_segmenter(self.cfg.backend, self.cfg.device)
+            self._segmenter = make_segmenter(self.cfg.backend, self.cfg.device,
+                                             **load_sam3_thresholds(self.cfg.concepts_path))
         if self.fixed_masks is not None and enabled:
             self.last_backend = "fixed-masks"
             self.segmentation_events.append({"backend": "fixed-masks", "concepts": sorted(self.fixed_masks)})

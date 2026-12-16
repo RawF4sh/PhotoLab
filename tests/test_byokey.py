@@ -63,3 +63,13 @@ def test_env_consent_works():
 def test_disclosure_is_honest():
     d = DISCLOSURE.lower()
     assert "thumbnail" in d and "api key" in d and "local" in d
+
+
+def test_the_rules_say_why_they_stand_in():
+    saved = _clear()
+    try:
+        assert make_decider(RunConfig()).fallback == ""                     # the rules were asked for
+        assert make_decider(RunConfig(decider="llm")).fallback == "no_consent"
+        assert make_decider(RunConfig(decider="llm", allow_cloud=True)).fallback == "no_key"
+    finally:
+        _restore(saved)

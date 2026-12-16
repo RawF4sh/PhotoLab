@@ -16,7 +16,18 @@
 # etc. no matter what upstream proposes — the rule baseline already stays within them; they
 # mainly backstop the LLM path and future tuning.
 #
+# [segmenter.sam3] -> SAM 3's own tuning values (segment/sam3.py); a missing key keeps its value here.
+#   score_threshold  instance score below this is dropped before resolve's per-concept min_score
+#   mask_threshold   pixel probability above which a mask pixel counts as inside
+#   side_share       "the left tree" picks among instances at least this share of the largest's size
+# Changing one makes the mask cache name its files differently (the old masks stay valid at the defaults).
+#
 # Anchor probe (scene classification) uses: person, sky, foliage.
+
+[segmenter.sam3]
+score_threshold = 0.4
+mask_threshold = 0.5
+side_share = 0.25
 
 [preset.generic]
 concepts = ["subject", "sky", "skin"]

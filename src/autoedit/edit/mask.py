@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image as PILImage
 
 from . import par
-from .filters import gaussian_blur, guided_filter
+from .filters import box_min, gaussian_blur, guided_filter
 
 _GUIDE_CAP = 1600  # run the guided filter at ≤ this long edge for speed, then upsample the alpha
 
@@ -67,9 +67,10 @@ def blobs(mask: np.ndarray, grid: int) -> list[np.ndarray]:
 
 
 def build_alpha(proxy_mask: np.ndarray, full_hw: tuple[int, int], feather_frac: float,
-                guide: np.ndarray | None = None) -> np.ndarray:
+                guide: np.ndarray | None = None, adaptive: dict | None = None) -> np.ndarray:
     """proxy_mask: bool HxW (proxy res). guide: optional full-res luma HxW for edge-aware
-    refinement. Returns float alpha [0,1] at full_hw."""
+    refinement. adaptive (F136, needs a guide): the feather keys of `[masks]` without their prefix;
+    None or wide 0 = today's feather. Returns float alpha [0,1] at full_hw."""
     h, w = full_hw
     src = (proxy_mask.astype(np.uint8) * 255)
     pil = PILImage.fromarray(src, mode="L").resize((w, h), PILImage.BILINEAR)
@@ -77,7 +78,10 @@ def build_alpha(proxy_mask: np.ndarray, full_hw: tuple[int, int], feather_frac: 
     radius = max(1, int(feather_frac * max(full_hw)))
 
     if guide is not None and guide.shape == (h, w):
-        alpha = _guided_feather(alpha, guide, radius)
+        if adaptive and adaptive.get("wide"):
+            alpha = _adaptive_feather(alpha, guide, radius, adaptive)
+        else:
+            alpha = _guided_feather(alpha, guide, radius)
     else:
         alpha = gaussian_blur(alpha, radius)
     return np.clip(alpha, 0.0, 1.0)
@@ -104,6 +108,37 @@ def _guided_feather(alpha: np.ndarray, guide: np.ndarray, radius: int) -> np.nda
     else:
         q = guided_filter(guide, alpha, radius, eps)
     return q
+
+
+def _smoothstep01(x: np.ndarray) -> np.ndarray:
+    x = np.clip(x, 0.0, 1.0)
+    return x * x * (3.0 - 2.0 * x)
+
+
+def _adaptive_feather(alpha: np.ndarray, guide: np.ndarray, radius: int, adaptive: dict) -> np.ndarray:
+    """F136: the feather follows the picture. Where the outline lies on an edge of the photo the alpha
+    is the guided one (as `_guided_feather`); where the photo has no edge near the outline it is that
+    alpha blurred wide, so a strong edit fades out instead of showing a seam. All at the same reduced
+    size as `_guided_feather`, then upsampled once."""
+    h, w = alpha.shape
+    scale = min(1.0, _GUIDE_CAP / max(h, w))
+    sh, sw = max(1, int(h * scale)), max(1, int(w * scale))
+    a_s = _resize2d(alpha, (sh, sw)) if scale < 1.0 else alpha
+    g_s = _resize2d(guide, (sh, sw)) if scale < 1.0 else guide
+    r_s = max(1, int(radius * scale))
+    q = np.clip(guided_filter(g_s, a_s, r_s, 1e-3), 0.0, 1.0)
+    # photo edge strength: the largest luma step across two pixels within reach of the outline
+    gs = gaussian_blur(g_s, 1.0)
+    gy = np.zeros_like(gs)
+    gx = np.zeros_like(gs)
+    gy[1:-1] = (gs[2:] - gs[:-2]) / 2.0
+    gx[:, 1:-1] = (gs[:, 2:] - gs[:, :-2]) / 2.0
+    near = -box_min(-np.hypot(gx, gy), max(2, int(adaptive["near"] * r_s)))
+    on_edge = _smoothstep01((near - adaptive["edge_lo"]) / max(adaptive["edge_hi"] - adaptive["edge_lo"], 1e-6))
+    on_edge = np.clip(gaussian_blur(on_edge, max(1.0, adaptive["blend"] * r_s)), 0.0, 1.0)  # width changes along the outline, not at once
+    wide = gaussian_blur(q, max(1.0, adaptive["wide"] * max(sh, sw)))
+    q = np.clip(on_edge * q + (1.0 - on_edge) * wide, 0.0, 1.0)
+    return _resize2d(q, (h, w)) if scale < 1.0 else q
 
 
 def radial_alpha(full_hw, cx, cy, rx, ry, feather=0.18, inside=True) -> np.ndarray:
