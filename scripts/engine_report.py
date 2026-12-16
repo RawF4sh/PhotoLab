@@ -524,7 +524,7 @@ def cmd_replay(args) -> int:
         auto = res.audit.get("auto") or {}
         row = {"photo": stem, "scene": res.scene, "goal": bool(auto), "strength": auto.get("strength"),
                "attempts": auto.get("safety_attempts") or [], "fault_check": auto.get("fault_check"),
-               "controls": auto.get("controls"), "measures": auto.get("measures"),
+               "controls": auto.get("controls"), "measures": auto.get("measures"), "neighbours": auto.get("neighbours"),
                "distance_from_simple": _distance(out, simple), "broken_pairs": broken, "pairs": pairs,
                "broken_per_10k": 1e4 * broken / pairs if pairs else 0.0, "seconds": seconds,
                "needs_review": res.needs_review, "review_reason": res.review_reason}
@@ -1298,7 +1298,7 @@ def _edit(rgb, alpha, step):
     return apply_image(rgb, [(alpha, {"exposure": float(step)} if step else {})], {})   # no ops, no edit
 
 
-def _stress_region(rgb, mask, masks, feather, steps):
+def _stress_region(rgb, mask, masks, feather, steps, adaptive=None):
     """One region's exposure steps, up and down, applied as the pipeline applies a regional edit.
 
     Returns {"up"|"down": {"clean": largest step before the first edge fault (0 if the first fails; the largest step tried when
@@ -1308,7 +1308,7 @@ def _stress_region(rgb, mask, masks, feather, steps):
     from autoedit.edit import build_alpha
     from autoedit.imageio import luma
     from autoedit.quality import assess_pixels
-    alpha = build_alpha(mask, rgb.shape[:2], feather, guide=luma(rgb))
+    alpha = build_alpha(mask, rgb.shape[:2], feather, guide=luma(rgb), adaptive=adaptive)
     out = {"pairs": {}, "alpha": alpha}
     for way, sign in (("up", 1.0), ("down", -1.0)):
         clean, first, tone, capped = 0.0, None, set(), True
@@ -1396,7 +1396,9 @@ def cmd_stress(args) -> int:
             for region in res.regions:
                 if wanted and region.name not in wanted:
                     continue
-                got = _stress_region(full.rgb, region.mask, _own_masks(region, res.union), meta_for(region.name, pipe.meta).feather_px, steps)
+                adaptive = pipe._adaptive()   # F136: handed on only when the setting is on
+                got = _stress_region(full.rgb, region.mask, _own_masks(region, res.union), meta_for(region.name, pipe.meta).feather_px, steps,
+                                     **({"adaptive": adaptive} if adaptive else {}))
                 rows.append({"photo": stem, "region": region.name, "coverage": float(region.coverage),
                              **{w: got[w] for w in ("up", "down")},
                              "broken_pairs_at_one_stop": got["pairs"]})

@@ -1,6 +1,6 @@
 # 30. The stress baseline: how strong an edit today's masks carry
 
-Status: ready-for-agent
+Status: done
 Blocked by: 29, 04
 Spec: [F131](../F131-engine-programme.md), sub-feature F136
 Who: the session
@@ -40,4 +40,4 @@ regions that carry one full stop. Under Comments, counts and medians only.
 
 ## Comments
 
-None yet.
+- 2026-12-14: Both arms on the 60 (SAM 3, tree f136, 160 regions, 0 failed). Smaller clean step, base: sky median 0.50 (one full stop 47 %), land 1.50 (89 %); broken pairs at one stop 152,150; first failure on the sky flat_area_made_uneven 28 up / 28 down. snap_edges: sky 1.00 (55 %), land 1.50 (88 %), pairs 109,815 (-28 %); sky first failures 24 flat / 13 boundary. The sky does not carry one stop, so F136 went ahead (tickets 31 to 33); for comparison ticket 32's adaptive feather reaches sky 1.50 (72 %), pairs 47,315.

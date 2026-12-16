@@ -1,6 +1,6 @@
 # 06. The pins
 
-Status: ready-for-agent
+Status: done
 Blocked by: 04, 05
 Spec: [F131](../F131-engine-programme.md), sub-feature F131
 Who: the session
@@ -68,3 +68,5 @@ levels), and the minutes a quick check and a full check take.
 ## Comments
 
 - 2026-12-14: Partly done in the unattended run of 2026-12-14: pins of the stub smoke, dolomites-raw, dolomites-jpeg, events and swiss runs and the two SAM 3 Dolomites runs (out-engine/pins/); four Dolomites photos per set are duplicates by content and unpinned. Quick verify: smoke 2 of 2 same file; a 12-photo subset must be pinned from the base tree on the same subset (folder-wide brightness consistency), and then reads 12 of 12 same file. Left: the full pins verify.
+
+- 2026-12-14: Sets dolomites-12, auto-6, swiss-120 (seed in the ledger). Pins (out-engine/pins/): smoke-stub 2, dolomites-raw-stub 106, dolomites-raw-sam3 106, dolomites-jpeg-stub 106, events-stub 156, opens-stub 186, night-stub 22, night-sam3 22, auto-31 31, swiss-120-stub 125, dolomites-12-stub 12, dolomites-12-sam3 12, auto-6 6. Proof: smoke 2/2, dolomites-12 stub 12/12, dolomites-12 SAM 3 (cached) 12/12, auto-6 6/6 same file; 0 changed. SAM 3 against itself (cold, --no-mask-cache, vs cached): 0 plainly different, max 0 levels on 12. Quick stub check about 12 min under load; SAM 3 quick check about 5 min with the cache. Commands: out-engine/pins/README.md. The mask cache is kept.

@@ -122,6 +122,11 @@ label = "Glow where the sun is"
 group = "quality"
 help = "Adds a soft warm glow around the sun or a bright light when the photo has a clear one."
 
+[setting.adaptive_feather]
+label = "Soft edges follow the picture"
+group = "quality"
+help = "Where an area's edge lies on a clear edge of the photo it stays sharp. Where there is none, a strong edit fades out wider, leaving no seam."
+
 [setting.snap_edges]
 label = "Fill gaps at the frame edge"
 group = "quality"

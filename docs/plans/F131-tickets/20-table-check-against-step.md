@@ -1,6 +1,6 @@
 # 20. The table of check against step
 
-Status: ready-for-agent
+Status: done
 Blocked by: 19, 05
 Spec: [F134 sub-spec](../F134-which-step-did-it.md), programme [F131](../F131-engine-programme.md)
 Who: the session, then a Checker (Opus, high)
@@ -45,3 +45,5 @@ on how many photos of which set.
 ## Comments
 
 - 2026-12-14: Partly done in the unattended run (stub; first 12 failing rows each of dolomites-raw and dolomites-jpeg; out-engine/attribute/; every row reproduced). Low clipping: op:blacks 6 of 9 (RAW), 2 of 5 (JPEG); high clipping and highlight texture loss: op:exposure on every such row (RAW 4, JPEG 12); dark made darker: op:contrast 1. Not done: all failing exports, SAM 3, Auto rows, the Checker.
+
+- 2026-12-15: Whole table done (tree f134). Stub and SAM 3, all six sets: every failing photo of the baseline blamed (stub 157, SAM 3 136), every export reproduced, 0 errors. Auto's 31 (SAM 3): 14 rows; 3 checks of the first attempt (flat area, sky edge halo, dulled white; 3 photos) not raised again by the re-render and left out: the sidecar keeps only check names, so the cause is not established; 12 of Auto's 14 failing photos blamed. Step blamed most: op:exposure, 175 photos (SAM 3 events 36, stub events 31, stub dolomites-jpeg 23, SAM 3 dolomites-jpeg 22); op:blacks 76 (stub fivek 29). None alone: stub 9, SAM 3 10, Auto 1 (check, photo) pairs; not the edit: stub 2, SAM 3 3. Checker (Opus, blind, 10 photos across checks and sets): fault in the export and not in the step-out picture on 10 of 10 (bar 8); the method stays. Tables in the sub-spec's Result; full ones private (out-engine/attribution/TABLES.md).

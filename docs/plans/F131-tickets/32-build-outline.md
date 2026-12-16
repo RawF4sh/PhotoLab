@@ -1,6 +1,6 @@
 # 32. Build the outline that carries a stop
 
-Status: ready-for-agent
+Status: done
 Blocked by: 31
 Spec: [F136 sub-spec](../F136-edges.md) (written by ticket 31), programme [F131](../F131-engine-programme.md)
 Who: Builder (Sonnet, high)
@@ -44,4 +44,4 @@ with the setting's name.
 
 ## Comments
 
-None yet.
+- 2026-12-14: Built (Sonnet) per F136 candidate 2: build_alpha(adaptive=...) with _adaptive_feather; pipeline._adaptive() reads [masks] adaptive_wide 0.03 / edge_lo 0.015 / edge_hi 0.05 / near 2.0 / blend 2.0; run setting adaptive_feather (off), --adaptive-feather. Session fix after the first full suite (2 failures where tests stand in for build_alpha/_stress_region): the keyword is handed on only when the setting is on, so calls with it off are exactly as before; plus a wiring test (test_adaptive_keys_reach_the_regional_alphas). Checks: off-path bytes test holds; dolomites-12 stub pin 12/12 same; suites system 1726 passed 0 failed, venv 1732 passed 0 failed; smoke byte-identical to tree base; gate off 0/0/0/0 and on 0/0/0/0 (110, 0 errors). Stress, SAM 3, 60 photos, setting on vs base.json: sky median clean step 0.50 -> 1.50, land 1.50 -> 1.50, all 1.50 -> 1.50; 0 regions fall, 33 rise; sky regions with a full stop 47 % -> 72 %; broken like-ended pairs at one stop 152,150 -> 47,315 (-69 %; sky -71 %, land -64 %); one region 0 -> 1 (as the prototype). Timing at 22 MP under load ~1000: twelve photos normalised by decode +1.6 %; interleaved 3x3 apply median off 32.8 s / on 27.7 s: within the 10 % bar, the true cost is below the noise. py_compile 3.11 and check_public_repo at the run's end.

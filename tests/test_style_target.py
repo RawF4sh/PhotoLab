@@ -444,3 +444,348 @@ def test_a_frame_without_a_clipped_pixel_fits_as_it_did_before_the_hold():
         part, _ = fitting.fit(frame, {}, {"p50": [.45, .55], "chroma": [.12, .2]}, 1.0, limits, quality,
                               mask=sky, global_after=whole, auto=True, white_hold=hold)
         assert same(part, {"exposure": -0.150390625, "vibrance": 18.292236328125})
+
+
+# F138 (ticket 38): the fit's hold and loss. Neutral is today's fit.
+
+def _six_pictures():
+    """Six made-up gradient pictures, the Auto goal table of the frame: the fit of these, frozen before F138."""
+    import numpy as np
+    pictures = []
+    for seed in range(6):
+        g = np.random.default_rng(seed)
+        h, w = 90, 120
+        base = np.linspace(0.05, 0.45 + 0.1 * seed % 3, w)[None, :, None] * np.ones((h, 1, 3))
+        pictures.append(np.clip(base * np.array([1.0, 0.95 - 0.03 * seed, 0.85]) + g.normal(0, 0.02, (h, w, 3)), 0, 1))
+    return pictures
+
+
+_AUTO_FRAME = {"p50": [0.27, 0.43], "p99": [0.78, 0.84], "interquartile": [0.24, 0.33], "chroma": [0.16, 0.26],
+               "highlight_warmth": [-0.24, 0.09], "shadow_warmth": [-0.13, 0.003]}
+_AUTO_LIMITS = {"exposure": 2.0, "shadows_ev": 1.5, "highlights": 75, "whites": 80, "curve": 60, "contrast": 45,
+                "vibrance": 45, "saturation": 40, "temp": 45, "tint": 35, "clarity": 30,
+                "grade_highlights_temp": 180, "grade_shadows_temp": 140}
+
+
+def _frozen():
+    return json.loads((ROOT / "tests/fixtures/fit_neutral.json").read_text())
+
+
+def _the_same(got, want):
+    """Settings and refusals exactly; a measure of the record to 1e-6 (the interpreters differ by 1.5e-8 there)."""
+    if isinstance(want, dict):
+        return got.keys() == want.keys() and all(_the_same(got[k], v) for k, v in want.items())
+    if isinstance(want, list):
+        return len(got) == len(want) and all(_the_same(a, b) for a, b in zip(got, want))
+    return abs(got - want) < 1e-6 if isinstance(want, float) and not isinstance(want, bool) else got == want
+
+
+def _neutral_fit(picture, **options):
+    from autoedit.edit import style_target as fitting
+    from autoedit.quality import load_quality_config
+    safety = {**load_quality_config(), "clip_budget": 0.008, "shadow_clip_budget": 0.012}
+    record = []
+    settings, _ = fitting.fit(picture, {}, _AUTO_FRAME, 1.0, _AUTO_LIMITS, safety, aim=0.5, auto=True,
+                              record=record, white_hold=0.98, **options)
+    return {"settings": settings, "rows": record}
+
+
+def test_neutral_hold_and_loss_are_the_fit_before_f138():
+    frozen = _frozen()
+    for options in ({}, {"hold": "start"}, {"loss": "plain"}, {"hold": "start", "loss": "plain"}):
+        for picture, want in zip(_six_pictures(), frozen):
+            got = _neutral_fit(picture, **options)
+            assert got["settings"] == want["settings"], options             # the settings, bit for bit
+            assert _the_same(got["rows"], want["rows"]), options             # and the moves the record gives
+
+
+def _chroma_frame():
+    import numpy as np
+    g = np.random.default_rng(3)
+    return np.clip(g.normal(.30, .03, (60, 80, 3)) * np.array([1.0, .9, .75]), 0, 1).astype(np.float32)
+
+
+def test_hold_range_spends_no_control_on_a_measure_that_stays_inside():
+    import numpy as np
+    from autoedit.edit import style_target as fitting
+    from autoedit.edit.ops import apply_ops
+    from autoedit.quality import load_quality_config
+    quality, frame = load_quality_config(), _chroma_frame()
+    limits = {"exposure": 2.0, "vibrance": 45, "saturation": 40}
+    start = fitting.features(frame, None, {"chroma"})["chroma"]
+
+    def fit(ranges, **options):
+        record = []
+        settings, _ = fitting.fit(frame, {}, ranges, 1.0, limits, quality, auto=True, record=record, **options)
+        return settings, fitting.features(apply_ops(frame, settings), None, {"chroma"})["chroma"], record
+
+    # The lift of the frame moves chroma a little, still inside its range: "start" spends vibrance to put it back.
+    inside = {"p50": [.38, .45], "chroma": [start - .1, start + .1]}
+    held, end, _ = fit(inside, hold="start")
+    assert held["vibrance"] < -10 and abs(end - start) < 1e-3
+    free, end, record = fit(inside, hold="range")
+    assert free.get("vibrance", 0.0) == 0.0 and free["exposure"] == held["exposure"] and end > start + .01
+    assert [(r["measure"], r["reason"]) for r in record] == [("p50", "reached"), ("chroma", "inside")]
+    # The lift carries it out of a narrow range: its control moves, and comes back to the edge and no further.
+    narrow = {"p50": [.38, .45], "chroma": [.09, .11]}
+    back, end, _ = fit(narrow, hold="range")
+    assert back["vibrance"] < 0 and end >= .11 - 1e-6 and end < fit({"p50": narrow["p50"]}, hold="range")[1]
+    # and not as far as "start", which goes back to where the measure began
+    assert back["vibrance"] > fit(narrow, hold="start")[0]["vibrance"]
+
+
+def test_loss_width_counts_each_distance_in_widths_of_its_own_range():
+    import numpy as np
+    from autoedit.edit import style_target as fitting
+    from autoedit.quality import load_quality_config
+    ranges = {"narrow": [.20, .22], "wide": [.20, .40]}
+    goals = {"narrow": .20, "wide": .20}
+    both = {"narrow": .18, "wide": .00}                     # each one width of its own range below its edge
+    closed_narrow, closed_wide = {**both, "narrow": .20}, {**both, "wide": .20}
+    loss = lambda features, width: fitting._loss(features, goals, ranges, (), width)
+    assert loss(closed_narrow, False) == pytest.approx(.20) and loss(closed_wide, False) == pytest.approx(.02)
+    assert loss(closed_narrow, True) == pytest.approx(1.0) and loss(closed_wide, True) == pytest.approx(1.0)
+    assert loss(both, True) == pytest.approx(2.0)
+    assert fitting._loss({"p": 1.0}, {"p": 0.0}, {"p": [.5, .5]}, (), True) == pytest.approx(1000.0)   # the floor of a range of nothing
+    # A held measure counts nothing inside its range and the distance to the nearer edge outside it.
+    held = {"narrow", "wide"}
+    assert fitting._loss({"narrow": .21, "wide": .3}, goals, ranges, held) == 0.0
+    assert fitting._loss({"narrow": .18, "wide": .45}, goals, ranges, held) == pytest.approx(.07)
+    # Through the fit: a colour measure that the frame's own lift moves, beside the one asked for.
+    frame, quality = _chroma_frame(), load_quality_config()
+    ask = {"p50": [.30, .60], "chroma": [.2, .21], "sat": [.3, .9]}
+    plain, _ = fitting.fit(frame, {}, ask, 1.0, {"exposure": 2.0, "vibrance": 45, "saturation": 40}, quality, auto=True)
+    width, _ = fitting.fit(frame, {}, ask, 1.0, {"exposure": 2.0, "vibrance": 45, "saturation": 40}, quality, auto=True,
+                           loss="width")
+    assert plain != width
+
+
+def _auto_text():
+    from autoedit.contract import config_path
+    return open(config_path("auto.toml")).read()
+
+
+def _without(text, *names):
+    """The packaged auto.toml without the [fit] table and/or the neighbour_ev line."""
+    import re
+    if "fit" in names:
+        text = re.sub(r"(?m)^# F138\. How the fit treats.*\n(?:#.*\n)*\[fit\]\n(?:[a-z]+ = .*\n)*\n?", "", text)
+        assert "[fit]" not in text
+    if "neighbour_ev" in names:
+        text = re.sub(r"(?m)^# F138\. Regions that touch.*\n(?:#.*\n)*neighbour_ev = .*\n", "", text)
+        assert "neighbour_ev" not in text
+    return text
+
+
+def test_the_loader_reads_the_fit_table_and_refuses_what_it_does_not_know(tmp_path):
+    from autoedit.contract import config_path
+    from autoedit.styles import load_auto, load_styles
+    style = load_styles(config_path("styles.toml"))["auto"]
+    good = tmp_path / "good.toml"
+    good.write_text(_auto_text())
+    assert load_auto(str(good), style)["fit"] == {"hold": "range", "loss": "plain"}      # the packaged values (loss set back in ticket 40)
+    old = tmp_path / "old.toml"
+    old.write_text(_without(_auto_text(), "fit"))
+    assert "fit" not in load_auto(str(old), style)                                     # no table: today's fit
+    for line, key in (('hold = "x"', "hold"), ("loss = 3", "loss"), ("hold = true", "hold"), ('loss = "plain "', "loss"),
+                      ("sweeps = 2", "sweeps"), ("sweeps = 1", "sweeps")):
+        bad = tmp_path / "bad.toml"
+        bad.write_text(_auto_text().replace('loss = "plain"\n', 'loss = "plain"\n' + line + "\n", 1)
+                       if key == "sweeps" else _auto_text().replace(f'{key} = ' + ('"range"' if key == "hold" else '"plain"'), line, 1))
+        assert line in bad.read_text()
+        with pytest.raises(ValueError, match=key):
+            load_auto(str(bad), style)
+    scalar = tmp_path / "scalar.toml"
+    scalar.write_text('fit = "width"\n' + _without(_auto_text(), "fit"))       # a value, not a table
+    with pytest.raises(ValueError, match="fit must be a table"):
+        load_auto(str(scalar), style)
+
+
+def _two_regions():
+    import numpy as np
+    from unittest.mock import Mock
+    from autoedit.segment.base import RegionMask
+    rng = np.random.default_rng(5)
+    rgb = np.clip(rng.normal(.3, .04, (96, 128, 3)), 0, 1).astype(np.float32)
+    rgb[:40] = np.float32([.55, .62, .78]) + rng.normal(0, .002, (40, 128, 3))
+    sky = np.indices(rgb.shape[:2])[0] < 40
+    return rgb, [RegionMask("sky", sky, .9), RegionMask("mountain", ~sky, .9)]
+
+
+def _audit(file, style="auto", profile=None, spy=None, **more):
+    """process_one on two regions with the auto.toml `file`; `spy` receives the keywords of every fit."""
+    from unittest.mock import Mock
+    from autoedit import paths
+    from autoedit import pipeline as pipeline_module
+    from autoedit.contract import RunConfig
+    from autoedit.imageio import Image
+    from autoedit.pipeline import Pipeline
+    rgb, masks = _two_regions()
+    kw = {**paths.config_paths(None, profile), "auto_path": str(file)}
+    pipe = Pipeline.build(RunConfig(**kw, backend="stub", scene="daylight", style=style, auto_unreleased=True, **more))
+    pipe.segmenter = Mock()
+    pipe.segmenter.segment.return_value = masks
+    real = pipeline_module.style_target.fit
+    if spy is not None:
+        pipeline_module.style_target.fit = lambda *a, **k: (spy.append(k), real(*a, **k))[1]
+    try:
+        return pipe.process_one("scene.jpg", image=Image(rgb), do_apply=False)[1].audit
+    finally:
+        pipeline_module.style_target.fit = real
+
+
+def _saved_style(tmp_path):
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    (profile / "styles.toml").write_text('[mine]\nlabel = "Mine"\n[mine.targets]\ndaylight = "mine_daylight"\n', encoding="utf-8")
+    (profile / "targets.toml").write_text("[mine_daylight.meta]\nphotos = 12\n[mine_daylight.global]\np50 = [0.5, 0.7]\n", encoding="utf-8")
+    return str(profile)
+
+
+def test_the_fit_keys_reach_auto_and_never_a_saved_style(tmp_path):
+    keyed, neutral = tmp_path / "keyed.toml", tmp_path / "neutral.toml"
+    keyed.write_text(_auto_text())
+    neutral.write_text(_without(_auto_text(), "fit"))
+    spy = []
+    _audit(keyed, spy=spy)
+    assert spy and all(k.get("hold") == "range" and k.get("loss") == "plain" for k in spy)
+    spy = []
+    _audit(neutral, spy=spy)
+    assert spy and not any("hold" in k or "loss" in k for k in spy)         # the table absent: nothing is handed over
+    profile = _saved_style(tmp_path)
+    spy = []
+    with_keys = _audit(keyed, style="mine", profile=profile, spy=spy)["auto"]
+    assert with_keys.get("own") and spy and not any("hold" in k or "loss" in k for k in spy)
+    without = _audit(neutral, style="mine", profile=profile)["auto"]
+    assert with_keys["fit"] == without["fit"] and with_keys["measures"] == without["measures"]
+
+
+# F138 (ticket 39): regions that touch are not left far apart in exposure.
+
+def _gap(settings, a="a", b="b"):
+    return settings[a]["exposure"] - settings[b]["exposure"]
+
+
+def test_two_regions_fitted_two_stops_apart_each_give_way_to_the_limit():
+    from autoedit.edit import style_target as fitting
+    settings = {"a": {"exposure": 1.0}, "b": {"exposure": -1.0}}
+    fitting.limit_neighbours(settings, {"a": {}, "b": {}}, {("a", "b"): .5}, 0.5)
+    assert _gap(settings) == pytest.approx(0.5)
+    assert settings["a"]["exposure"] == pytest.approx(0.25) and settings["b"]["exposure"] == pytest.approx(-0.25)   # 0.75 each
+
+
+def test_the_region_auto_lifted_gives_way_and_a_gap_the_rules_left_is_not_touched():
+    from autoedit.edit import style_target as fitting
+    pairs = {("a", "b"): .5}
+    settings = {"a": {"exposure": 0.8}, "b": {"exposure": 0.0}}
+    fitting.limit_neighbours(settings, {"a": {}, "b": {"exposure": 0.0}}, pairs, 0.5)
+    assert settings["a"]["exposure"] == pytest.approx(0.5) and settings["b"]["exposure"] == 0.0
+    kept = {"a": {"exposure": 1.2}, "b": {"exposure": 0.0}}
+    fitting.limit_neighbours(kept, {"a": {"exposure": 1.2}, "b": {"exposure": 0.0}}, pairs, 0.5)
+    assert kept == {"a": {"exposure": 1.2}, "b": {"exposure": 0.0}}
+    # a region without a setting is a region the rules left at 0
+    bare = {"a": {"exposure": 0.8}}
+    fitting.limit_neighbours(bare, {}, pairs, 0.5)
+    assert bare["a"]["exposure"] == pytest.approx(0.5) and "exposure" not in bare.get("b", {})
+
+
+def test_a_region_that_touches_two_others_ends_within_the_limit_for_both():
+    from autoedit.edit import style_target as fitting
+    settings = {"a": {"exposure": 1.5}, "b": {"exposure": -0.4}, "c": {"exposure": -0.8}}
+    pairs = {("a", "b"): .5, ("a", "c"): .5}
+    fitting.limit_neighbours(settings, {"a": {}, "b": {}, "c": {}}, pairs, 0.5)
+    assert abs(_gap(settings, "a", "b")) <= 0.5 + 1e-6 and abs(_gap(settings, "a", "c")) <= 0.5 + 1e-6
+
+
+def test_touching_reads_the_shared_outline_of_arbitrated_regions():
+    import numpy as np
+    from autoedit.edit import style_target as fitting
+    labels = np.zeros((10, 20), int)
+    labels[:, 10:] = 1                      # two halves: the whole 10-pixel seam is shared
+    labels[:, 19] = 2                       # a strip at the far edge, touching the second half along its length
+    regions = [("left", labels == 0), ("right", labels == 1), ("strip", labels == 2)]
+    found = fitting.touching(regions, fitting.NEIGHBOUR_TOUCH)
+    assert set(found) == {("left", "right"), ("right", "strip")}
+    # the seam is 10 steps; the left half's outline is that seam alone, the right's the seam and the strip's
+    # a seam that is the whole of the shorter outline reads 0.5 (the share counts each step from both sides)
+    assert found[("left", "right")] == pytest.approx(0.5) and found[("right", "strip")] == pytest.approx(0.5)
+    # A seam under a tenth of the shorter outline does not count: one step of a long, ragged edge.
+    far = np.zeros((40, 40), bool)
+    far[:, :20] = True
+    near = ~far
+    near[5:, :] = False
+    spare = np.zeros_like(far)
+    spare[5:, 20:] = True                    # the rest of the right side belongs to a third region
+    spare[5:, :20] = False
+    assert ("a", "b") not in fitting.touching([("a", far & ~spare), ("b", near)], .99)
+    assert fitting.touching([("a", np.eye(6, dtype=bool)), ("b", ~np.eye(6, dtype=bool))], .0)
+    assert fitting.touching([("a", labels == 0), ("b", labels == 2)], fitting.NEIGHBOUR_TOUCH) == {}
+    # Two regions that do touch, along one step of a 40-step outline: seen at share 0, not at NEIGHBOUR_TOUCH.
+    wide = np.zeros((20, 20), bool)
+    wide[:, :10] = True
+    island = np.zeros_like(wide)
+    island[2:6, 12:16] = True
+    island[3, 10:12] = True                   # a two-pixel bridge reaching the wide region at one step
+    assert fitting.touching([("a", wide), ("b", island)], 0.0) == {("a", "b"): pytest.approx(0.025)}
+    assert fitting.touching([("a", wide), ("b", island)], fitting.NEIGHBOUR_TOUCH) == {}
+
+
+def test_the_neighbour_limit_reaches_auto_records_its_gaps_and_a_saved_style_ignores_it(tmp_path):
+    import re
+    from autoedit.contract import config_path
+    text = _auto_text()
+    def written(ev, name):
+        file = tmp_path / name
+        file.write_text(re.sub(r"(?m)^neighbour_ev = .*$", f"neighbour_ev = {ev}", text) if ev is not None
+                        else _without(text, "neighbour_ev"))
+        assert (ev is None) == ("neighbour_ev" not in file.read_text())
+        return file
+    absent = _audit(written(None, "absent.toml"))["auto"]
+    assert "neighbours" not in absent
+    seen = _audit(written(6, "six.toml"))["auto"]                         # 6: read the gaps without limiting
+    assert [r["pair"] for r in seen["neighbours"]] == [["mountain", "sky"]]
+    assert seen["neighbours"][0]["gap"] == seen["neighbours"][0]["fit_gap"]
+    assert {k: v for k, v in seen.items() if k != "neighbours"} == absent    # the key at 6 leaves the photo as it was
+    limit = 0.05
+    cut = _audit(written(limit, "cut.toml"))["auto"]["neighbours"][0]
+    assert abs(cut["fit_gap"]) > limit and abs(cut["gap"]) <= limit + 1e-9 and cut["touch"] > .1
+    assert set(cut) == {"pair", "touch", "base_gap", "fit_gap", "gap"}
+    profile = _saved_style(tmp_path)
+    saved = _audit(written(limit, "own.toml"), style="mine", profile=profile)["auto"]
+    assert saved.get("own") and "neighbours" not in saved
+
+
+def test_the_loader_bounds_the_neighbour_limit_and_keeps_it_out_of_the_control_limits(tmp_path):
+    import re
+    from autoedit.contract import config_path
+    from autoedit.styles import load_auto, load_styles
+    style = load_styles(config_path("styles.toml"))["auto"]
+    text = _auto_text()
+    packaged = tmp_path / "packaged.toml"
+    packaged.write_text(text)
+    assert load_auto(str(packaged), style)["limits"]["landscape"]["neighbour_ev"] == 0.5
+    old = tmp_path / "old.toml"
+    old.write_text(_without(text, "neighbour_ev"))
+    assert "neighbour_ev" not in load_auto(str(old), style)["limits"]["landscape"]
+    for value in ("0", "-1", "7", '"a"', "true", "nan"):
+        bad = tmp_path / "bad.toml"
+        bad.write_text(re.sub(r"(?m)^neighbour_ev = .*$", f"neighbour_ev = {value}", text))
+        with pytest.raises(ValueError, match="neighbour_ev"):
+            load_auto(str(bad), style)
+    scene = tmp_path / "scene.toml"
+    scene.write_text(text.replace("[scene.landscape]", "[limits.sunset]\nneighbour_ev = 0.5\n\n[scene.landscape]", 1))
+    assert "[limits.sunset]" in scene.read_text()
+    with pytest.raises(ValueError, match="neighbour_ev"):
+        load_auto(str(scene), style)
+    # the dictionary the fit receives is the control limits alone
+    from autoedit.contract import RunConfig
+    from autoedit.pipeline import Pipeline
+    seen = []
+    from autoedit import pipeline as pipeline_module
+    real = pipeline_module.style_target.fit
+    pipeline_module.style_target.fit = lambda *a, **k: (seen.append(a[4]), real(*a, **k))[1]
+    try:
+        _audit(packaged)
+    finally:
+        pipeline_module.style_target.fit = real
+    assert seen and all("neighbour_ev" not in limits for limits in seen)

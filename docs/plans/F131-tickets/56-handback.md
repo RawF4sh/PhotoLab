@@ -1,6 +1,6 @@
 # 56. The evidence, handed back
 
-Status: ready-for-agent
+Status: done
 Blocked by: 11, 16, 17, 23, 28, 33, 36, 40, 43, 46, 47, 50, 54, 55
 Spec: [F131](../F131-engine-programme.md), sub-feature F144
 Who: the session, with a Tweaker (Haiku, low) for the doc sync and a Checker (Opus, high) for the privacy check
@@ -55,4 +55,4 @@ and the full check of `out-engine/pins/README.md`.
 
 ## Comments
 
-None yet.
+- 2026-12-15: Handback written (out-engine/HANDBACK.md): per-feature results, votes, O1-O24 with evidence and one-line changes, decisions taken without the owner, rollbacks, follow-ups. Checks on the final checkout: suites system 1727 passed / 6 skipped, .venv 1733 passed, 0 failed; py_compile 3.11 of every changed .py OK; smoke 2 sidecars + run.json; tone gate (curated dolomites RAW) 0 darker, 0 into clipping, 0 hard, 0 errors. Full pins (tree final = the checkout's src and scripts): stub 8 sets and SAM 3 dolomites-12, night, dolomites-raw all same file, 0 changed, 0 missing. Auto auto-6 changed 6/6 against the tree-base pin; ticket 38 showed neutral [fit] gives tree base, so the change is the packaged [fit] keys and F139's limit (Auto unreleased; Simple pins unchanged). Re-pinned from the final run (old pin kept as auto-6.base.json); a second run matched 6/6. Privacy grep over all 54 changed and new files: nothing; check_public_repo PASS. No git writes, downloads or installs; no default changed.

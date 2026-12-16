@@ -1,6 +1,6 @@
 # 26. The mask measures, and a panel on the 40 least stable
 
-Status: ready-for-agent
+Status: done
 Blocked by: 25
 Spec: [F131](../F131-engine-programme.md), sub-feature F135
 Who: the session, then a Checker (Opus, high)
@@ -46,4 +46,4 @@ The panel's forty answers by kind of miss. Under Comments, counts and medians on
 
 ## Comments
 
-None yet.
+- 2026-12-14: Five runs on the full sets (no sample cut): dolomites-raw 110, dolomites-raw lifted 110, swiss-120 125, events 156, auto-dev 97; 0 failed. Table: out-engine/masks/MASKS.md. Mirror overlap medians: sky 0.99-1.00, mountain 0.97-0.98, grass 0.93-0.96, water 0.89-0.99, snow 0.86-0.96. RAW against its camera JPEG (dolomites): sky 0.99, mountain 0.97, grass 0.93, water 0.86, snow 0.60 (found 5 of 110; one side only on 6); lifted decode: snow 0.72, one side only on 4. Just under the threshold: at most 7 photos per concept and set (grass on events). Region change medians 0.00-0.02. Panel (40 worst-first overlays, one blind Opus Checker): both right 2, first only 13, second only 15, neither 10; misses per outline: nothing there 25, part missing 14, wrong thing 6, too much taken in 5, edge in the wrong place 0.

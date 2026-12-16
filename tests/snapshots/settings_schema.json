@@ -314,6 +314,15 @@
       "advanced": false
     },
     {
+      "key": "adaptive_feather",
+      "label": "Soft edges follow the picture",
+      "group": "quality",
+      "type": "bool",
+      "default": false,
+      "help": "Where an area's edge lies on a clear edge of the photo it stays sharp. Where there is none, a strong edit fades out wider, leaving no seam.",
+      "advanced": false
+    },
+    {
       "key": "snap_edges",
       "label": "Fill gaps at the frame edge",
       "group": "quality",

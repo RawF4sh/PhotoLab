@@ -1,6 +1,6 @@
 # 34. Sub-spec: the sky between branches
 
-Status: ready-for-agent
+Status: done
 Blocked by: 05, 30
 Spec: [F131](../F131-engine-programme.md), sub-feature F137
 Who: Planner (Fable, max)
@@ -55,4 +55,4 @@ and its summary against ticket 05's.
 
 ## Comments
 
-None yet.
+- 2026-12-14: F137 sub-spec written from a prototype of all three candidates (Sonnet agent, out-engine/lattice/proto/; 14 auto-dev photos on cached masks, reference = unchanged copy). No candidate halves the photos over 1.0 broken like-ended pairs: reference 10/14; candidate 1 (join) 9 or 8, 2 (matte) 9, 3 (hold) 9; only 12 % of broken pairs lie between sky and land, so removing all of them gives 10 -> 8 (ceiling). F137 closes; 35 and 36 wontfix. The next lever (land against water/mountain/grass, 68 % of pairs) is F138's neighbour limit or O11.

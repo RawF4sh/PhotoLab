@@ -653,6 +653,7 @@ class Pipeline:
                     present = set(region_stats)
                     concepts = [c.name for c in resolved.detected]
                 limits = {**self.auto_cfg["limits"]["landscape"], **self.auto_cfg["limits"].get(auto_scene, {})}
+                limits.pop("neighbour_ev", None)    # F138: a setting of the fit's end, not a control limit
                 options = self.auto_cfg["scene"][auto_scene]
                 safety = {**safety, **{k: options[k] for k in ("clip_budget", "shadow_clip_budget")}}
                 style = replace(style, target=choice.target, limits=limits, intent=("richer", "darker"),
@@ -857,6 +858,8 @@ class Pipeline:
             base_regions = {k: dict(v) for k, v in region_settings.items()}
             rows = [] if auto_active else None
             whites = {"white_hold": self.auto_cfg["auto"]["white_hold"]} if auto_active else {}
+            if auto_active and not choice.own:      # F138: Auto's own goals; never a saved Style's (F70)
+                whites.update(self.auto_cfg.get("fit", {}))
             global_settings, moves = style_target.fit(proxy.rgb, global_settings,
                 target.get("global", {}), strength, limits, safety, held_regions=held_regions,
                 aim=style.aim, auto=auto_active, record=rows, **whites)
@@ -901,6 +904,16 @@ class Pipeline:
 
         if auto_active:
             style_target.bound_fit(global_settings, region_settings, base_global, base_regions, limits)
+            ev = self.auto_cfg["limits"]["landscape"].get("neighbour_ev")
+            if ev is not None and not choice.own and resolved.regions:
+                # F138: regions that touch are not left further apart in exposure than `ev` stops
+                pairs = style_target.touching([(r.name, r.mask) for r in resolved.regions], style_target.NEIGHBOUR_TOUCH)
+                gaps = style_target.exposure_gaps(region_settings, pairs)
+                style_target.limit_neighbours(region_settings, base_regions, pairs, ev)
+                base_gaps = style_target.exposure_gaps(base_regions, pairs)
+                final_gaps = style_target.exposure_gaps(region_settings, pairs)
+                auto_audit["neighbours"] = [{"pair": list(p), "touch": pairs[p], "base_gap": base_gaps[p],
+                                             "fit_gap": gaps[p], "gap": final_gaps[p]} for p in pairs]
             fitted = {"global": global_settings, **region_settings}
             auto_audit["fit"] = {name: {k: value for k, value in settings.items() if k in limits}
                                  for name, settings in fitted.items()}
@@ -1196,6 +1209,8 @@ class Pipeline:
                 img, night_notes = night.correct(img, proxy, resolved.regions, global_settings, self.night_cfg, self.meta)
                 notes_extra += night_notes
             guide = luma(img.rgb)  # full-res structure reference for edge-aware mask feathering
+            adaptive = self._adaptive()   # F136: None with the setting off
+            feather_kw = {"adaptive": adaptive} if adaptive else {}   # handed on only when on: calls with the setting off are as before
             regions_apply = []
             if adj_plan is not None:
                 for group, concept, touched in zip(adj_plan.groups, adj_plan.feather, adj_plan.touched):
@@ -1205,7 +1220,7 @@ class Pipeline:
                         if not cells:
                             continue
                     feather_px = meta_for(concept, self.meta).feather_px
-                    entry = [(build_alpha(fmask, full_hw, feather_px, guide=guide), s) for fmask, s in cells]
+                    entry = [(build_alpha(fmask, full_hw, feather_px, guide=guide, **feather_kw), s) for fmask, s in cells]
                     regions_apply.append(entry if touched else entry[0])
             else:
                 for r in apply_regions:  # priority-descending
@@ -1213,7 +1228,7 @@ class Pipeline:
                     if not s:
                         continue
                     cm = meta_for(r.name, self.meta)
-                    alpha = build_alpha(r.mask, full_hw, cm.feather_px, guide=guide)
+                    alpha = build_alpha(r.mask, full_hw, cm.feather_px, guide=guide, **feather_kw)
                     regions_apply.append((alpha, s))
             comp = compose.plan(moves_for_photo, resolved.union, full_hw, cfg.intensity, light, line,
                                 {name: cm.feather_px for name, cm in self.meta.items()}, guide, shape_masks, waterline)
@@ -1777,6 +1792,17 @@ class Pipeline:
             if trusted:
                 masks[name] = np.logical_or.reduce(trusted)
         return masks
+
+    def _adaptive(self) -> dict | None:
+        """The [masks] keys of the adaptive feather (F136), or None with the setting off."""
+        if not self.cfg.adaptive_feather:
+            return None
+        m = self.rules.get("masks") or {}
+        keys = ("wide", "edge_lo", "edge_hi", "near", "blend")
+        missing = ["adaptive_" + k for k in keys if "adaptive_" + k not in m]
+        if missing:   # the setting is on: say so rather than feather as before without a word
+            raise ValueError(f"adaptive_feather is on but [masks] has no {', '.join(missing)}")
+        return {k: float(m["adaptive_" + k]) for k in keys}
 
     def _snap_px(self) -> int:
         return int((self.rules.get("masks") or {}).get("snap_edge_px", 12)) if self.cfg.snap_edges else 0

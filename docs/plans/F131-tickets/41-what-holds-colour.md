@@ -1,6 +1,6 @@
 # 41. What holds colour back: build, or close
 
-Status: ready-for-agent
+Status: done
 Blocked by: 40
 Spec: [F131](../F131-engine-programme.md), sub-feature F139
 Who: Planner (Fable, max)
@@ -49,4 +49,4 @@ comes from three example edits, and a goal for daylight is the owner's (O12).
 
 ## Comments
 
-None yet.
+- 2026-12-14: Measured on today's fit (Sonnet agent; F138 was prototyped in parallel; re-check if F138 is kept), replay at analysis size, cached SAM 3, out-engine/colour/ (RESULT.md, summary.txt). Median share of the way for chroma, frame / sky / land, on frames starting outside the range: control (31) -1 / 4 / 9 %; first 15: control 0 / 2 / 8, saturation as second control 0 / 2 / 27 (one more pulled back), own budget per region 0 / 2 / 15, OKLab chroma op (limit 60) 0 / 8 / 38; none fails excessive_color_increase (largest saturation delta 0.089 of 0.10). Goal: 23 frames start below the range; the full aim fails the colour check on 20; the check allows a median 38 % of the way. Frame chroma is held by the tone and region edits, not the colour controls, so no arm reaches 30 % on the frame: F139 closes without a spec, 42 and 43 wontfix. Owner note: on land the op arm reaches 38 % with no colour failure; if the bar is read for land, that arm passes (recorded for the owner). Corrections: the goal's chroma reads CIELab (edit/reference.py), the colour check reads OKLab (stats.py); concept caps in concepts.toml are a fifth holder. More colour is not known to be better; the provisional goal's chroma comes from three example edits; a goal for daylight is the owner's (O12).

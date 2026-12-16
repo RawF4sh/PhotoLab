@@ -42,7 +42,7 @@ def _flatten(d: dict) -> dict:
         if src in dec:
             kw[dst] = dec[src]
     for k in ("style", "scene", "auto_unreleased", "prompt", "edit", "preset", "look", "intensity", "palette", "palette_strength",
-              "decider", "emit", "consistency", "levels", "denoise", "gentle_nights", "fault_check", "measured_noise", "knee_follows_lift", "night_sky", "highlight_hold", "highlight_detail", "light_shaping", "snap_edges", "reveal_check", "hide", "hide_method",
+              "decider", "emit", "consistency", "levels", "denoise", "gentle_nights", "fault_check", "measured_noise", "knee_follows_lift", "night_sky", "highlight_hold", "highlight_detail", "light_shaping", "adaptive_feather", "snap_edges", "reveal_check", "hide", "hide_method",
               "translator", "grain", "grain_size", "lut", "lut_amount", "history", "genre", "straighten", "neutral", "wb", "backdrop",
               "consistency_wb", "colour_report"):
         if k in run:
@@ -179,6 +179,7 @@ def load_run_config(args) -> RunConfig:
         "highlight_hold": getattr(args, "highlight_hold", None),
         "highlight_detail": getattr(args, "highlight_detail", None),
         "light_shaping": getattr(args, "light_shaping", None),
+        "adaptive_feather": getattr(args, "adaptive_feather", None),
         "snap_edges": getattr(args, "snap_edges", None),
         "reveal_check": getattr(args, "reveal_check", None),
         "hide": getattr(args, "hide", None),
@@ -340,6 +341,8 @@ def _add_run_flags(p: argparse.ArgumentParser) -> None:
                    help="keep faint cloud and snow texture where the edit holds back the brightest tones (opt-in)")
     p.add_argument("--light-shaping", dest="light_shaping", action="store_true", default=None,
                    help="add a soft warm glow where the sun is, when the photo has a clear light source (opt-in)")
+    p.add_argument("--adaptive-feather", dest="adaptive_feather", action="store_true", default=None,
+                   help="feather a region's edge narrow where it lies on an edge of the photo and wide where there is none (opt-in)")
     p.add_argument("--snap-edges", dest="snap_edges", action="store_true", default=None,
                    help="extend region masks that stop just short of the frame edge to it (opt-in)")
     p.add_argument("--reveal-check", dest="reveal_check", action="store_true", default=None,

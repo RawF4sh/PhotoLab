@@ -635,21 +635,21 @@ line that makes the change.
 
 | | Decision | In an unattended run | Evidence the run leaves | The change, if yes |
 |---|---|---|---|---|
-| O1 | Simple's fault check as the default (F132) | Built, off | Exports that fail a check with it off and on, photos pulled back and how far, seconds, a judged sheet, a gallery | `fault_check = true` under `[run]` in `defaults.toml` |
+| O1 | Simple's fault check as the default (F132) | Built, off | Result, F132: failing exports fall (events 43 → 13 with SAM 3); the blind sheets prefer it off (SAM 3: 14 against 2, "too dark"); galleries `out-engine/faultcheck/gallery-raw`, `gallery-jpeg` | `fault_check = true` under `[run]` in `defaults.toml` |
 | O2 | Which waiting settings become defaults (F133): black point, highlight hold, highlight detail with RAW recovery, noise reduction, snapped edges, the RAW lift, bursts, one white balance per group, gentler nights, the quieter look, colour fringes, the half-size analysis | All stay off | The table per setting and for all together, one judged sheet, one gallery | The setting's line in `defaults.toml`, one per setting the vote keeps |
 | O3 | `backend = "auto"` as the default (open since F8) | Stays `stub` | Scene agreement between the stub and SAM 3 per set, seconds per photo for each | `backend = "auto"` under `[segment]` |
 | O4 | The gate of the definition of done. Today it measures the safe render, not the export | `CLAUDE.md` is not changed; every closing check of this programme records both numbers | Ticket 03's two columns side by side | One line in `CLAUDE.md`: the gate reads a run folder (`--out`) |
 | O5 | A configs folder that names `denoise` (G14). Today the loader drops it | The loader is not changed; the sheet tools read a run file instead | Ticket 12's test | In `load_run_config`, a folder other than the packaged one counts as chosen |
 | O6 | The fix of F134 as a default, if one is built: the knee follows the lift ([F134 fix](F134-fix.md)) | Off | The table of check against step before and after, the gate, a judged sheet | `knee_follows_lift = true` in `defaults.toml` |
-| O7 | New values for `min_score` or SAM 3's thresholds (F135) | No value changes; candidates are configs folders | The stability table, the panel's 40 overlays, a judged sheet for a candidate that changes renders | The values in `concepts.toml` |
+| O7 | New values for `min_score` or SAM 3's thresholds (F135) | No value changes; candidates are configs folders | The stability table, the panel's 40 overlays, a judged sheet for a candidate that changes renders. Measured: no candidate (see the Result for F135) | The values in `concepts.toml` |
 | O8 | Labels for masks and for the reveal check (F53 asks about 20 per kind; F90 names no number) | Not asked for; F135 measures stability only | The 40 least stable masks, ready to be the first to label | `scripts/eval_reveal.py label` |
-| O9 | Segmenting a lifted picture, if F135 builds it | Off | Mask agreement RAW against JPEG, the stress table, a judged sheet | `proxy_tone = "lifted"` under `[segment]` |
-| O10 | The finer outline as the default (F136) | Off | The stress table, seconds, crops | The run setting the sub-spec names |
+| O9 | Segmenting a lifted picture, if F135 builds it | Off. Not built: ticket 28 is `wontfix` | Mask agreement RAW against JPEG, the stress table, a judged sheet. Measured: the lifted decode closes 34 % of the snow gap, under half (see the Result for F135) | `proxy_tone = "lifted"` under `[segment]` |
+| O10 | The finer outline as the default (F136) | Off | The stress table, seconds, crops (Result, F136) | `adaptive_feather = true` under `[run]` |
 | O11 | A stricter flat-area check that sees through a lattice (F66, O1) | Not built as a check; the count is reported only | The like-ended pairs before and after F137 | A ticket of its own, in `quality.py` |
 | O12 | Auto's release rounds. Twilight, sunset and mist have 6, 1 and 5 held-back originals; daylight needs a goal of its own (F62 ticket 30, O1) | No round is run; Auto stays unreleased | F137 to F139 on development photos, with panels | New originals per scene, or daylight examples; then tickets 16 to 19 of F62 |
 | O13 | A saved Style (F70) takes Auto's new fit and regions | It keeps today's | F137's and F138's numbers for Auto | The line that hands the keys to the fit, in `pipeline.py` |
-| O14 | Measured noise as the way noise reduction is decided, and noise reduction as a default (F140, F7) | Both off | The noise table, crops at 100 % | `measured_noise = true` and `denoise = true` under `[run]` |
-| O15 | Night frames: D1 to D6 of F71 and its blind vote | Nothing of F71 changes | F141's table and development sheet | As F71 lists them |
+| O14 | Measured noise as the way noise reduction is decided, and noise reduction as a default (F140, F7) | Both off | The noise table and the blind crop sheet (Result, F140) | `measured_noise = true` and `denoise = true` under `[run]` |
+| O15 | Night frames: D1 to D6 of F71 and its blind vote | Nothing of F71 changes | F141's table and three development sheets (Result, F141; F71's dated addition of 2026-12-15) | As F71 lists them |
 | O16 | Sharpening a resized export (F142) | Off | The edge measure, crops | `sharpen_resized` under `[output]` |
 | O17 | Sending region statistics to the AI refine (F143). It changes what leaves the machine | Not built; the docstring is corrected | The sub-spec's two options | A ticket of its own, after the owner's yes |
 | O18 | One real call of the AI refine with the owner's key (open since F17) | Fakes only | The tests | The owner's key and consent, one photo |
@@ -761,7 +761,7 @@ The first unattended run (2026-12-14, 01:15 to 08:00 PST) was time-boxed on a ma
 other heavy jobs (load 60 to 100, about 18 s a photo with the stub finder). What it cut is said
 under each number; the private evidence is in `out-engine/` with `LEDGER.md`.
 
-### F131, the baseline (tickets 01 to 07, partly)
+### F131, the baseline (tickets 01 to 07)
 
 Tree `out-engine/tree/base` (5740919 with ticket 01), default settings, stub finder unless named.
 "Ships" is the pixel check on the exports as written; "gate" is `tone_report.py --render`, the
@@ -790,8 +790,32 @@ does not see what the full-size export carries (G1). Pins: `out-engine/pins/*.js
 Dolomites set's 110 are duplicates by content. Default pixels after every ticket of this run: the
 stub smoke run and 12 RAW files rendered as their own folder are byte-identical to the base tree
 (a subset must be pinned from the base tree on the same subset, because the brightness consistency
-works across the folder). Not done: the SAM 3 gate, the remaining sets, Auto's replay and the
-expert distance (ticket 05), the Checker (ticket 07).
+works across the folder).
+
+SAM 3 (second run, 2026-12-15): seconds per photo about 21.6 to 23.9 with segmenting about 7.3 and the
+apply stage about 10.7 (sums of stage medians, under load). Gate on dolomites-raw, dolomites-jpeg,
+events and night: 0 hard; pulled back 12, 8, 10, 8. Scenes read differently from the stub on 13 of 22
+(night) to 61 of 106 (dolomites-jpeg); skin found on 3 of 156 events photos and 0 of 125 swiss.
+
+Auto (unreleased, `--auto-unreleased` only, `auto.toml` unchanged), against the numbers recorded before:
+
+| Number | Now | Before |
+|---|---|---|
+| Replay of the 97: first renders failing, pulled back, median distance from Simple | 46, 46, 2.73 | 61, 46, 2.71 (F66) |
+| Photos over 0.3 / over 1.0 broken like-ended pairs per 10,000; sum of rates | 29 / 12; 50.1 | 29 / 12; 50.2 |
+| Scene against the hand label | 73 of 97 | 79 of 85 (other set) |
+| The 31 at full size: median distance, photos at 3 or more | 2.30, 13 | 3.41, 19 |
+| Share of the way (the 31): frame brightness, contrast, chroma; land and sky brightness | 0 %, 1 %, 0 %; 94 %, 1 % | brightness 90 %, contrast 26 %, chroma 3 % (F63) |
+| Panel, Simple against Auto, two blind sheets: photos where Auto has a fault Simple has not | 15 and 15 of 31 (12 on both); casts 3 and 3 | 24 of 31 (F66) |
+| Auto's folder time over Simple's (load about 1,000) | 10.9 | 4.0 |
+| Expert's edit (Play Raw, 20 of 30 aligned): distance original, Simple, Auto; share closed | 18.9, 11.7, 10.8; 34 %, 37 % | 18.7, 11.5, 5 % (F62) |
+
+Pins (`out-engine/pins/`, private): 13 files, 2 to 186 exports each, the SAM 3 ones with the shared mask
+cache. Proof: every quick pin re-rendered byte for byte (smoke 2, dolomites-12 stub 12, dolomites-12
+SAM 3 12, auto-6 6). A cold SAM 3 run without the cache equals the cached one (0 levels on 12), so the
+floor under SAM 3 comparisons is 0. A second model reproduced ten numbers of the baseline from the
+files and found four statements to correct (a double-counted sum, the expert's aligned share, what the
+timing column sums, and which held-back lists count); they are corrected in the private table.
 
 ### F132, Simple's fault check (tickets 08 to 11)
 
@@ -804,7 +828,37 @@ Built behind `fault_check` (off). Stub, tree `out-engine/tree/f132`, `out-engine
 
 What still fails is mostly `introduced_rgb_low_clipping` and highlight texture made at export (D4).
 Open: a pulled-back photo loses its review mark even when its export still fails (ticket 10). The
-timing was taken before the session's speed fix (prepared source statistics). Not done: the sheet.
+timing was taken before the session's speed fix (prepared source statistics).
+
+Every stub set (`out-engine/faultcheck/stub-table.txt`): failing exports fall on each set but `smoke`
+(0), for example events 38 → 14, swiss 19 → 11, opens 86 → 66. SAM 3, tree f132,
+`out-engine/faultcheck/on-sam3/`:
+
+| set | failing exports off → on | pulled back (strength) | review marks | photos plainly different |
+|---|---|---|---|---|
+| night (22) | 7 → 7 | 11 (0.75: 5, 0.5: 4, 0.25: 2) | +2 | 11 |
+| dolomites-raw (110) | 17 → 10 | 31 (0.75: 21, 0.5: 5, 0.25: 3, 0.125: 1, 0: 1) | −5 | 27 |
+| events (156) | 43 → 13 | 64 (0.75: 47, 0.5: 16, 0.25: 1) | −6 | 52 |
+| swiss (125) | 23 → 13 | 28 (0.75: 21, 0.5: 4, 0.25: 1, 0.125: 2) | +2, −2 | 26 |
+
+The gate on dolomites-raw with the setting on: 0 dark made darker, 0 pushed into clipping, 0 hard, 0
+errors. Seconds: the SAM 3 runs read cached masks in one arm and not the other, so whole-run times
+do not compare; the stub medians above are the measure.
+
+Blind sheets (pairs built from the folder runs: camera, the two exports, crops at the largest
+difference; sides by seed; no held-back photo, no owner night frame), judged by a Checker told
+nothing of the feature:
+
+| sheet | on better | off better | same |
+|---|---|---|---|
+| stub, dolomites-raw (12) | 3 | 8 | 1 |
+| stub, dolomites-jpeg (12) | 4 | 2 | 6 |
+| SAM 3, dolomites-raw, swiss, events (24) | 2 | 14 | 8 |
+
+The losses are named "too dark": the pull-back blends a failing edit toward the start, and on RAW
+files the start is the darker decode, so a photo with one clipped corner loses its whole lift. The
+check clears the numbers and costs the picture. Owner galleries: `out-engine/faultcheck/gallery-raw`
+and `gallery-jpeg` (O1). Not done: a pull-back confined to the failing pixels or tones (a new spec).
 
 ### F134, which step did it (tickets 18 to 21)
 
@@ -818,30 +872,135 @@ it as `knee_follows_lift` (off; byte-identical off). On the 9 blamed JPEG photos
 9 → 4, pushed into clipping 3 → 1, none made darker. The gate on `dolomites-jpeg` with it on: 0
 and 0, pulled back 10 → 8; on `dolomites-raw`: 0 and 0, pulled back 12 → 11. Checked (Opus): no
 defect; the 0.15 nudge counts even without a lift, so bright frames that get no lift get a stronger
-knee (ticket 23 to watch). Left for ticket 23: whole sets, SAM 3, a judged sheet.
+knee (ticket 23 to watch). Ticket 23 (stub, whole Dolomites sets): JPEG failing 31 → 19, RAW 21 →
+20, gate 0 and 0; the blind sheets prefer it off (on better 1, off better 10, same 10: the sky
+greyer). It stays off.
 
-### F135, F136 (tickets 25, 29)
+Ticket 20, the whole table (tree f134; the sub-spec's Result has it per set): every failing photo of
+the stub and SAM 3 baselines blamed, stub 157 and SAM 3 136 over six sets, every export reproduced,
+0 errors. `op:exposure` is blamed on 175 photos (high clipping, highlight texture loss), `op:blacks`
+on 76 (low clipping); none alone 9 and 10 (check, photo) pairs, not the edit 2 and 3. Auto's 31: 14
+rows; 3 checks of the first attempt were not raised again by the re-render and are left out; on
+Auto's own checks the regional sky and mountain exposures lead (flat areas made uneven). The blind
+Checker put the fault in the export and not in the step-out picture on 10 of 10 (bar 8).
 
-`engine_report.py masks` and `stress` built and checked; stub tries only. With the stub, the
-largest clean regional step is 0.25 EV for sky and subject (sky fails `flat_area_made_uneven`
-first). The SAM 3 measurements (tickets 26, 30) are not done.
+### F135, masks without labels (tickets 24 to 28)
+
+`engine_report.py masks` built and checked. SAM 3 run on the full sets, no sample cut: dolomites-raw
+110 photos, the same with `raw_mode=preview_ev_headroom` 110, swiss-120 125, events 156, auto-dev
+97; 0 failed. Table: `out-engine/masks/MASKS.md`; per-photo rows: `out-engine/masks/*.json`. Panel
+(40 overlays, worst first by mirror overlap, one blind Opus Checker): `panel.verdicts.txt`,
+`panel.key.json`.
+
+*The table in short.* Mirror overlap medians (the picture against its own mirror): sky 0.99 to
+1.00, mountain 0.97 to 0.98, grass 0.93 to 0.96, water 0.89 to 0.99, snow 0.86 to 0.96. Region
+change medians 0.00 to 0.02. Scores just under `min_score` (within 0.05): 31 rows in 488
+photo-sets, at most 7 on one concept and set (grass on events, 7 of 156); grass 16, snow 4,
+mountain 4, skin 4, water 3, sky 0. Frame-edge gaps and holes: medians 0.00 to 0.01.
+
+*Panel.* Both right 2, first only 13, second only 15, neither 10. Misses per outline (50): nothing
+there 25, part missing 14, wrong thing 6, too much taken in 5, edge in the wrong place 0. The panel
+is worst first, so it over-counts the hard cases.
+
+**O7, candidate values: none, no configs folder, no run.** The bar is a concept with scores just
+under `min_score` on many photos whose masks the panel called right, or one found often and called
+wrong. Neither holds.
+- Just under is rare: grass 16 of 488 photo-sets (3.3 %), the other concepts 0 to 4. Only 4 of the
+  31 rows have an overlay (an overlay needs the mirror to find the concept; in the other 27 both
+  sides miss). Of the 4: mountain 1 right, grass 1 right, snow 1 right and 1 wrong (pale scree
+  taken for snow). No concept has more than one judged row. Lowering by 0.05 would add 31
+  masks and the panel has judged 4 of them.
+- Raising does not pay. Grass found with a score from 0.45 to under 0.50: 5 judged, 4 right and 1
+  wrong. Raising would lose four right masks to drop one wrong one.
+- The panel's wrong things (6) are not told apart by score: snow's are pale scree and a hazy
+  mountain, found or not by the mirror, with no photo-side score above the right ones.
+- The main finding is not a score. Of the 16 panel photos where the photo's own outline is empty
+  ("found" false), 11 have a best score at or above `min_score` (0.54 to 0.75, snow 6, grass 5).
+  They fail `min_coverage` (or the mask is empty), not `min_score`. 4 are just under (3 of them
+  the mirror was right, 1 not) and 1 has no instance at all. The rows do not hold the coverage,
+  so a `min_coverage` candidate cannot be sized from this data. Open: add `coverage` to the `masks`
+  rows, then one SAM 3 run on dolomites-raw and swiss-120 (a pending job, not queued here).
+
+**O9, the lifted picture: no, ticket 28 is `wontfix`.** Test one, RAW against its camera JPEG
+(dolomites, 110 photos) against the picture against its mirror: only snow is clearly lower. Median
+overlap 0.60 against 0.95 (lower by 0.35, on the 5 photos where both found it), and found in one
+side only on 6 of 110 (5.5 %; the mirror alone gives 4, 3.6 %). The others differ by 0.03 or less
+(grass 0.93 against 0.95, water 0.86 against 0.89, sky and mountain 0.99 and 0.97 against 1.00 and
+0.98) and have 0 one-sided photos in the pair. Test two, the lifted decode: snow's pair median
+rises to 0.72, so the gap goes from 0.35 to 0.23, which closes 34 % of it; one-sided photos 6 to 4
+(a third). On the 5 photos found in both runs the median goes 0.60 to 0.63. The rise comes from 2
+photos that the lift makes found (overlap 0.91 and 0.86); the other 4 stay missed (2 with no
+instance, 2 with a score of 0.70 and 0.84 that fails the coverage rule, which a lift does not fix).
+Grass, water, skin and mountain do not move (grass one-sided photos 0 to 2). Both readings are under
+half. Sample size: snow is found on 5 to 7 of 110 photos, so the medians are weak; the verdict
+holds on the most favourable reading (unmatched medians) and the matched reading is worse. The
+RAW-against-JPEG gap also holds more than tone (the camera's sharpening and colour), so the lift
+could not close all of it. No sub-spec `F135-lifted-proxy.md` is written.
+
+### F136, edges that carry a strong edit (tickets 29 to 33)
+
+`engine_report.py stress` built and checked (29). SAM 3, 60 photos, 160 regions (30): the smaller of the
+up and down clean regional steps has a median of 0.50 EV on the sky (one full stop on 47 % of skies) and
+1.50 on land (89 %), with 152,150 broken like-ended pairs at one stop; the sky fails
+`flat_area_made_uneven` first. F39's `snap_edges` carries a little more (sky 1.00, 55 %; pairs −28 %).
+Built behind `adaptive_feather` (off; `--adaptive-feather`, 31 and 32): the mask edge widens where the
+photo has no edge. On the same 60: sky 1.50 (72 %), land 1.50 (93 %), pairs 47,315 (−69 %; 0 regions
+fall, 33 rise); the gate 0 and 0 on 110 photos; apply time within the 10 % bar. A blind judge of 40 crop pairs
+at 300 % (today's alpha against the new, sides drawn by seed) named a fault on the new side in 2 and on
+today's in 3. Under Simple, where regional edits are small, dolomites-raw and swiss render with the setting
+on with 0 photos plainly different and the same failing exports (17, 23). Known limits from the code check:
+the wide blur is 3 % of the long edge whatever the region's size, so a small region (100 px across) keeps
+little of its edit, and a faint band can rise on land just past a real edge.
+
+### F137, the sky between branches (tickets 34 to 36)
+
+Closed without a build. A prototype of the three candidates (join, matte, hold) on 14 Auto photos with
+cached masks: photos over 1.0 broken like-ended pairs per 10,000 went from 10 to 9 or 8 with each, short
+of half. Only 12 % of the broken pairs lie between sky and land, so removing all of them gives 10 → 8 at
+best; 68 % lie between land and water, mountain or grass, which F138's neighbour limit takes up.
+Tickets 35 and 36 are `wontfix`. Spec: [F137](F137-sky-between-branches.md).
+
+### F138, a fit that trades (tickets 37 to 40)
+
+Built behind `[fit]` (`hold`, `loss`) and `neighbour_ev` in `auto.toml`, Auto only; Simple's pins unchanged.
+Packaged: `hold = "range"`, `loss = "plain"` (neutral; `width` was measured and set back), `neighbour_ev = 0.5`.
+Replay of the 97: pulled back and first renders failing 46 → 26, median distance from Simple 2.73 → 2.36,
+photos over 1.0 broken pairs 12 → 3. The 31 at full size: contrast 1 % → 26 % of the way (bar 25 %: met; 8 % on the replay of the 97, bar 50 %: missed),
+brightness on the sky 4 % (bar 90 %). Two blind sheets: Auto's faults 15 and 15 → 10 and 12, hard edges and
+blotches 0, colour casts 3 and 3 → 5 and 5 (bar: fewer). The acceptance is not met. Details:
+[F138](F138-fit.md#result).
 
 ### F140, measured noise (tickets 44 to 46)
 
 Built behind `measured_noise` (off; hidden in the app); `noise_levels` is not sent to the AI refine
-(O23). Checker: no defect; the estimate costs about 10 ms on a 22 MP frame. Night set, stub
-(`out-engine/noise/`): source noise median 1.63 levels; after the edit 2.13 (base), 1.90 (`iso`),
-2.02 (`measured`); the export is no noisier than the source on 4, 9 and 10 of 22 frames. Against
-the `iso` arm the strength decided differs by a median of 0 and by 10 points or less on 16 of 22.
-The acceptance "no noisier than the source" is not met by either arm on night frames: the shadow
-lift adds more noise than the reduction takes. Not done: SAM 3, the ISO-0 frames, the crop sheet.
+(O23). Checker: no defect; the estimate costs about 10 ms on a 22 MP frame. SAM 3, tree f140, three arms
+(`base`, `iso` = `denoise` on, `measured` = `denoise` and `measured_noise`), on the night set (22), the
+swiss frames at ISO 10,000 and more (6) and 20 frames whose ISO reads 0 (`out-engine/noise/NOISE.md`;
+grain is F7's measure in flat dark patches, from the exports):
 
-### F141, the night trial (ticket 47, stub arms)
+| Measure | base | iso | measured | Bar |
+|---|---|---|---|---|
+| Night: grain after the edit (source 2.64 levels), frames no noisier than the source | 4.91, 0 of 22 | 4.54, 5 | 4.27, 3 | no higher: missed |
+| Detail kept, median (night / swiss / ISO 0) | 1.00 | 1.00 | 0.99 / 1.00 / 0.995 | 95 %: met |
+| Strength against `iso`, frames with a known ISO | – | – | median difference 0, 20 of 28 within 10 | within 10: met |
+| ISO-0 frames as noisy as a known frame: that frame's reduction and gentler sharpening | 0 | 0 of 9 | 9 of 9 | met |
+| The gate: hard, dark made darker | 0, 0 | 0, 0 | 0, 0 | met |
+| Blind crop sheet, `measured` against `iso` (20 frames) | | | better 10, same 10, worse 0 | |
 
-`out-engine/night/`, all 22 frames together, no frame shown: `gentle_nights` brings the median EV
-against the camera from +0.63 to +0.08, the median brightness from 0.218 to 0.177 and the share
-under the shadow level from 0.22 to 0.29; failing exports 11 → 14 (15 with `denoise`); review
-marks 2 → 5; the gate 0 and 0 in all four arms. Not done: SAM 3 arms, F71's split, the sheets.
+The shadow lift on night frames adds more grain than either arm removes, so the export stays noisier
+than the source; the measured estimate decides as the ISO rule does where the ISO is known and gives
+frames without one a reduction the ISO rule cannot.
+
+### F141, the night trial (ticket 47)
+
+All eight arms (stub and SAM 3, `gentle_nights` and `denoise` off and on), the 22 frames of the night
+set, no frame shown (`out-engine/night/NIGHT.md`). On the 11 tuning frames the rule calls night frames,
+`gentle_nights` brings the median EV against the camera from +0.81 to +0.13 (SAM 3) and the sky's lift
+from 2.29× to 1.59×, as F71's prototype said; the share under the shadow level rises 7.9 % → 12.0 %,
+review marks 2 → 5 of 11, failing exports 4 → 8. The gate reads 0 hard and 0 dark-made-darker in all
+eight arms. Three blind sheets of the 16 tuning originals: better / same / worse 3 / 5 / 8 (stub),
+2 / 5 / 9 (SAM 3), 5 / 5 / 6 (both sides with noise reduction); crushed black decides most losses.
+`denoise` gives 0 to 12 of the 16 (its strength follows ISO). Written into F71 as a dated addition.
 
 ### F142, output sharpening (tickets 48 to 50)
 
@@ -857,6 +1016,25 @@ rare under SAM 3 (1 or 2 of 110); the stub reads `people` for 51 (RAW) and 59 (J
 mountain photos that SAM 3 reads as landscape (evidence for O3).
 
 ### F133
+
+**Each waiting setting alone, then together (tickets 14 to 16).** Stub finder, dolomites-raw, tree
+`base`, against the baseline (21 failing exports, review marks 6, gate 0). Each arm passes when the
+gate stays 0 and failing exports and review marks are no worse:
+
+| Result | Arms |
+|---|---|
+| pass | `highlight_detail`, `raw_recover`, both together, the RAW lift (`raw_mode = preview_ev_headroom`: EV against the camera −1.33 → −0.80), `snap_edges`, `gentle_nights` (no night photo in the set), the `natural_clean` look (failing 21 → 17), `denoise`; one white balance across a group passes on the export check only |
+| fail | `levels` (one more shadow clip), `highlight_hold` (review marks 6 → 18), `consistency = bursts` (failing 21 → 23), lens colour fringes (one more lost highlight texture), `fast_analysis` (59 of 110 RAW exports written at half size: a defect, listed for the owner) |
+
+The bundle of the passing arms (without the white balance arm): the gate 0 on dolomites-raw with every
+setting on; failing exports 21 → 18 and 19 → 13 (swiss), review marks 8 → 3 and 5 → 6. In the seven
+bursts of `events`, the brightness spread inside a burst falls from 0.23 to 0.06 EV.
+
+Blind sheets of the bundle against Simple today (SAM 3, 24 photos that differ plainly, camera as the
+reference; two sheets, each with its own blind judge): the bundle is the better photograph on 19 and
+13 of 24, worse on 5 and 11; both judges agree on 13 better and 5 worse. All 5 are "too flat", and the
+RAW lift alone causes it (on those photos it lifts the 5th percentile by 13 levels and narrows the
+middle spread by 11, almost all of the bundle's +15 and −13). The gallery for O2 is built and not voted.
 
 **What holds the lift of a RAW file (ticket 17, G7).** Evidence: not two folder runs (ticket 14
 was time-boxed and wrote none) but the base sidecars

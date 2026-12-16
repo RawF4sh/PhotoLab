@@ -1,6 +1,6 @@
 # 28. Segment on a lifted copy of a dark RAW picture
 
-Status: needs-triage
+Status: wontfix
 Blocked by: 27
 Spec: [F135 lifted proxy](../F135-lifted-proxy.md) (written by ticket 27, if it says yes), programme [F131](../F131-engine-programme.md)
 Who: Builder (Sonnet, medium)
@@ -44,4 +44,4 @@ then `AUTOEDIT_PROFILE= PYTHONPATH=src .venv/bin/python scripts/engine_report.py
 
 ## Comments
 
-None yet.
+- 2026-12-14: Ticket 27: the lifted decode closes 34 percent of the snow gap between RAW and camera JPEG (median overlap 0.60 to 0.72 against 0.95 for the mirror; one-sided photos 6 to 4 of 110), under the half the ticket asks for. Snow is found on 5 to 7 photos only. No sub-spec written.

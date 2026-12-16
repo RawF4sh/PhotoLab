@@ -519,3 +519,28 @@ establish night quality. See `tests/test_night_sky.py` and `tests/test_rules.py`
 
 D1 to D6, representative night and dusk originals, the full comparison and the photographer's
 blind review remain open. Neither a default change nor relaxed review criteria are approved.
+
+
+## Measured in the F131 programme (2026-12-15, ticket 47)
+
+`gentle_nights` as built, on the 22 frames of the night set (16 tuning originals, the owner's 6 high-ISO
+frames), eight arms: the finder (stub, SAM 3) × `gentle_nights` × `denoise`. Nothing was tuned on it.
+
+- The rule of section 2 calls 11 of the 16 tuning originals night frames (the same 11 as this spec's
+  table) and all 6 of the owner's frames.
+- On the 11: the median EV against the camera's picture goes from +0.76 (stub) and +0.81 (SAM 3) to +0.08
+  and +0.13; the sky (6 frames with a SAM 3 sky) is lifted 2.29× and 1.59× (this spec's prototype: 2.36×
+  and 1.62×); the median from 0.114 to 0.074 (SAM 3).
+- The cost: the share of the frame under the shadow level from 7.9 % to 12.0 % (SAM 3), review marks 2 → 5
+  of 11 under both finders (the prototype predicted 0), failing exports 4 → 8 (SAM 3) and 7 → 10 (stub);
+  newly black pixels under the stub from a median 0.09 % to 0.67 % of the frame (D6). The gate's hard
+  failures and dark-made-darker are 0 in all eight arms on all 22 frames.
+- The owner's six, together only: review marks 0 in every arm, the gate 0.
+- `denoise` follows ISO, so it gives 0 to 12 of the 16 tuning originals; it measures F7's ISO rule there.
+- Three blind development sheets of the 16 (retoucher reference, one judge each, told nothing of the
+  setting): `gentle_nights` better / same / worse 3 / 5 / 8 (stub), 2 / 5 / 9 (SAM 3), and 5 / 5 / 6 with
+  noise reduction on both sides (SAM 3). The "same" are the 5 frames the rule leaves alone. The defect
+  that decides most losses is crushed black (6, 7 and 3); a lamp that lost its light once on each sheet.
+  The SAM 3 judge saw no sky glow on either side.
+
+D1 to D6 remain the owner's; no default changes.

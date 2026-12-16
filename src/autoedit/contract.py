@@ -114,6 +114,7 @@ class RunConfig(BaseModel):
     highlight_detail: bool = False  # the highlight knee keeps faint cloud and snow texture (F50); off → the knee as before
     levels: bool = False  # black and white point (F5); off → the rule-driven black_point is dropped after decide
     light_shaping: bool = False  # a soft warm glow where the sun is (F18); off → the sun glow move does not exist
+    adaptive_feather: bool = False  # regional masks get a feather that follows the photo: narrow on an edge, wide where there is none (F136); off, masks as before
     snap_edges: bool = False  # region masks that stop just short of the frame edge are extended to it (F39); off → masks as segmented
     denoise: bool = False  # noise reduction (F7); off → the rule set is not loaded and the op is dropped after decide
     gentle_nights: bool = False  # F71 trial, independent of F31 and the review thresholds

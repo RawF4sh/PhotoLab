@@ -63,6 +63,7 @@ def population(path, names):
 
 GOAL_TABLES = ("global", "sky", "land")     # the parts of the picture a saved Style's goal may hold (F70)
 LAND_REGIONS = ("mountain", "grass", "trees", "foliage", "rock")   # regions that take the goal's land table
+NEIGHBOUR_TOUCH = 0.10  # F138: regions touch when they share more than this of the shorter outline (not varied)
 MAX_MEASURE = 2.0       # no measure leaves -2 to 2: each is a share of the range or a Lab coordinate over 100
 MAX_PHOTOS = 1_000_000
 
@@ -151,8 +152,19 @@ def whites_ok(source, start, candidate, cfg, hold, mask=None):
     return np.count_nonzero(fallen) <= cfg["dulled_white_share"] * white.size
 
 
-def _loss(features, goals):
-    return sum(abs(features[k] - value) for k, value in goals.items())
+def _loss(features, goals, ranges=None, held=(), width=False):
+    """Sum of distances from the goals. `held` measures (F138, hold = "range") cost nothing inside
+    their range and the distance to its nearer edge outside it. `width` counts each distance in
+    widths of its own range."""
+    total = 0.0
+    for k, value in goals.items():
+        if k in held:
+            lo, hi = ranges[k]
+            d = max(lo - features[k], features[k] - hi, 0.0)
+        else:
+            d = abs(features[k] - value)
+        total += d / max(ranges[k][1] - ranges[k][0], 1e-3) if width else d
+    return total
 
 
 def _rows(goals, ranges, first, end, strength, aim, base, search, final, stops, kept):
@@ -228,8 +240,67 @@ def bound_fit(frame, regions, base_frame, base_regions, limits):
                 settings[key] = float(np.clip(value, lo, hi))
 
 
+def touching(regions, share):
+    """Pairs of regions that touch (F138). `regions` is [(name, bool mask)], arbitrated so no pixel is in two.
+    Two touch when their pixels are neighbours (one step along a row or a column) along more than
+    `share` of the shorter of their two outlines. An outline counts every neighbour step to a
+    pixel of another region or of none. Returns {(a, b): share of the shorter outline}; the share
+    counts each step from both sides, so a seam that is the whole of the shorter outline reads 0.5."""
+    labels = np.zeros(regions[0][1].shape, np.int32)
+    for i, (_, mask) in enumerate(regions, start=1):
+        labels[mask] = i
+    count = len(regions) + 1
+    pair, outline = np.zeros((count, count)), np.zeros(count)
+    for a, b in ((labels[:, :-1], labels[:, 1:]), (labels[:-1], labels[1:])):
+        edge = a != b
+        a, b = a[edge], b[edge]
+        np.add.at(pair, (a, b), 1)
+        np.add.at(pair, (b, a), 1)
+        np.add.at(outline, a, 1)
+        np.add.at(outline, b, 1)
+    found = {}
+    for i in range(1, count):
+        for j in range(i + 1, count):
+            shorter = min(outline[i], outline[j])
+            if pair[i, j] and shorter and pair[i, j] / 2 / shorter > share:
+                found[(regions[i - 1][0], regions[j - 1][0])] = float(pair[i, j] / 2 / shorter)
+    return found
+
+
+def exposure_gaps(settings, pairs):
+    return {pair: settings.get(pair[0], {}).get("exposure", 0.0) - settings.get(pair[1], {}).get("exposure", 0.0)
+            for pair in pairs}
+
+
+def limit_neighbours(settings, base, pairs, limit):
+    """Regions that touch are not left further apart in exposure than `limit` EV (F138). The frame's
+    exposure is in both, so it cancels. The brighter region gives way down, the darker one up, each
+    in proportion to how far Auto moved it from `base` and never past `base`. A gap the rules left
+    is not touched. Edits `settings` in place."""
+    for _ in range(4):
+        moved = False
+        for (a, b), gap in exposure_gaps(settings, pairs).items():
+            excess = abs(gap) - limit
+            if excess <= 1e-9:
+                continue
+            high, low = (a, b) if gap > 0 else (b, a)
+            room_high = max(0.0, settings.get(high, {}).get("exposure", 0.0) - base.get(high, {}).get("exposure", 0.0))
+            room_low = max(0.0, base.get(low, {}).get("exposure", 0.0) - settings.get(low, {}).get("exposure", 0.0))
+            take = min(excess, room_high + room_low)
+            if take <= 1e-9:
+                continue
+            if room_high:       # a region with no room to give way is not written to
+                settings.setdefault(high, {})["exposure"] = settings.get(high, {}).get("exposure", 0.0) - take * room_high / (room_high + room_low)
+            if room_low:
+                settings.setdefault(low, {})["exposure"] = settings.get(low, {}).get("exposure", 0.0) + take * room_low / (room_high + room_low)
+            moved = True
+        if not moved:
+            break
+
+
 def fit(source, base, ranges, strength, limits, safety, mask=None, global_after=None, held_regions=(),
-        caps=None, forbidden=(), aim=0.0, auto=False, record=None, white_hold=0.0):
+        caps=None, forbidden=(), aim=0.0, auto=False, record=None, white_hold=0.0,
+        hold="start", loss="plain"):
     """Search the existing edit controls toward the nearest edges. A successful step must
     improve the requested measurements without crossing its target or the clipping budget.
 
@@ -242,6 +313,12 @@ def fit(source, base, ranges, strength, limits, safety, mask=None, global_after=
 
     `white_hold` (Auto, F66) refuses a step that takes a white of the original under that level,
     as a step that clips is refused (`whites_ok`). 0, the default, is no hold.
+
+    `hold` and `loss` (Auto, F138; the argument `hold` is not the goal table's `hold` entry above,
+    a region the style holds). `hold="range"`: a measure that starts inside its range is asked
+    nothing, its control is not spent, and one an earlier control carried out of it comes back to
+    the nearer edge and no further. `loss="width"`: each distance counts in widths of its own
+    range. The defaults, "start" and "plain", are the fit before F138.
     """
     if not ranges or ranges.get("hold") or strength <= 0:
         return base, []
@@ -272,6 +349,11 @@ def fit(source, base, ranges, strength, limits, safety, mask=None, global_after=
     goals = {k: first[k] + fit_strength * (_aimed(first[k], lo, hi, aim) - first[k])
              for k, interval in ranges.items() if k in CONTROLS for lo, hi in [interval]}
     stops, carried = {}, set()      # the record's reasons, from what ended each control's search
+    width = loss == "width"
+    inside = {k for k in goals if ranges[k][0] <= first[k] <= ranges[k][1]} if hold == "range" else set()
+
+    def lossf(feat, goal_map, kept=inside):
+        return _loss(feat, goal_map, ranges, kept, width)
 
     def done(final, notes, search=base, kept=None):
         if record is not None:
@@ -279,7 +361,7 @@ def fit(source, base, ranges, strength, limits, safety, mask=None, global_after=
             record.extend(_rows(goals, ranges, first, end, strength, aim, base, search, final, stops, kept))
         return final, notes
 
-    if not goals or _loss(first, goals) < 1e-6:
+    if not goals or lossf(first, goals) < 1e-6:
         return done(base, [])
     current_features = first
     for key, goal in goals.items():
@@ -287,6 +369,11 @@ def fit(source, base, ranges, strength, limits, safety, mask=None, global_after=
         start = current_features[key]
         if (start - goal) * np.sign(goal - first[key]) > 1e-5:
             carried.add(key)
+        if key in inside:
+            if ranges[key][0] <= start <= ranges[key][1]:
+                stops[key] = "reached"
+                continue        # inside its range: nothing is asked of it, its control is not spent
+            goal = ranges[key][0] if start < ranges[key][0] else ranges[key][1]
         stops[key] = "limit"
         if abs(goal - start) < 1e-5:
             stops[key] = "reached"
@@ -310,7 +397,7 @@ def fit(source, base, ranges, strength, limits, safety, mask=None, global_after=
             continue
         near, far, took = 0.0, 1.0, 0.0
         before = dict(best)
-        error = _loss(current_features, goals)
+        error = lossf(current_features, goals)
         for _ in range(8):
             fraction = (near + far) / 2
             trial = {**before, control: initial + (bound - initial) * fraction}
@@ -326,9 +413,9 @@ def fit(source, base, ranges, strength, limits, safety, mask=None, global_after=
                 stops[key] = "reached" if crossed else "clipping" if clipped else "white"
             else:
                 near = fraction
-                loss = _loss(measured, goals)
-                if loss < error:
-                    best, current_features, error = trial, measured, loss
+                now = lossf(measured, goals)
+                if now < error:
+                    best, current_features, error = trial, measured, now
                     took = fraction
         if near > took:
             stops[key] = "no_gain"
@@ -374,7 +461,8 @@ def fit(source, base, ranges, strength, limits, safety, mask=None, global_after=
         if not auto and any(ranges[k][0] <= original[k] <= ranges[k][1]
                and not ranges[k][0] <= measured[k] <= ranges[k][1] for k in full_goals):
             continue
-        if _loss(measured, full_goals) >= _loss(original, full_goals):
+        kept = {k for k in full_goals if ranges[k][0] <= original[k] <= ranges[k][1]} if hold == "range" else set()
+        if lossf(measured, full_goals, kept) >= lossf(original, full_goals, kept):
             continue
         moves = _format_moves(base, candidate)
         if "shadows_ev" in candidate and candidate["shadows_ev"] != base.get("shadows_ev", 0):

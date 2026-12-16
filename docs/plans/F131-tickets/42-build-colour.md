@@ -1,6 +1,6 @@
 # 42. Build the colour remedy
 
-Status: needs-triage
+Status: wontfix
 Blocked by: 41
 Spec: [F139 sub-spec](../F139-colour.md) (written by ticket 41, if an arm passes), programme [F131](../F131-engine-programme.md)
 Who: Builder (Sonnet, high)
@@ -41,4 +41,4 @@ then the replay of the 97 into `out-engine/colour/built`.
 
 ## Comments
 
-None yet.
+- 2026-12-14: Ticket 41: no colour arm reaches 30 % of the way on the frame (out-engine/colour/RESULT.md); nothing to build.

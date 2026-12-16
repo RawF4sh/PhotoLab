@@ -1,6 +1,6 @@
 # 07. The baseline checked and written down
 
-Status: ready-for-agent
+Status: done
 Blocked by: 03, 04, 05, 06
 Spec: [F131](../F131-engine-programme.md), sub-feature F131
 Who: a Checker (Opus, high), then the session
@@ -56,4 +56,4 @@ It reports findings, most severe first. It fixes nothing.
 
 ## Comments
 
-None yet.
+- 2026-12-14: Checker (Opus, read-only): ten numbers reproduced from the JSON, all agree (ships, gate, timings, regions, scenes, Auto's replay, the panel unblinded, the expert's edit); no impossible number; quick stub check smoke 2/2 and dolomites-12 12/12 same file. Four statements corrected in BASELINE.md from the files: the replay sum counted photos twice (rate sum 50.1 vs F66 50.2: no change); expert 20 of 30 aligned; the timing column is a sum of stage medians and three SAM 3 rows read cached masks; held-back read as the top-level lists (one of the 31 is on a subfolder list, recorded for the owner). Committed text: no photo name, no home path. Result of F131 written in the spec; Where the engine stands dated 2026-12-15 (adaptive feather added). Triage: every set has failing exports, so tickets 08 to 11 stay; no set was absent. sets --check exit 0; check_public_repo passes.

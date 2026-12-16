@@ -1,6 +1,6 @@
 # 04. The baseline with SAM 3: what ships, timings, regions, scenes
 
-Status: ready-for-agent
+Status: done
 Blocked by: 03
 Spec: [F131](../F131-engine-programme.md), sub-feature F131
 Who: the session
@@ -60,3 +60,5 @@ without an edit. Counts and medians only.
 ## Comments
 
 - 2026-12-14: Partly done in the unattended run of 2026-12-14: SAM 3 folder runs and ships on dolomites-raw (17 failing exports) and dolomites-jpeg (33), others under way when the run stopped. Left: the SAM 3 gate, compare against the stub per set.
+
+- 2026-12-14: Finished in the second unattended run. Timings (machine load 30-60, other apps on the GPU), median s a photo / segment: dolomites-raw 21.6/7.3, dolomites-jpeg 22.1/8.5, swiss 23.9/8.4, events 23.4/7.7; apply_finish (about 10.7 s) dominates, not SAM 3. Scene read differently from the stub: night 13/22, playraw 13/30, auto-dev 55/97, dolomites-raw 53/106, dolomites-jpeg 61/106, events 40/156, swiss 25/125, fivek 51/74; median mean difference 2.0-3.7 levels; review marks gained/lost 0-4 (fivek 1/10). Found regions without an edit: events 10 (7 subject), fivek 4, dolomites-jpeg 2, dolomites-raw 1, others 0. Skin found on 3/156 events and 0/125 swiss photos (O19). SAM 3 gate: 0 hard on dolomites-raw, dolomites-jpeg, events, night (pulled back 12, 8, 10, 8). Cache 679 entries; sets --check exits 0.

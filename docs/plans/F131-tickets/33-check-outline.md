@@ -1,6 +1,6 @@
 # 33. The outline reviewed, measured and shown as crops
 
-Status: ready-for-agent
+Status: done
 Blocked by: 32
 Spec: [F136 sub-spec](../F136-edges.md), programme [F131](../F131-engine-programme.md)
 Who: Checker (Opus, high), then the session
@@ -40,4 +40,4 @@ plainly. Under Comments, counts and medians only.
 
 ## Comments
 
-None yet.
+- 2026-12-14: Checker (Opus): no blocking defect; off byte-identical (HEAD's mask.py beside the new, arrays equal); low: small regions keep little of their edit (the wide blur is 3 % of the long edge; a 100 px region peaks at 0.16), a faint band on land past a real edge, both from the spec's formula and recorded for the owner; fixed: the setting with a rule set lacking its keys now raises (test), the spy test now tells a missing keyword from None (16 pass, both Pythons). Stress (tree f136b): sky 0.50 -> 1.50, one full stop 47 -> 72 %, pairs -69 %. Crops: 40 pairs at 300 %, blind Opus judge: fault on the new side 2, today's 3, equal 35 (a first judge on a shrunken montage saw no difference; rebuilt larger). Normal renders, SAM 3, setting on: dolomites-raw and swiss 0 plainly different, failing 17 -> 17 and 23 -> 23, review unchanged. Result of F136 written; O10 points at it. Full pins with the final checkout in ticket 56.

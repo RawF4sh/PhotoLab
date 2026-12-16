@@ -1,6 +1,6 @@
 # 46. Measured noise: review, numbers and crops
 
-Status: ready-for-agent
+Status: done
 Blocked by: 45, 12
 Spec: [F140 sub-spec](../F140-measured-noise.md), programme [F131](../F131-engine-programme.md)
 Who: Checker (Opus, high), then the session
@@ -53,3 +53,5 @@ tally.
 ## Comments
 
 - 2026-12-14: Partly done in the unattended run of 2026-12-14. Checker: no defect (rule values in TOML, opt-in only with the setting on, off is byte-identical, inspector numbers unchanged, estimate about 10 ms median on 22 MP). Numbers, stub finder only, the 22 night frames, tree f140 (out-engine/noise/): source noise median 1.63 levels; after the edit base 2.13, iso 1.90, measured 2.02; output no noisier than the source on 4, 9 and 10 of 22 frames. Measured against iso: denoise median difference 0, within 10 points on 16 of 22. So the done-when 'no higher than the source' is not met on night frames by either arm (the shadow lift raises noise more than denoise takes away). Not done: SAM 3 arms, swiss ISO 10,000+ frames, the opens ISO-0 frames, the crop sheet and its blind read, the full pins.
+
+- 2026-12-14: Checker (first run): no defect. SAM 3, tree f140, arms base / iso / measured on night (22), swiss ISO 10,000+ (6), opens ISO 0 (20); grain by F7's measure from the exports (out-engine/noise/NOISE.md). Night grain: source 2.64, after 4.91 / 4.54 / 4.27; no noisier than the source 0 / 5 / 3 of 22 (bar missed: the shadow lift adds more than either removes). Detail kept median 0.99 or more (met). measured vs iso strength: median difference 0, 20 of 28 within 10 (met). ISO 0: measured gives 9 of 9 eligible frames at least the matching known frame's reduction and gentler sharpening, iso 0 (met). Gate 0 / 0 (met). Blind crop sheet, 20 frames (no owner frame, no held-back photo): measured better 10, same 10, worse 0. Result of F140 written; O14 points at it. Full pins with the final checkout in ticket 56.

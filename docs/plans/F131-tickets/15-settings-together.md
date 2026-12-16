@@ -1,6 +1,6 @@
 # 15. The settings together, and consistency across a shoot
 
-Status: ready-for-agent
+Status: done
 Blocked by: 14
 Spec: [F131](../F131-engine-programme.md), sub-feature F133
 Who: the session
@@ -43,4 +43,4 @@ step 3. Under Comments here the same, counts and medians only.
 
 ## Comments
 
-None yet.
+- 2026-12-14: Bundle out-engine/bundle/configs/bundle: detail-recover, rawlift, snap, nights, clean, denoise (wb out: its row fails). Stub, tree base. Gate on dolomites-raw with all flags: 0/0/0/0, 0 errors, 110. dolomites-raw: failing exports 21 -> 18, review marks 8 -> 3, EV vs camera -1.38 -> -0.71, 106 of 106 differ. swiss (125): failing 19 -> 13, review 5 -> 6, EV -0.55 -> +0.11, 53 differ. No arm taken out (step 2 not needed). Step 3 (stub, --colour-report): events (156; closest thing on disk to an uncurated shoot): 7 bursts, 16 files; brightness spread in a burst, base -> bursts, JPEG EV median 0.23 -> 0.06 (sidecar lum_p50 0.38 -> 0.17; F9: 0.64 -> 0.28 on 800); white balance spread in a burst temp/tint 3.8/3.8 -> 3.2/3.4 (bursts) -> 2.1/3.4 (wb); group p10-p90 temp/tint 54/41 -> 44/31 with wb; subject colour delta E mean 5.03 / 5.56 / 5.04 (base / bursts / wb). swiss (125-file subset, bursts not kept whole): 0 bursts found, so burst rows are not computable; group p10-p90 39/22 -> 32/18 with wb; subject colour 4.12 / 4.54 / 4.13. Tables: out-engine/bundle/ARMS.md.

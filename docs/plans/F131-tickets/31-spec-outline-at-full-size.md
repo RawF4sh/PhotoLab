@@ -1,6 +1,6 @@
 # 31. Sub-spec: an outline that carries a stop
 
-Status: ready-for-agent
+Status: done
 Blocked by: 30, 26
 Spec: [F131](../F131-engine-programme.md), sub-feature F136
 Who: Planner (Fable, max)
@@ -49,4 +49,4 @@ ten crops looked at.
 
 ## Comments
 
-None yet.
+- 2026-12-14: F136 sub-spec written (Sonnet agent, prototypes out-engine/edges/proto/, against out-engine/edges/base.json). Chosen: candidate 2, a feather that follows the picture (today's alpha on a photo edge, a wide Gaussian of 0.03 of the long edge where the photo has none). All 60 photos, 160 regions: sky median of the smaller clean step 0.50 -> 1.50, land stays 1.50 (ceiling), sky regions with one full stop 47 % -> 72 %, 0 regions fall / 33 rise, broken like-ended pairs at one stop 152,150 -> 47,315 (-69 %); build_alpha +0.26 s CPU at 22 MP (about 2-3 % of apply). Dropped (30 photos): candidate 1 (guided filter at full size in a band) 18 regions fall, pairs -2 %, +0.74 s; candidate 3 (outline to nearest edge) 11 fall, sky pairs -46 %, +0.59 s; both leave sky at 0.50. Candidate 4 (snap_edges) measured later (queue 1). Acceptance: land bar corrected to 'does not fall'. Run setting adaptive_feather, off; five [masks] keys.

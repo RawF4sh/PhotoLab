@@ -1,6 +1,6 @@
 # 43. Colour: review, numbers and a panel
 
-Status: needs-triage
+Status: wontfix
 Blocked by: 42
 Spec: [F139 sub-spec](../F139-colour.md), programme [F131](../F131-engine-programme.md)
 Who: the session, then a Checker (Opus, high)
@@ -34,4 +34,4 @@ the closing checks, the full pins (Auto's renewed), the Result of F139, the row 
 
 ## Comments
 
-None yet.
+- 2026-12-14: Ticket 41 closed F139 without a build.

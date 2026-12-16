@@ -1,6 +1,6 @@
 # 36. The sky between branches: numbers and a fresh panel
 
-Status: ready-for-agent
+Status: wontfix
 Blocked by: 35
 Spec: [F137 sub-spec](../F137-sky-between-branches.md), programme [F131](../F131-engine-programme.md)
 Who: the session, then a Checker (Opus, high)
@@ -41,4 +41,4 @@ name.
 
 ## Comments
 
-None yet.
+- 2026-12-14: F137 closed in ticket 34; nothing built to check.

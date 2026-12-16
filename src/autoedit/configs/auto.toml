@@ -114,6 +114,19 @@ hsl_green_sat = 50
 hsl_green_lum = 45
 hsl_blue_sat = 50
 chroma = 0.6
+# F138. Regions that touch are not left further apart in exposure than this many stops (the one
+# Auto lifted gives way; a gap the rules left is not touched). Absent: no limit. 0 to 6, landscape only.
+neighbour_ev = 0.5
+
+# F138. How the fit treats a measure that starts inside its goal's range. hold: "start" (the fit
+# spends a control to keep it where it began) or "range" (it is asked nothing while inside, and
+# is brought back only to the range edge). loss: "plain" or "width" (each distance counted in widths
+# of the measure's own range). Absent table, absent key or the first value: the fit before F138.
+# loss = "width" was measured in ticket 40 and set back to "plain": on the 31 the two differ plainly on
+# one photo (no fault named on it), and "plain" goes further toward contrast (26 % against 21 %).
+[fit]
+hold = "range"
+loss = "plain"
 
 [scene.landscape]
 released = false

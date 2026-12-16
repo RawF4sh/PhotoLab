@@ -1,6 +1,6 @@
 # 23. The fix reviewed, measured and put on a sheet
 
-Status: ready-for-agent
+Status: done
 Blocked by: 22
 Spec: [F134 fix](../F134-fix.md), programme [F131](../F131-engine-programme.md)
 Who: Checker (Opus, high), then the session
@@ -44,3 +44,5 @@ count; the gate; seconds; the sheet's tally and the defects named.
 - 2026-12-14: Partly done in the unattended run of 2026-12-14: the gate with knee_follows_lift on (tree out-engine/tree/f134fix), dolomites-jpeg, stub: 0 hard, 0 dark made darker, 0/0 clip, pulled back 10 -> 8 (out-engine/attribution/t23/). Left: the RAW gate if not finished, whole-set ships, SAM 3, the judged sheet, the Checker.
 
 - 2026-12-14: RAW gate with knee_follows_lift on: 0 hard, 0 dark made darker, 0/0 clip, pulled back 12 -> 11. Checker on ticket 22: no defect; watch bright frames that get no lift (the 0.15 nudge counts without a lift).
+
+- 2026-12-14: Second run, stub, tree f134fix, knee_follows_lift on vs the stub baseline (out-engine/attribution/t23/). Exports failing the pixel check: dolomites-jpeg 31 -> 19 (the step's checks: rgb high clip 11 -> 1, luma high clip 4 -> 1, highlight texture 12 -> 8; low clip 12 -> 12, nothing rose), dolomites-raw 21 -> 20; tone flags jpeg clip 4/1 -> 1/1; review marks 7 -> 4 and 6 -> 6. Gate on: 0 hard, 0 dark+, 0/0 clip; pulled back 10 -> 8 (jpeg), 12 -> 11 (raw). Seconds per photo not comparable (machine load 100-700). Blind sheets (Opus, told nothing; out-engine/attribution/t23/sheet-{jpeg,raw}): knee on better 1, off better 10, same 10 (jpeg 1/5/6, raw 0/5/4); every loss names the on side's sky greyer / flatter / washed out. The numbers pass the ticket's bar but the picture is judged worse: the knee pulls the bright end down, the check stops counting it, the sky greys. The setting stays off; recommendation: do not turn it on (owner decision). Galleries built: gallery-jpeg, gallery-raw (not voted). Full pins with the setting off: covered by ticket 32's stub pin check of the checkout against dolomites-12 (tree base).

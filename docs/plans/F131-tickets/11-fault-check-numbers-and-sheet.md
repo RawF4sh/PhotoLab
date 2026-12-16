@@ -1,6 +1,6 @@
 # 11. The fault check on every set, and its sheet
 
-Status: ready-for-agent
+Status: done
 Blocked by: 10
 Spec: [F132 sub-spec](../F132-simple-fault-check.md), programme [F131](../F131-engine-programme.md)
 Who: the session, then a Checker (Opus, high)
@@ -57,3 +57,5 @@ differ plainly. The gate's two lines. The sheet's tally and the defects named.
 ## Comments
 
 - 2026-12-14: Numbers done in the unattended run (stub, tree f132, out-engine/faultcheck/on-stub/): dolomites-jpeg exports failing the pixel check 31 -> 18, tone clip flags 4/1 -> 0/0, 26 pulled back (0.75: 17, 0.5: 6, 0.25: 2, 0.125: 1), median s 18.7 -> 20.9; dolomites-raw 21 -> 15, dark made darker 1 -> 0, shadow clip 1 -> 0, 28 pulled back (0.75: 13, 0.5: 7, 0.25: 5, 0.125: 2, 0: 1), median s 18.8 -> 27.5. Review marks 7 -> 0 and 6 -> 0 (every pulled-back photo loses its mark; ticket 10 finding). Not done: the sheet and its blind read, SAM 3.
+
+- 2026-12-14: SAM 3 (tree f132, cache link): failing exports off -> on night 7 -> 7, dolomites-raw 17 -> 10, events 43 -> 13, swiss 23 -> 13; pulled back 11 / 31 / 64 / 28 (mostly 0.75); review marks night +2, swiss +2 -2, dolomites-raw -5, events -6 (done-when 'no photo gained a mark' missed on night and swiss); plainly different 11 / 27 / 52 / 26. Stub every set: out-engine/faultcheck/stub-table.txt. Gate on dolomites-raw with the setting on (stub): 0 / 0 / 0 hard, 0 errors. Seconds: SAM 3 arms differ in cached masks, so the stub medians stand. Blind sheets from the folder runs (decision of the first run, reverse: contact_sheet.py renders): stub RAW on 3 / off 8 / same 1, stub JPEG 4 / 2 / 6, SAM 3 (24 pairs, seed 11) 2 / 14 / 8; the losses are 'too dark' (the pull-back blends toward the darker RAW start). What is left failing is named in F132's Result (introduced_rgb_low_clipping, export highlight texture). Galleries gallery-raw and gallery-jpeg; O1 points at them. Full pins with the final checkout in ticket 56.

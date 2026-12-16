@@ -1,6 +1,6 @@
 # 35. Build the sky between branches
 
-Status: ready-for-agent
+Status: wontfix
 Blocked by: 34
 Spec: [F137 sub-spec](../F137-sky-between-branches.md) (written by ticket 34), programme [F131](../F131-engine-programme.md)
 Who: Builder (Sonnet, high)
@@ -42,4 +42,4 @@ then `AUTOEDIT_PROFILE= PYTHONPATH=src .venv/bin/python scripts/engine_report.py
 
 ## Comments
 
-None yet.
+- 2026-12-14: F137 closed in ticket 34 with no candidate meeting the acceptance numbers (docs/plans/F137-sky-between-branches.md).

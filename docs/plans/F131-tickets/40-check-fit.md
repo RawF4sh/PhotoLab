@@ -1,6 +1,6 @@
 # 40. The fit reviewed, measured and judged by a fresh panel
 
-Status: ready-for-agent
+Status: done
 Blocked by: 38, 39
 Spec: [F138 sub-spec](../F138-fit.md), programme [F131](../F131-engine-programme.md)
 Who: Checker (Opus, high), then the session
@@ -49,4 +49,4 @@ share of the way to the expert's edit; seconds; the panel's counts by kind on ea
 
 ## Comments
 
-None yet.
+- 2026-12-14: Checker (Opus): no blocking defect; low findings fixed (touch-share wording in F138; a test of a pair under the threshold; the loader refuses a scalar fit). Replay of the 97 (tree f138): pulled back 46 -> 26, first failing 46 -> 26, median distance 2.73 -> 2.36, over 1.0 pairs 12 -> 3, unasked controls moved 6 -> 1; 91 photos with touching regions, largest end gap 0.50 EV. The 31 (SAM 3, full size): contrast 1 -> 21 % (width) / 26 % (plain), brightness frame 0 %, land 92 %, sky 4 %; median distance from Simple 2.30 -> 1.92; 0 failing. Play Raw (20 of 30 aligned): 11.0, 35 % closed (ticket 05: 10.8, 37 %; Simple 11.7, 34 %). Panel (two blind Opus judges, two seeds): Auto faults 10 and 12 (ticket 05: 15 and 15), casts 5 and 5 (3 and 3), hard edges 0 (3 and 5), blotches 0 (4). Bars: contrast 25 % on the 31 met (26 %), 50 % on the replay of the 97 missed (8 %), brightness 90 % missed, unasked moves missed (1), casts fewer missed; pulled back, failures, seconds and faults of any kind met. loss set back to its neutral value (plain): the panel cannot separate it (1 plainly different photo, no fault named) and plain reaches further on contrast; hold = range and neighbour_ev = 0.5 kept (recorded for the owner, O12/O13). Result in F138. Simple's full pins and the new Auto pins run with the final checkout in ticket 56.

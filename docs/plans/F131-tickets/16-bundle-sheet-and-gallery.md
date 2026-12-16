@@ -1,6 +1,6 @@
 # 16. The bundle's sheet and the owner's gallery
 
-Status: ready-for-agent
+Status: done
 Blocked by: 15, 12
 Spec: [F131](../F131-engine-programme.md), sub-feature F133
 Who: Checker (Opus, high), briefed by the session
@@ -46,4 +46,4 @@ and where the gallery is. Under Comments, counts only.
 
 ## Comments
 
-None yet.
+- 2026-12-14: 24 photos drawn (seed recorded, pick-24.json; dolomites-raw and swiss, differ by 2 levels or more; no held-back or night frame). Sheets a (seed 1) and b (seed 2), SAM 3, tree f133, each judged by its own blind Opus judge: bundle better / same / worse 19/0/5 and 13/0/11. Both better 13, split 6, both worse 5; the five both call worse all name 'too flat' on the bundle's side, traced to the rawlift arm alone (stub renders of each arm: shadows +13, spread -11 of the bundle's +15 / -13; other arms 0 to 2). Written for O2. Gallery: 24 x 2, 0 failures, in out-engine/bundle/gallery (not voted). No repository file changed.

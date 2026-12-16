@@ -1,6 +1,6 @@
 # 14. Each waiting setting, alone
 
-Status: ready-for-agent
+Status: done
 Blocked by: 13, 07
 Spec: [F131](../F131-engine-programme.md), sub-feature F133
 Who: the session
@@ -62,3 +62,5 @@ F51, F55, F71). Under Comments here: the table, counts and medians only.
 - 2026-12-14: Partly done in the unattended run of 2026-12-14: the gate per flagged arm on dolomites-raw with the stub (out-engine/bundle/ARMS.md): no arm changes the gate's 0; rawlift moves the median EV against the camera from -1.33 to -0.80 and pulls back 14 instead of 12; highlight_hold keeps already-blown snow white (checked by hand, as designed). Left: arms needing a configs folder, other sets, SAM 3.
 
 - 2026-12-14: All 12 flagged arms' gates finished (out-engine/bundle/ARMS.md): none changes the gate's 0; pulled back 11 (clean) to 14 (rawlift, recover) against 12; only rawlift moves the median EV against the camera (-1.33 -> -0.80). bursts and wb (configs folders) not run.
+
+- 2026-12-14: 14 arms on dolomites-raw, stub finder, tree base, against out-engine/baseline/stub (failing exports 21, review marks 6, gate 0/0/0/0). Table: out-engine/bundle/ARMS.md. Every arm was switched on (each row names its setting). Pass (gate 0, failing exports and review marks no worse): detail (max diff 9), recover (31), detail-recover (31), rawlift (EV vs camera -1.33 -> -0.80, review 6 -> 4, every photo changes), snap (12), nights (0: no night photos in the set), clean (failing 21 -> 17, review 6 -> 5), denoise (3). wb: failing exports and review marks equal to base (21, 6); no tone gate for this arm, so it passes on the ships summary only. Fail: levels (failing 21 -> 22, one more low clip), hold (review marks 6 -> 18), bursts (failing 21 -> 23), ca (failing 21 -> 22, one more highlight texture loss), fast (59 of 110 RAW exports written at half size, against F51's full-size export: a defect, listed for the owner). Owner decision recorded, not asked: no default changes; the passing arms are the candidates for ticket 15's bundle.

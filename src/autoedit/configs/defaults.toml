@@ -11,6 +11,7 @@ denoise = false            # true: noise reduction on high-ISO frames, chroma fi
 gentle_nights = false      # opt in to reduced shadow lift on confirmed dark captures
 fault_check = false        # true: judge the full-size edit with the pixel check and blend a failing photo back toward the original (F132, opt-in)
 measured_noise = false     # true: noise reduction and sharpening follow the noise measured in the photo, not its ISO (F140, opt-in)
+adaptive_feather = false   # true: a regional mask's feather is narrow where it lies on an edge of the photo and wide where there is none (F136, opt-in)
 knee_follows_lift = false  # true: the highlight knee widens with the lift that goes past the headroom, so bright tones keep room under white (F134, opt-in)
 night_sky = false          # true: night frames keep their darkness, lose a town's glow and stuck pixels; denoise and sharpen spare the stars (F31, opt-in)
 backdrop = false           # true: even out a light backdrop and take it to a set white, see [backdrop] in rules.toml (F34, opt-in)

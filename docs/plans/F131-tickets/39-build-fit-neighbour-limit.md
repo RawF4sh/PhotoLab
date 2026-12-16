@@ -1,6 +1,6 @@
 # 39. Build the limit for regions that touch
 
-Status: ready-for-agent
+Status: done
 Blocked by: 38
 Spec: [F138 sub-spec](../F138-fit.md), programme [F131](../F131-engine-programme.md)
 Who: Builder (Sonnet, medium)
@@ -43,4 +43,4 @@ replay of ticket 38 into `out-engine/fit/built-39`.
 
 ## Comments
 
-None yet.
+- 2026-12-14: Built with ticket 38 (Sonnet): NEIGHBOUR_TOUCH 0.10, touching, exposure_gaps, limit_neighbours after the first bound_fit; [limits.landscape] neighbour_ev = 0.5 (loader: above 0, at most 6, landscape only); a saved Style ignores it; audit.auto[neighbours] only when set. 12 new tests (with 38's) green on both Pythons; without the key bit for bit today's (fixture frozen from HEAD). Replay (tree f138, SAM 3, 97; built-39b carries the neighbour record, one report line added to scripts/engine_report.py's replay record): 91 photos with touching pairs, largest gap 0.50 EV, 0 over the limit. Against ticket 38's replay: pulled back 41 -> 26, first renders failing 41 -> 26, median distance 3.03 -> 2.36, pair photos 28/12 -> 9/3. Simple's quick pin (dolomites-12 stub) 12/12 same. Full suites green (1726 / 1732).

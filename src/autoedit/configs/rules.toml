@@ -71,6 +71,13 @@ omit_zero_global_ops = ["temp", "tint", "shadows_ev"]
 # frame (a longer run is split), so a real change of light is not flattened.
 [masks]
 snap_edge_px = 12     # with snap_edges on: gaps this close to the frame edge (proxy pixels) are filled; Auto's own regions always use it
+# With `adaptive_feather` on (F136): the feather is narrow where the outline lies on an edge of the photo and wide where
+# the photo has no edge near it. Sizes are fractions of the long edge or multiples of the concept's own feather radius.
+adaptive_wide = 0.03      # sigma of the wide feather, share of the long edge. 0 = no change at all
+adaptive_edge_lo = 0.015  # photo edge strength (luma per pixel at 1,600 px) below which the outline counts as on no edge
+adaptive_edge_hi = 0.05   # ... and above which it counts as on an edge
+adaptive_near = 2.0       # how far from the outline an edge may lie to count: this many feather radii
+adaptive_blend = 2.0      # how smoothly the choice changes along the outline: this many feather radii
 
 [consistency]
 max_gap_s = 30

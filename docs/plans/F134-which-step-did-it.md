@@ -783,5 +783,80 @@ Ticket 19 touches `scripts/engine_report.py` (the module docstring gains the `at
 
 ## Result
 
-Not yet run. Ticket 20 writes here: the table of check against step per set, the counts under "none
-alone" and "not the edit", the Checker's ten answers, and the step blamed most.
+Ticket 20, 2026-12-15, tree `out-engine/tree/f134`. `--only-failing` on the baseline's six sets with
+the stub and with SAM 3, and Auto's 31 (SAM 3, `style=auto`). Counts are (check, photo) pairs unless
+a column says photos; "blame" is the nearest step that clears the check alone.
+
+**Coverage.** Every failing photo of the stub and SAM 3 baselines is in a table: stub 157 (night 11,
+dolomites-raw 21, dolomites-jpeg 31, swiss 19, events 38, fivek 37), SAM 3 136 (7, 17, 33, 23, 43,
+13). Every export reproduced (`export_max_diff` 0), 0 errors. Auto: 14 rows of 31 photos (17
+passed), 0 errors; 3 checks of the first Auto attempt, on 3 photos, were not raised again by the
+tool's full-size re-render and are left out (`not_reproduced`: one flat area made uneven, one sky
+edge halo, one dulled white). Two of those photos had no other failing check, so 12 of Auto's 14
+failing photos have a blamed step. Why the three did not reappear is not established: the sidecar
+records only the check names of each attempt, not how far over the line they were.
+
+**Stub, per set** ((check, photo) pairs by blamed step)
+
+| set | failing photos | exposure | blacks | contrast | palette | export | other steps | none alone | not the edit |
+|---|---|---|---|---|---|---|---|---|---|
+| night | 11 | 6 | 7 | 0 | 0 | 1 | 1 | 1 | 0 |
+| dolomites-raw | 21 | 5 | 13 | 2 | 0 | 1 | 1 | 2 | 1 |
+| dolomites-jpeg | 31 | 27 | 7 | 0 | 3 | 0 | 1 | 2 | 0 |
+| swiss | 19 | 17 | 3 | 2 | 1 | 0 | 3 | 1 | 0 |
+| events | 38 | 45 | 9 | 0 | 0 | 0 | 4 | 0 | 0 |
+| fivek | 37 | 6 | 37 | 4 | 0 | 2 | 2 | 3 | 1 |
+
+**Stub, check against step**, all six sets (photos)
+
+| check | exposure | blacks | none alone | contrast | region:subject:contrast | palette | export | op:sharpen | op:highlight_rolloff | not the edit |
+|---|---|---|---|---|---|---|---|---|---|---|
+| dark_made_darker |  |  |  | 1 |  |  |  |  |  |  |
+| highlight_texture_loss | 31 |  |  |  |  |  | 2 |  | 3 |  |
+| luma_high_clipping | 18 |  |  |  |  |  |  | 1 |  |  |
+| luma_low_clipping |  | 18 |  | 3 | 3 |  |  |  |  |  |
+| rgb_high_clipping | 57 |  | 2 |  |  |  |  | 2 |  |  |
+| rgb_low_clipping |  | 58 | 7 | 4 | 3 | 4 | 2 |  |  | 2 |
+
+**SAM 3, per set** ((check, photo) pairs by blamed step)
+
+| set | failing photos | exposure | blacks | contrast | palette | export | other steps | none alone | not the edit |
+|---|---|---|---|---|---|---|---|---|---|
+| night | 7 | 4 | 0 | 0 | 0 | 1 | 0 | 1 | 1 |
+| dolomites-raw | 17 | 10 | 4 | 4 | 2 | 1 | 1 | 1 | 1 |
+| dolomites-jpeg | 33 | 25 | 4 | 0 | 5 | 1 | 3 | 3 | 0 |
+| swiss | 23 | 17 | 3 | 2 | 1 | 2 | 3 | 2 | 0 |
+| events | 43 | 62 | 4 | 0 | 0 | 1 | 3 | 1 | 0 |
+| fivek | 13 | 7 | 2 | 1 | 0 | 2 | 0 | 2 | 1 |
+
+**SAM 3, check against step**, all six sets (photos)
+
+| check | exposure | blacks | none alone | palette | export | contrast | op:sharpen | not the edit | op:highlights | op:highlight_rolloff | region:grass | move:sky_grad | bias:exposure |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| dark_made_darker | 1 |  |  |  |  |  |  |  |  |  |  |  |  |
+| excessive_color_increase |  |  |  | 2 |  |  |  |  |  |  |  |  |  |
+| highlight_texture_loss | 30 |  | 1 |  | 4 |  |  |  | 1 | 1 |  | 1 |  |
+| luma_high_clipping | 25 |  |  |  |  |  | 1 |  |  |  |  |  |  |
+| luma_low_clipping |  | 4 |  |  |  | 1 |  |  |  |  |  |  |  |
+| rgb_high_clipping | 69 |  | 3 |  |  |  | 4 |  |  |  |  |  | 1 |
+| rgb_low_clipping |  | 13 | 6 | 6 | 4 | 6 |  | 3 |  |  | 1 |  |  |
+
+**Auto (31, Auto's own checks, photos).** Flat area made uneven 8 (region sky exposure 3, region
+mountain exposure 3, exposure 1, none alone 1, nearest the land region); severe region boundary 3
+(exposure 2, curve 1); dulled white 3 (Auto's sky gradient 2, highlights 1); RGB high clipping 2
+(exposure 2); sky edge halo 1 (region sky exposure 1). About 373 s a row.
+
+**None alone and not the edit.** None alone: stub 9, SAM 3 10, Auto 1, almost all RGB low
+clipping. Not the edit (the check fails with every step taken out): stub 2, SAM 3 3.
+
+**Step blamed most.** Exposure, on 175 photos of the stub and SAM 3 sets (photos with at least one
+check blamed on it): SAM 3 events 36, stub events 31, stub dolomites-jpeg 23, SAM 3 dolomites-jpeg
+22, swiss 14 each. It owns high clipping, luma high clipping and highlight texture loss. Blacks is
+second, 76 photos, almost all low clipping (stub fivek 29, stub dolomites-raw 12). On Auto's own
+checks the regional exposures of sky and mountain lead (flat areas made uneven).
+
+**Checker** (Opus, high, blind; ten photos across checks and sets, seed 20; three 256-pixel crops at
+100 % of the place the check names: the original, then the export and the export with the blamed
+step taken out in random order). It named the export as the faulty picture, and the step-out
+picture as clean, on 10 of 10 (bar 8): highlight texture lost 4, shadows clipped 4, highlights
+clipped 2. The method stays.

@@ -1,6 +1,6 @@
 # 38. Build the fit's hold, loss and second sweep
 
-Status: ready-for-agent
+Status: done
 Blocked by: 37
 Spec: [F138 sub-spec](../F138-fit.md) (written by ticket 37), programme [F131](../F131-engine-programme.md)
 Who: Builder (Sonnet, high)
@@ -50,4 +50,4 @@ then `AUTOEDIT_PROFILE= PYTHONPATH=src .venv/bin/python scripts/engine_report.py
 
 ## Comments
 
-None yet.
+- 2026-12-14: Built (Sonnet) per F138: [fit] hold (start | range) and loss (plain | width) in style_target.fit/_loss, read and checked by load_auto, handed to Auto's own goals only (not a saved Style's); packaged auto.toml hold = range, loss = width. sweeps was dropped by the sub-spec: not built, and the loader refuses it (this ticket's sweeps test does not apply). Tests: 12 new (with 39's) plus a session test of a touching pair under the threshold (Checker finding); 26/26 in test_style_target on both Pythons; neutral fit = HEAD's fit on six made-up pictures (fixture re-derived from HEAD by the Checker). Neutral configs copy: Auto on auto-6 (SAM 3) 6/6 byte-identical to tree base's pin run; stub Auto smoke identical. Simple's quick pin 12/12 same. Replay (tree f138, neighbour_ev removed, SAM 3, 97): pulled back 46 -> 41, first renders failing 46 -> 41; on the prototype's 12: 8 and 8, equal to the prototype's hold+loss arm. Full suites green (1726 / 1732). Opus Checker: no blocking defect.

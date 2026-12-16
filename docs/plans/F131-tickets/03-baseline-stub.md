@@ -1,6 +1,6 @@
 # 03. The baseline: what ships under the stub, on every set
 
-Status: ready-for-agent
+Status: done
 Blocked by: 01, 02
 Spec: [F131](../F131-engine-programme.md), sub-feature F131
 Who: the session
@@ -85,3 +85,5 @@ photos whose plain edit fails. Counts and medians only.
 ## Comments
 
 - 2026-12-14: Partly done in the unattended run of 2026-12-14: stub folder runs, ships, gate and plain on dolomites-jpeg, dolomites-raw, events, swiss (sample of 125), night, playraw and smoke; table in the spec's Result (F131) and out-engine/baseline/BASELINE.md. Left: the remaining sets' gate, the full table.
+
+- 2026-12-14: Finished in the second unattended run: stub fivek added (74 photos; 37 failing exports, gate 0 hard, 30 pulled back, plain 28 failing); every set on disk has its five files; sets --check exits 0 after the runs. G1 side by side (failing exports | gate pulls back | plain fails): auto-dev 19|12|10, dolomites-jpeg 31|10|10, dolomites-raw 21|12|10, events 38|12|11, fivek 37|30|28, night 11|8|7, opens 86|67|64, playraw 9|9|8, smoke 0|0|0, swiss 19|13|10. dolomites-raw: 110 photos, median EV vs camera -1.33, 18.3 s a photo; swiss (sample of 125): 19 failing, 13 pulled back, EV vs camera -0.67, 13.0 s a photo. Table: out-engine/baseline/BASELINE.md.

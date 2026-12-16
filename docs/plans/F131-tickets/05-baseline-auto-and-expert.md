@@ -1,6 +1,6 @@
 # 05. The baseline for Auto, and the distance from an expert's edit
 
-Status: ready-for-agent
+Status: done
 Blocked by: 04
 Spec: [F131](../F131-engine-programme.md), sub-feature F131
 Who: the session, then a Checker (Opus, high) for the panel
@@ -76,4 +76,6 @@ only by more than that. Under Comments here: the table, counts and medians only.
 
 ## Comments
 
-None yet.
+- 2026-12-14: Tree base, SAM 3, --auto-unreleased only; auto.toml untouched. Of the 97 (replay): 46 first renders fail (flat area 31, region boundary 19, highlight texture 9, dulled white 5, blown light 5, sky halo 2, clip high 1, clip low 1), 46 pulled back, median distance from Simple 2.73 (F66: 61, 46, 2.71). Broken like-ended pairs: photos over 0.3 / over 1.0 per 10,000 29 / 12, sum 41 (F66: 29, 12, 50.2). Scene against the hand label 73 of 97 (F62: 79 of 85, other set). The 31 at full size: median distance 2.30, 13 of 31 at 3 or more (F62: 3.41, 19). Share of the way (why): global p50 0 %, p99 48 %, interquartile 1 %, chroma 0 %; land p50 94 %, land chroma 8 %; sky p50 1 %, sky chroma 6 % (F63: brightness 90 %, contrast 26 %, chroma 3 %). Controls moved by more than 50 for an unasked measure: 6 of 97 (all the highlight grade; F63: 4 of 13). Panel (pairsheet of the two folder runs, camera picture as reference, 0 of 31 on a held-back list): Auto's own fault on 15 of 31 on sheet a (white grey 5, blotch 4, hard edge 3, cast 3) and 15 on sheet b (white grey 6, hard edge 5, cast 3, rim 1); both sheets 12; Simple's fault 2 and 1; same verdict on 24 of 31 (F66: 24 of 31 with a fault). Folder time Auto/Simple 10.9 (load about 1000; F66: 4.0). Expert (Play Raw, 20, 10 unaligned): original 18.9, Simple 11.7 (34 % closed), Auto 10.8 (37 % closed), nearer 18/20 each (F62: 18.7, 11.5, 5 %). fivek: stub 8.12 -> 7.99, SAM 3 -3 %. Table: out-engine/baseline/BASELINE.md.
+
+- 2026-12-14: Correction (ticket 07 Checker): the replay's sum 41 counts photos twice; the per-10,000 rate sum is 50.1 against F66's 50.2 (no change). Expert: 20 of 30 Play Raw photos aligned and were measured (10 did not). Panel: same side blamed on both sheets 24 of 31; same side and kind 11 of 31. Held-back: one of the 31 is on a subfolder sunset list (rule 9 read as the top-level lists; recorded for the owner).

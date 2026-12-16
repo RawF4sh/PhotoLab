@@ -1,6 +1,6 @@
 # 47. The night trial on real frames
 
-Status: ready-for-agent
+Status: done
 Blocked by: 07, 12
 Spec: [F131](../F131-engine-programme.md), sub-feature F141; the trial itself is [F71](../F71-simple-on-night-frames.md)
 Who: the session, then a Checker (Opus, high)
@@ -66,3 +66,5 @@ The three sheets' tallies with the defects named.
 ## Comments
 
 - 2026-12-14: Stub arms done in the unattended run (out-engine/night/, tree f141, all 22 night-set frames together, no frame shown): gentle_nights brings the median EV against the camera from +0.63 to +0.08 and the median from 0.218 to 0.177; the share under the shadow level rises 0.22 -> 0.29; exports failing the pixel check 11 -> 14 (15 with denoise), review marks 2 -> 5; the gate reads 0 hard and dark-made-darker 0 in all four arms. Not done: the SAM 3 arms, the split into F71's night frames and the owner six, the sheets and their blind read.
+
+- 2026-12-14: Eight arms (tree f141, night set, 22 frames, no frame shown; out-engine/night/NIGHT.md). Rule: 11 of 16 tuning frames and 6 of 6 owner frames are night frames. On the 11, gentle_nights: EV vs camera +0.81 -> +0.13 (SAM 3; stub +0.76 -> +0.08), sky lift 2.29x -> 1.59x (F71 prototype 2.36x / 1.62x), under the shadow level 7.9 -> 12.0 %, review 2 -> 5, failing 4 -> 8 (SAM 3), stub newly black median 0.09 -> 0.67 %. Gate 0 hard / 0 dark-made-darker in all eight arms. Owner's six (aggregate): review 0, gate 0. denoise follows ISO: 0 on 12 of 16 tuning frames. Sheets (16 tuning originals, retoucher reference, blind Opus judge each): better/same/worse 3/5/8 stub, 2/5/9 SAM 3, 5/5/6 with denoise; crushed black decides most losses. Written into F71 (dated addition), the Result of F141, O15 points at them. No src change.

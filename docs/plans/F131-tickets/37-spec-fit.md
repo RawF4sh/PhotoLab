@@ -1,6 +1,6 @@
 # 37. Sub-spec: a fit that trades
 
-Status: ready-for-agent
+Status: done
 Blocked by: 05, 36
 Spec: [F131](../F131-engine-programme.md), sub-feature F138
 Who: Planner (Fable, max)
@@ -69,4 +69,4 @@ seconds. A change that moves the fit further and raises the failures is not take
 
 ## Comments
 
-None yet.
+- 2026-12-14: F138 sub-spec written (Sonnet agent, out-engine/fit/proto/; reference ticket 05's replay; neutral arm byte-identical on 12 photos). 12 photos at analysis size: contrast share of the way today 14 %, hold=range 71 % (controls moved for unasked measures 13 -> 0, pulled back 10 -> 8), loss=width 14 % (whites only), sweeps=2 17 % (dropped: adds motion, a dulled white and a halo), neighbour_ev 0.5 halves pull-backs (10 -> 5); hold+width+0.5: 68 %, pulled back 6, distance 3.50. Full size, 6 daylight photos: best arm 21 %. Kept: [fit] hold=range, [fit] loss=width, [limits.landscape] neighbour_ev=0.5; sweeps not built. Corrections: contrast today 1 % on the 97 (not 26 %); touching-region gaps at most 0.86 EV (F62's 0.7-3.7 not reproduced). Ticket 40 bar: 25 % on the 31, 50 % on the 97; a miss goes to the owner. F137 closed unbuilt, so no deviation.

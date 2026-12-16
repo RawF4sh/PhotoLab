@@ -1,6 +1,6 @@
 # 27. Threshold candidates, and a lifted picture for SAM 3: yes or no
 
-Status: ready-for-agent
+Status: done
 Blocked by: 26
 Spec: [F131](../F131-engine-programme.md), sub-feature F135
 Who: Planner (Fable, max)
@@ -52,4 +52,4 @@ ticket 28 to `ready-for-agent`. If no, set it to `wontfix` with the two numbers.
 
 ## Comments
 
-None yet.
+- 2026-12-14: O7: no candidate (just under on 31 of 488 photo-sets, 4 judged: 3 right, 1 wrong; raising grass 0.45 to 0.50 loses 4 right to drop 1 wrong), no configs folder and no run. O9: no. RAW against camera JPEG, snow overlap 0.60 against 0.95 mirror (5 photos), one-sided 6 of 110; lifted decode closes 34 percent of the gap (0.72), one-sided 6 to 4. Under half. Result in the F131 spec, F135. Open: coverage is not in the mask rows; 11 of 16 panel photo misses fail min_coverage, not min_score.
