@@ -5,6 +5,8 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
+## [0.4.2] — 2026-12-16
+
 ### Fixed
 
 - Without SAM 3, warm rock and dry grass no longer make a photo one "of people" (F149). The built-in finder
