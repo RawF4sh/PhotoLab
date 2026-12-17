@@ -180,9 +180,9 @@ def test_pick_replaces_the_white_balance_of_the_rules_and_the_regions(tmp_path):
     assert rest(picked) == rest(plain)
 
     warm = _product(cast=CASTS["warm"])
-    _, _, plain, _ = _render(tmp_path, "warm", warm)
+    _, _, plain, _ = _render(tmp_path, "warm", warm, scene="people")
     assert any("temp" in m.ops for m in plain.masks)          # the stub's skin has temp
-    _, _, picked, _ = _render(tmp_path, "warm", warm, neutral=CARD)
+    _, _, picked, _ = _render(tmp_path, "warm", warm, neutral=CARD, scene="people")
     assert not any("temp" in m.ops or "tint" in m.ops for m in picked.masks)
     assert any(n.startswith("neutral pick: temp of ") and n.endswith(" dropped, the pick sets the white balance")
                for n in picked.notes)

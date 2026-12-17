@@ -5,6 +5,14 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Without SAM 3, warm rock and dry grass no longer make a photo one "of people" (F149). The built-in finder
+  knows skin only by its colour, and more than half of the mountain photos in our test sets were edited with
+  the rules for people. Now that colour decides no scene and gets no automatic edit. Without SAM 3 a portrait
+  is not recognised either: choose the scene "people" for it (`--scene people`) and its skin is edited as
+  before. A skin mask you brushed counts as found. Edits with SAM 3 are unchanged.
+
 ## [0.4.1] — 2026-12-16
 
 ### Fixed

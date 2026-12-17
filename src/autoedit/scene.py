@@ -192,7 +192,7 @@ def classify(g: GlobalStatsModel, present: set[str],
     rs = region_stats or {}
 
     def cov(name: str) -> float:
-        r = rs.get(name)
+        r = rs.get(name) if name in present else None
         return r.coverage if r is not None else 0.0
 
     skin_cov = max(cov("skin"), cov("face"), cov("person"))

@@ -20,7 +20,7 @@ def _run(tmp_path, extra=()):
         _save(src / f"f{i}.jpg", 0, g, _stamp(3 * i))
     for name, g, stamp in extra:
         _save(src / name, 0, g, stamp)
-    batch.run(RunConfig(backend="stub"), str(src), str(out))
+    batch.run(RunConfig(backend="stub", scene="landscape"), str(src), str(out))     # one scene, three exposures
     return out
 
 

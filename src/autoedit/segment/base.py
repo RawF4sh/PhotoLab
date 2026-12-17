@@ -26,7 +26,7 @@ class RegionMask:
     score: float = 1.0
     coverage: float = 0.0
     instance_count: int = 1
-    guessed: bool = False  # a fixed shape, not found in the picture: no rule edits it, and it claims pixels last
+    guessed: bool = False  # may not be what its name says: it names no scene, no rule edits it, it claims last
 
 
 @runtime_checkable
