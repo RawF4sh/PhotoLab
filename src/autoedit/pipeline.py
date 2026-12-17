@@ -605,7 +605,7 @@ class Pipeline:
         for g in (gstats, *(candidate_stats[:1] if candidate_stats is not None else ())):
             g.noise_levels, g.decode_ev = source_noise, float(proxy.decode_ev)
         stage_timings["stats"] = (time.perf_counter() - stage_started) * 1000
-        present = set(region_stats.keys())
+        present = set(region_stats) - resolved.guessed
         stage_started = time.perf_counter()
         # Night sky (F31): with the run setting on, a night frame takes the scene "night", whose rules
         # are the [opt_in.night_sky.night.*] blocks; any other frame keeps the usual scene.
@@ -649,7 +649,7 @@ class Pipeline:
                 if candidate_regions is not None:
                     resolved, resolved_coverages = candidate_regions, coverage
                     gstats, region_stats = candidate_stats
-                    present = set(region_stats)
+                    present = set(region_stats) - resolved.guessed
                     concepts = [c.name for c in resolved.detected]
                 limits = {**self.auto_cfg["limits"]["landscape"], **self.auto_cfg["limits"].get(auto_scene, {})}
                 limits.pop("neighbour_ev", None)    # F138: a setting of the fit's end, not a control limit
@@ -934,8 +934,8 @@ class Pipeline:
             for name, vals in auto_audit["controls"].items():
                 style_notes.append(f"Auto fitted {name}: " + ", ".join(f"{k} {v:+.3g}" for k, v in vals.items()))
 
-        for r in resolved.regions:      # the stub's oval: its edge would show. The user's own changes to it still apply.
-            if r.guessed:
+        for r in resolved.regions:      # the stub's oval and its skin colours. The user's own changes to them still apply.
+            if r.guessed and not (r.name == "skin" and cfg.scene == "people"):   # the user says it is people
                 region_settings.pop(r.name, None)
 
         # Region policies: hard rails enforced on whatever the rules/LLM proposed (drop forbidden

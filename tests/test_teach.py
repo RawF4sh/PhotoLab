@@ -312,7 +312,7 @@ def test_an_untouched_try_is_the_source(tmp_path):
         s["value"] == 0.0 for s in answer["try"]["sliders"])
     prof = str(tmp_path / "prof")
     natural = looks.load(os.path.join(paths.configs_dir(), "looks.toml"))["natural"]
-    cli.write_look(prof, "mine", asdict(natural), habit={"people": {"sky": {"exposure": -0.3}}})
+    cli.write_look(prof, "mine", asdict(natural), habit={"landscape": {"sky": {"exposure": -0.3}}})
     plain = service.preview(p, _opts(look="mine"), profile=prof)
     tried = service.preview(p, _opts(look="mine", **{"try": {}}), profile=prof)
     assert plain["result"]["adjustments"] and not tried["result"]["adjustments"]

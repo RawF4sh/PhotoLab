@@ -88,8 +88,8 @@ def test_a_habit_is_the_same_typed_instruction(tmp_path):
     assert (a.scope, a.status, a.source, a.target) == ("look", "applied", "look mine", "sky")
     assert NOTE in res.notes
     # a photo of people: the pixels of natural, and no adjustment
-    people, p_res = _one(tmp_path, _cfg(prof, look="mine"))
-    plain, _ = _one(tmp_path, _cfg(prof, look="natural"))
+    people, p_res = _one(tmp_path, _cfg(prof, look="mine", scene="people"))
+    plain, _ = _one(tmp_path, _cfg(prof, look="natural", scene="people"))
     assert p_res.scene == "people" and p_res.adjustments == [] and np.array_equal(people, plain)
     # typed changes add to the look's and the sum stays inside [limits]
     seen = {}

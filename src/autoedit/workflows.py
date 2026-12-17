@@ -554,7 +554,7 @@ class WorkflowEngine:
         pre, regions_pre = stats.compute(proxy, masks)
         timings["stats"] = (time.perf_counter()-mark)*1000
         decision_stats = pre.model_dump()
-        sc = scene.classify(pre, set(masks), regions_pre) if w["scene_order"] == "before_global" else None
+        sc = scene.classify(pre, set(masks) - resolved.guessed, regions_pre) if w["scene_order"] == "before_global" else None
         settings = self._proposal(proxy, pre, masks)
         pivot = float(np.clip(pre.fg_p50, conf["contrast_pivot_min"], conf["contrast_pivot_max"]))
         proposed = dict(settings)
@@ -663,7 +663,7 @@ class WorkflowEngine:
         post_proxy = downscale_long_edge(Image(rgb=rgb), self.cfg.analysis_long_edge)
         post, regions_post = stats.compute(post_proxy, masks)
         if sc is None:
-            sc = scene.classify(post, set(masks), regions_post)
+            sc = scene.classify(post, set(masks) - resolved.guessed, regions_post)
         timings["assess"] = (time.perf_counter()-mark)*1000
         notes = [f"experimental workflow: {self.workflow}; no aesthetic winner assumed",
                  f"RAW development: {self.decode_options()['raw_mode']}; {w['stats_space']}-space decision statistics",

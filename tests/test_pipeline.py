@@ -28,8 +28,10 @@ def test_pipeline_smoke(tmp_path):
     assert out_rgb is not None
     assert out_rgb.shape == (128, 128, 3)
     assert out_rgb.min() >= 0.0 and out_rgb.max() <= 1.0
-    assert result.scene == "people"
-    assert {m.target for m in result.masks} & {"skin", "subject"}
+    assert result.scene == "landscape"                              # skin by colour alone is no evidence of people (F149)
+    assert {c.name for c in result.concepts if c.present} >= {"skin", "subject"}
+    mine = Pipeline.build(RunConfig(backend="stub", scene="people")).process_one(str(img_path), do_apply=True)[1]
+    assert "skin" in {m.target for m in mine.masks} and "subject" not in {m.target for m in mine.masks}
     assert result.global_stats is not None
 
 

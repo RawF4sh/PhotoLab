@@ -14,7 +14,9 @@ from ..imageio import Image, luma
 from .base import RegionMask
 
 _SCORE = 0.6  # heuristic confidence
-_GUESSED = {"subject"}  # an oval in the middle of every frame, whatever the picture shows
+# The oval is in the middle of every frame, and the skin colours are also those of rock and dry grass
+# (F149: 250 photos read as people where SAM 3 reads none).
+_GUESSED = {"subject", "skin"}
 
 
 def _sky(rgb: np.ndarray) -> np.ndarray:

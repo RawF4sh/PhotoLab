@@ -79,3 +79,21 @@ def test_a_guessed_shape_claims_last_and_a_brushed_one_is_no_guess():
     assert "sky" not in by([replace(oval, guessed=False), sky])
     stroke = {"subject": [{"mode": "subtract", "radius": 0.05, "points": [[0.5, 0.5]]}]}
     assert not refine.apply([oval], stroke, meta, (20, 20))[0][0].guessed
+
+
+def test_warm_rock_is_no_photo_of_people(tmp_path):
+    """Without SAM 3 "skin" is a range of colours that rock and dry grass share (F149). It names no scene and
+    gets no rule edit; a skin mask the user brushed is no guess."""
+    from PIL import Image as PILImage
+    from autoedit.contract import RunConfig
+    from autoedit.pipeline import Pipeline
+    a = np.zeros((200, 300, 3), np.uint8)
+    a[:100], a[100:] = [150, 180, 220], [170, 150, 125]
+    path = str(tmp_path / "rock.png")
+    PILImage.fromarray(a).save(path)
+    run = lambda **kw: Pipeline.build(RunConfig(backend="stub", **kw)).process_one(path)[1]  # noqa: E731
+    res = run()
+    assert next(c.coverage for c in res.concepts if c.name == "skin") > .4      # still listed
+    assert res.scene == "landscape" and "skin" not in {m.target for m in res.masks}
+    brush = {"skin": [{"mode": "add", "radius": 0.05, "points": [[0.5, 0.8]]}]}
+    assert run(mask_refinements=brush).scene == "people"

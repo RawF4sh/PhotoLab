@@ -25,6 +25,7 @@ class ResolvedRegions:
     detected: list[DetectedConcept]  # every requested concept, present or not (for sidecar)
     label_map: np.ndarray  # int HxW; 0 = background
     shape: tuple[int, int] = field(default=(0, 0))
+    guessed: set[str] = field(default_factory=set)  # present, but no evidence of what the picture shows
 
 
 def resolve(
@@ -80,7 +81,8 @@ def resolve(
             )
         )
 
-    return ResolvedRegions(regions=regions, union=union, detected=detected, label_map=label_map, shape=shape)
+    return ResolvedRegions(regions=regions, union=union, detected=detected, label_map=label_map, shape=shape,
+                           guessed={rm.name for rm, _cm in present if rm.guessed})
 
 
 def landscape_regions(raw, concepts, meta, shape):

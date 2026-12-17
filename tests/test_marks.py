@@ -737,7 +737,7 @@ def test_named_place_holds_guarded_regions(tmp_path):
     no_guard = _instructions_without_guard(tmp_path)
 
     def run(edit=None, adjustments=None, banding=True, **cfg):
-        pipe = Pipeline.build(RunConfig(backend="stub", edit=edit, **cfg))
+        pipe = Pipeline.build(RunConfig(backend="stub", scene="people", edit=edit, **cfg))
         if not banding:     # the full tint bands the synthetic sky, and the gate then re-renders that run alone
             pipe.banding = {}
         return pipe.process_one(path, adjustments=adjustments)

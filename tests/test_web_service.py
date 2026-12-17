@@ -144,7 +144,7 @@ def test_preview_returns_before_after(tmp_path):
     out = service.preview(str(p), {"style": "editorial", "backend": "stub"})
     assert out["before"].startswith("data:image/webp;base64,")  # lossless WebP → no JPEG banding in skies
     assert out["after"].startswith("data:image/webp;base64,")
-    assert out["result"]["scene"] == "people"
+    assert out["result"]["scene"] == "landscape"
     assert out["after"] != out["before"]  # the edit changed the pixels
 
 
