@@ -166,7 +166,8 @@ autoedit presets       # list concept presets
 ```
 
 Without SAM 3 the stub backend looks only for sky, subject, skin, foliage and water; the run names
-what it did not look for and every typed instruction that found nothing.
+what it did not look for and every typed instruction that found nothing. Its "subject" is only an oval in
+the middle of the frame: the automatic edit leaves it alone, your own changes to it apply.
 
 `train-aesthetic` is for datasets like AVA/Flickr-AES that score finished photos. That scorer
 does not teach the editor how to transform an original into an edit; it acts as a critic/ranker

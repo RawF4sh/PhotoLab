@@ -60,8 +60,8 @@ def resolve(
             present.append((rm, cm))
             union[name] = rm.mask
 
-    # arbitrate: highest priority claims contested pixels first
-    present.sort(key=lambda pc: pc[1].priority, reverse=True)
+    # arbitrate: highest priority claims contested pixels first, a guessed shape after everything found
+    present.sort(key=lambda pc: (not pc[0].guessed, pc[1].priority), reverse=True)
     label_map = np.zeros(shape, dtype=np.int32)
     regions: list[RegionMask] = []
     for idx, (rm, _cm) in enumerate(present, start=1):
@@ -76,6 +76,7 @@ def resolve(
                 score=rm.score,
                 coverage=float(claim.mean()),
                 instance_count=rm.instance_count,
+                guessed=rm.guessed,
             )
         )
 
@@ -88,6 +89,7 @@ def landscape_regions(raw, concepts, meta, shape):
     The terrain target is measured outside sky and water. Existing specific regions and
     their protections keep first claim; a mountain receives its own goal where available.
     """
+    raw = [r for r in raw if not r.guessed]   # land is the rest of the picture, without a hole in it
     regions = list(raw)
     clouds = next((r for r in raw if r.name == "cloud" and r.score >= meta_for("cloud", meta).min_score), None)
     if clouds is not None and "sky" in concepts and "cloud" not in concepts:

@@ -39,3 +39,43 @@ def test_absence_gating():
     assert res.regions == []
     assert "dress" not in res.union
     assert any(d.name == "dress" and not d.present for d in res.detected)
+
+
+def test_a_guessed_shape_leaves_no_edge_in_a_smooth_picture(tmp_path):
+    """Without SAM 3 "subject" is an oval in the middle of every frame. The rules edited it, and its edge
+    showed in smooth skies (0.4.0). The user's own change to it, and a brushed mask, still count."""
+    from PIL import Image as PILImage
+    from autoedit.contract import Adjustment, RunConfig
+    from autoedit.pipeline import Pipeline
+    ramp = np.linspace(120, 215, 400)[:, None, None] * np.array([0.82, 0.92, 1.0])
+    path = str(tmp_path / "sky.png")
+    PILImage.fromarray(np.broadcast_to(ramp, (400, 600, 3)).round().astype(np.uint8)).save(path)
+    edits = [Adjustment(target="subject", ops={"exposure": 0.4}, scope="photo", resolved_only=True)]
+    for scene in ("people", "other"):
+        pipe = Pipeline.build(RunConfig(backend="stub", compose=False, concepts=["subject", "skin"], scene=scene))
+
+        def step(**kw):     # across the oval's right end, on one row: the picture itself is even there
+            rgb, res = pipe.process_one(path, **kw)
+            row = rgb[195:205].mean(axis=(0, 2)) * (255.0 if rgb.dtype != np.uint8 else 1.0)
+            return abs(float(row[440:460].mean() - row[500:520].mean())), res
+        plain, res = step()
+        assert plain < 0.3 and "subject" not in {m.target for m in res.masks}
+        assert "subject" in {c.name for c in res.concepts if c.present}      # still listed, still metered
+        mine, _ = step(adjustments=edits)
+        assert mine > 5
+
+
+def test_a_guessed_shape_claims_last_and_a_brushed_one_is_no_guess():
+    from dataclasses import replace
+    from autoedit.segment import refine
+    everything = np.ones((20, 20), bool)
+    half = everything.copy()
+    half[10:] = False
+    oval = RegionMask("subject", everything, 0.9, 1.0, guessed=True)
+    meta = {"subject": ConceptMeta("subject", 50, 0, 0), "sky": ConceptMeta("sky", 30, 0, 0)}
+    sky = RegionMask("sky", half, 0.9, 0.5)
+    by = lambda raw: {r.name: r for r in resolve(raw, ["subject", "sky"], meta, (20, 20)).regions}  # noqa: E731
+    assert by([oval, sky])["sky"].mask.sum() == 200 and by([oval, sky])["subject"].guessed
+    assert "sky" not in by([replace(oval, guessed=False), sky])
+    stroke = {"subject": [{"mode": "subtract", "radius": 0.05, "points": [[0.5, 0.5]]}]}
+    assert not refine.apply([oval], stroke, meta, (20, 20))[0][0].guessed

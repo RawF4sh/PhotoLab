@@ -5,6 +5,17 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
+## [0.4.1] — 2026-12-16
+
+### Fixed
+
+- Without SAM 3, an edit could leave a faint oval in a smooth sky (F148). The built-in finder cannot find a
+  subject: it takes an oval in the middle of every frame, and the automatic edit changed the picture
+  inside it. With a saved style, the land was edited around it. Now no rule edits that oval, and the sky
+  and the land are edited whole. Your own changes to "subject" still apply; made with the region's sliders,
+  they now leave out the parts of the oval that are sky, skin, greenery or water. Edits without SAM 3 look
+  slightly different in the middle of the frame. Edits with SAM 3 are unchanged.
+
 ## [0.4.0] — 2026-12-16
 
 One darkroom workspace, Safelight: Projects, Folder and Photo in place of the Automatic edit, the
