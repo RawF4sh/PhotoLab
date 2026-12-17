@@ -222,11 +222,10 @@ def _load_image(path: str, decode: dict | None = None) -> Image:
                  source_bits=bits, path=path, exif=exif)
 
 
-# RAW development modes (RunConfig.raw_mode). "none" is the historical libraw render — camera WB,
-# no auto-bright, plain gamma — and stays the default. Measured on 110 Dolomites CR2s it sits a
-# median 1.4–1.8 EV under the camera's OWN embedded JPEG, so the other modes are candidates that
-# lift the LINEAR demosaic before gamma; scripts/raw_benchmark.py ranks them, nothing flips the
-# default automatically.
+# RAW development modes (RunConfig.raw_mode). "none" is the plain libraw render — camera WB, no
+# auto-bright, plain gamma — and what `load_image` gives without options (thumbnails, measuring). On 110
+# Dolomites CR2s it sits a median 1.3 EV under the camera's OWN embedded JPEG, so an edit develops with
+# "preview_ev_headroom" (RunConfig's default, F146): the LINEAR demosaic is lifted before gamma.
 RAW_MODES = ("none", "linear_srgb", "libraw_auto", "preview_ev", "preview_ev_headroom", "tone_target")
 _RAW_DEFAULTS = {"raw_mode": "none", "raw_max_ev": 2.5, "raw_clip_budget": 0.005,
                  "raw_tone_target_p50": 0.40, "raw_fallback_ev": 0.0, "raw_recover": False}
@@ -235,6 +234,10 @@ _LENS_DEFAULTS = {"lens_ca": False, "lens_vignette": False}   # F52: corners bri
 # whites/shadows/sharpen (which run AFTER decode) don't push the top percentile into white.
 # Mirrors the `headroom_ev - 0.15` margin the exposure rules use (configs/rules.toml).
 _HEADROOM_MARGIN_EV = 0.15
+# A lifted picture is encoded with the sRGB curve, which opens the shadows more than libraw's own. Without
+# a lift that only greys a night sky, so a photo that gets no lift keeps libraw's curve (the bytes of
+# "none"), and the sRGB curve comes in over the first 0.2 stops, so near frames stay near (F146).
+_LIFT_CURVE_EV = 0.2
 
 
 def raw_opts_from(cfg) -> dict:
@@ -403,12 +406,12 @@ _BT709_PWR, _BT709_TS = 1 / 2.222, 4.5
 _BT709_G2, _BT709_G4 = _libraw_gamma(_BT709_PWR, _BT709_TS)   # 0.081226, 0.099258
 
 
-def libraw_curve(lin):
+def libraw_curve(lin, dtype=np.float32):
     """LibRaw's output curve for gamma=(2.222, 4.5), the transfer of the default decode: lin * 4.5
-    below lin = g2 / 4.5, else lin ** (1/2.222) * (1 + g4) - g4. Float32, input clipped to [0, 1]."""
+    below lin = g2 / 4.5, else lin ** (1/2.222) * (1 + g4) - g4. Input clipped to [0, 1]."""
     lin = np.clip(np.asarray(lin, dtype=np.float64), 0.0, 1.0)
     return np.where(lin < _BT709_G2 / _BT709_TS, lin * _BT709_TS,
-                    lin ** _BT709_PWR * (1.0 + _BT709_G4) - _BT709_G4).astype(np.float32)
+                    lin ** _BT709_PWR * (1.0 + _BT709_G4) - _BT709_G4).astype(dtype)
 
 
 def libraw_curve_inv(v):
@@ -517,7 +520,7 @@ def _decode_raw(path: str, opts: dict | None = None, report: dict | None = None)
     None when the path isn't a RAW. Camera white balance always. `opts` = RunConfig raw_* fields
     (see RAW_MODES); an extra `half_size` key is a benchmark speed knob (quarter-res demosaic).
     "none" reproduces the historical render byte-for-byte; the lifting modes decode LINEAR, apply
-    `develop_ev` stops, then encode with the sRGB curve (our working space)."""
+    `develop_ev` stops, then encode with the sRGB curve (our working space; see _LIFT_CURVE_EV)."""
     if not is_raw(path):
         return None
     try:
@@ -536,7 +539,7 @@ def _decode_raw(path: str, opts: dict | None = None, report: dict | None = None)
                 transfer="libraw-2.222-4.5" if mode in ("none", "libraw_auto") else "srgb",
                 preview_used=False, fallback_reason=None)
     if o["raw_recover"] and mode != "none":
-        # ponytail: recovery for raw_mode none only; in the linear modes the shoulder would replace their final clip
+        # ponytail: recovery is for the "none" decode (and a lift mode that finds no lift, below); in a lifted picture the shoulder would replace the final clip
         info.update(highlight="clip", recover_skipped=f"raw_mode {mode} keeps its own highlights")
     common = dict(output_bps=16, use_camera_wb=True, half_size=bool(o.get("half_size", False)))
     with rawpy.imread(path) as raw:
@@ -561,14 +564,23 @@ def _decode_raw(path: str, opts: dict | None = None, report: dict | None = None)
         info["preview_used"] = cam is not None
     ev = develop_ev(lin, cam, o)
     info["decode_ev"] = ev
+    if o["raw_recover"] and not ev and mode in ("preview_ev", "preview_ev_headroom", "tone_target"):
+        # No lift, so this is usually a photo whose highlights are already white: develop it as "none", which can rebuild them (F44).
+        info.pop("highlight"), info.pop("recover_skipped")
+        return _decode_raw(path, {**o, "raw_mode": "none"}, info)
     if mode.startswith("preview") and cam is None and ev:
         info["fallback_reason"] = "explicit configured fallback exposure (not inferred from another camera)"
     # The lift and the sRGB encode as a table over the 65536 possible values: they are elementwise, so
     # the result is bit for bit what running them on every pixel gives, at a fifth of the time.
-    lut = _to_unit(np.arange(65536, dtype=np.uint16), 65535.0)
-    if ev:
-        lut = lut * np.float32(2.0 ** ev)
-    return linear_to_srgb(np.clip(lut, 0.0, 1.0))[lin16], 16, ev
+    steps = np.arange(65536, dtype=np.uint16)
+    lut = linear_to_srgb(np.clip(_to_unit(steps, 65535.0) * np.float32(2.0 ** ev), 0.0, 1.0))
+    if mode != "linear_srgb" and ev < _LIFT_CURVE_EV:
+        own = np.minimum(np.floor(libraw_curve(steps * (2.0 ** ev / 65536.0), np.float64) * 65536.0), 65535.0)
+        own = _to_unit(own.astype(np.uint16), 65535.0)      # libraw's own rounding: at 0 EV the bytes of "none"
+        lut = own + np.float32(ev / _LIFT_CURVE_EV) * (lut - own)
+        if ev < _LIFT_CURVE_EV / 2:
+            info["transfer"] = "libraw-2.222-4.5"           # the nearer of the two, for what inverts it (lens.py)
+    return lut[lin16], 16, ev
 
 
 def _orientation_of(pil: PILImage.Image) -> int:

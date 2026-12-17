@@ -508,7 +508,7 @@ def test_ab_decodes_each_config_independently(tmp_path):
     from types import SimpleNamespace
     bt = _load_blindtest()
     corpus = tmp_path / "corpus"; corpus.mkdir(); (corpus / "one.CR2").write_bytes(b"raw fixture")
-    cfg = bt.make_config(backend="stub")
+    cfg = bt.make_config(backend="stub", raw_mode="none")
     seen = []
     def decode(path, decode=None):
         mode = decode.get("raw_mode", "none")

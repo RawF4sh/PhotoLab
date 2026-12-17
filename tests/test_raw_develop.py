@@ -66,11 +66,11 @@ def test_fallback_max_and_none():
         pass
 
 
-def test_run_config_defaults_to_none_and_exposes_raw_opts():
+def test_run_config_defaults_to_the_capped_lift_and_exposes_raw_opts():
     cfg = RunConfig()
-    assert cfg.raw_mode == "none"
+    assert cfg.raw_mode == "preview_ev_headroom"     # the owner's vote of 2026-12-16 (F146)
     opts = raw_opts_from(cfg)
-    assert opts["raw_mode"] == "none" and set(opts) >= {"raw_max_ev", "raw_clip_budget", "raw_fallback_ev"}
+    assert opts["raw_mode"] == "preview_ev_headroom" and set(opts) >= {"raw_max_ev", "raw_clip_budget", "raw_fallback_ev"}
     assert set(RAW_MODES) == {"none", "linear_srgb", "libraw_auto", "preview_ev", "preview_ev_headroom", "tone_target"}
 
 
@@ -102,6 +102,8 @@ def test_real_raw_lift_when_corpus_available():
         base = load_image(f, decode={"raw_mode": "none", "half_size": True})
         lift = load_image(f, decode={"raw_mode": "preview_ev_headroom", "half_size": True})
         assert base.decode_ev == 0.0 and lift.decode_ev >= 0.0
+        if not lift.decode_ev:
+            assert np.array_equal(lift.rgb, base.rgb)       # F146: no lift, the bytes of "none"
         if lift.decode_ev > 0.05:
             assert luma(lift.rgb).mean() > luma(base.rgb).mean()
         # the headroom mode may not add more than the clip budget of new white pixels

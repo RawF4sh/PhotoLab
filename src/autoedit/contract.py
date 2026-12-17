@@ -75,10 +75,9 @@ class RunConfig(BaseModel):
     local_timeout_s: float = Field(default=60.0, gt=0.0, le=600.0)
     llm_thumb_px: int = Field(default=512, ge=64, le=1024)
 
-    # RAW development (imageio._decode_raw). "none" is today's libraw render and stays the
-    # default; the other modes are benchmark candidates (scripts/raw_benchmark.py) — a benchmark
-    # may recommend one, it never flips this default by itself.
-    raw_mode: Literal["none", "libraw_auto", "preview_ev", "preview_ev_headroom", "tone_target", "linear_srgb"] = "none"
+    # RAW development (imageio._decode_raw). The default lifts toward the camera's own picture as far
+    # as the highlights allow (F146, the owner's vote); "none" is the plain libraw render.
+    raw_mode: Literal["none", "libraw_auto", "preview_ev", "preview_ev_headroom", "tone_target", "linear_srgb"] = "preview_ev_headroom"
     raw_max_ev: float = Field(default=2.5, ge=0.0, le=5.0)          # never lift more than this
     raw_clip_budget: float = Field(default=0.005, ge=0.0, le=0.1)   # fraction allowed to reach white
     raw_tone_target_p50: float = Field(default=0.40, gt=0.0, lt=1.0)  # tone_target: median (gamma)
@@ -373,6 +372,7 @@ class GlobalStatsModel(BaseModel):
     pro_stats_valid: float = 0.0
     after_dark: float = 0.0  # F71. One only when the optional treatment applies.
     noise_levels: float = 0.0  # F140: luma noise of the source as decoded, 8-bit levels; 0 = not measured
+    decode_ev: float = 0.0  # F146: stops a RAW development mode lifted the picture by at decode; 0 for "none" and for JPEG
     # Pro-tone signals (0.0 defaults preserve older sidecar validation; rules gate on
     # `pro_stats_valid`, never on the measured value itself):
     veil: float = 0.0         # TRUE atmospheric haze (bright+smooth+desat+not-white) — unlike

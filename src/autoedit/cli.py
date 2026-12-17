@@ -262,8 +262,9 @@ def _add_run_flags(p: argparse.ArgumentParser) -> None:
     p.add_argument("--device")
     p.add_argument("--raw-mode", dest="raw_mode",
                    choices=["none", "linear_srgb", "libraw_auto", "preview_ev", "preview_ev_headroom", "tone_target"],
-                   help="RAW development: none (default libraw render) | libraw_auto | preview_ev | "
-                        "preview_ev_headroom | tone_target | linear_srgb (see scripts/raw_benchmark.py)")
+                   help="RAW development: preview_ev_headroom (default: toward the camera's brightness, as far as "
+                        "the highlights allow) | none (plain libraw render, darker) | libraw_auto | preview_ev | "
+                        "tone_target | linear_srgb (see scripts/raw_benchmark.py)")
     p.add_argument("--raw-recover", dest="raw_recover", action="store_true", default=None,
                    help="rebuild snow and sky that the RAW decode clips to flat white, from the channels "
                         "that did not clip (opt-in, RAW only)")

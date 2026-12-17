@@ -2,7 +2,7 @@
 import numpy as np
 
 from autoedit.contract import RunConfig
-from autoedit.imageio import Image, _compatible_preview, develop_ev, linear_to_srgb
+from autoedit.imageio import Image, _compatible_preview, develop_ev, libraw_curve, linear_to_srgb
 from autoedit.workflows import (WorkflowEngine, _region_rgb, adaptive_contrast,
                                 load_workflow_options, photographic_reinhard)
 
@@ -210,7 +210,9 @@ def test_linear_srgb_decode_and_preview_fallback_have_auditable_provenance():
         assert calls[-1]["gamma"] == (1.0, 1.0) and calls[-1]["no_auto_bright"]
         assert developed.decode_info["transfer"] == "srgb"
         fallback = load_image("missing.cr2", {"raw_mode": "preview_ev"})
-        assert np.array_equal(fallback.rgb, expected) and fallback.decode_ev == 0
+        # no preview, so no lift: libraw's own curve, as under "none" (F146)
+        assert np.allclose(fallback.rgb, libraw_curve(np.float64(16384/65536)), atol=2e-5) and fallback.decode_ev == 0
+        assert fallback.decode_info["transfer"] == "libraw-2.222-4.5"
         assert fallback.decode_info["fallback_reason"] and not fallback.decode_info["preview_used"]
         assert downscale_long_edge(fallback, 16).decode_info == fallback.decode_info
         historical = load_image("missing.cr2", {"raw_mode": "none"})

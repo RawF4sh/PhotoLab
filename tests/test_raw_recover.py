@@ -176,6 +176,30 @@ def test_decode_raw_recovery_through_a_fake_rawpy():
     assert all("highlight_mode" not in c for c in calls)
     assert "linear_srgb" in img.decode_info["recover_skipped"]
 
+    # the default lift mode: with no lift to give, the photo is developed and recovered as under "none" (F146)
+    plain, _ = _decode({"raw_mode": "none", "raw_recover": True}, default16, blend16)
+    img, _ = _decode({"raw_mode": "preview_ev_headroom", "raw_recover": True}, default16, blend16)
+    assert np.array_equal(img.rgb, plain.rgb) and img.decode_info["highlight"] == "recover" and not img.decode_ev
+    img, calls = _decode({"raw_mode": "preview_ev_headroom"}, default16, blend16)
+    assert len(calls) == 1 and "highlight" not in img.decode_info
+
+
+def test_a_lift_mode_without_a_lift_keeps_libraws_curve_and_blends_in_from_there():
+    """F146: no lift gives libraw's own curve and rounding; the sRGB curve comes in over 0.2 stops."""
+    steps = np.arange(65536, dtype=np.uint16).reshape(256, 256, 1).repeat(3, -1)
+    at = lambda ev: _decode({"raw_mode": "preview_ev", "raw_fallback_ev": ev}, steps)[0]
+    flat = at(0.0)
+    want = np.minimum(np.floor(libraw_curve(steps / 65536.0, np.float64) * 65536), 65535).astype(np.float32) / 65535.0
+    assert flat.decode_ev == 0.0 and np.array_equal(flat.rgb, want)
+    assert flat.decode_info["transfer"] == "libraw-2.222-4.5"
+    full = imageio.linear_to_srgb(np.clip(steps / np.float32(65535.0) * np.float32(2.0 ** 0.2), 0, 1))
+    assert np.array_equal(at(0.2).rgb, full) and at(0.2).decode_info["transfer"] == "srgb"
+    shots = [at(ev).rgb for ev in (0.0, 0.001, 0.1, 0.199, 0.2)]
+    assert np.abs(shots[1] - shots[0]).max() < 0.002 and np.abs(shots[4] - shots[3]).max() < 0.002    # no jump
+    assert all((b >= a - 1e-6).all() for a, b in zip(shots, shots[1:]))                               # more lift, never darker
+    plain = _decode({"raw_mode": "linear_srgb"}, steps)[0]
+    assert np.array_equal(plain.rgb, imageio.linear_to_srgb(steps / np.float32(65535.0)))
+
 
 # 7 ---------------------------------------------------------------------------------------------
 def test_real_raw_recovery_when_corpus_available():
