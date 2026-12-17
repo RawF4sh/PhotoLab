@@ -105,7 +105,7 @@ def apply(raw, refinements, meta, shape):
             for x, y in (points[0], points[-1]):
                 draw.ellipse((x-radius, y-radius, x+radius, y+radius), fill=fill)
         arr = np.array(mask) > 0
-        replacements[concept] = replace(original, mask=arr, coverage=float(arr.mean()))
+        replacements[concept] = replace(original, mask=arr, coverage=float(arr.mean()), guessed=False)
         changed = float(np.mean(arr != original.mask))
         notes.append(f"selection correction: {concept}, {len(strokes)} brush strokes changed {changed * 100:.2f}% "
                      "of the source frame before overlap arbitration")

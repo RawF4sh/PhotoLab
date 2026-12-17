@@ -586,7 +586,7 @@ class WorkflowEngine:
             out = rgb.copy()
             claimed = np.zeros(rgb.shape[:2], np.float32)
             for region in resolved.regions:
-                if region.coverage < rconf["min_coverage"]:
+                if region.guessed or region.coverage < rconf["min_coverage"]:
                     continue
                 cm = meta_for(region.name, meta)
                 alpha = build_alpha(region.mask, source.shape[:2], cm.feather_px, guide=luma(source))

@@ -14,6 +14,7 @@ from ..imageio import Image, luma
 from .base import RegionMask
 
 _SCORE = 0.6  # heuristic confidence
+_GUESSED = {"subject"}  # an oval in the middle of every frame, whatever the picture shows
 
 
 def _sky(rgb: np.ndarray) -> np.ndarray:
@@ -75,6 +76,7 @@ class StubSegmenter:
             if not mask.any():
                 continue
             out.append(
-                RegionMask(name=c, mask=mask, score=_SCORE, coverage=float(mask.mean()), instance_count=1)
+                RegionMask(name=c, mask=mask, score=_SCORE, coverage=float(mask.mean()), instance_count=1,
+                           guessed=c in _GUESSED)
             )
         return out

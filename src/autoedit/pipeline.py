@@ -934,6 +934,10 @@ class Pipeline:
             for name, vals in auto_audit["controls"].items():
                 style_notes.append(f"Auto fitted {name}: " + ", ".join(f"{k} {v:+.3g}" for k, v in vals.items()))
 
+        for r in resolved.regions:      # the stub's oval: its edge would show. The user's own changes to it still apply.
+            if r.guessed:
+                region_settings.pop(r.name, None)
+
         # Region policies: hard rails enforced on whatever the rules/LLM proposed (drop forbidden
         # ops, clamp magnitudes) so a region can't be over-driven into an unnatural colour.
         apply_regions, owners, adj_plan = resolved.regions, None, None
