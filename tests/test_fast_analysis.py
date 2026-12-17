@@ -70,8 +70,9 @@ def test_half_size_decode_skips_lens_and_says_so(tmp_path):
 
 def test_process_one_decodes_full_for_apply_and_half_for_analysis(tmp_path):
     p = _raw(tmp_path)
-    off = pipeline.Pipeline.build(RunConfig(backend="stub"))
-    on = pipeline.Pipeline.build(RunConfig(backend="stub", fast_analysis=True))
+    # raw_mode="none": the fake reader hands back the same numbers for a linear decode
+    off = pipeline.Pipeline.build(RunConfig(backend="stub", raw_mode="none"))
+    on = pipeline.Pipeline.build(RunConfig(backend="stub", raw_mode="none", fast_analysis=True))
     with _Fake() as f:
         off.process_one(p)
         assert f.calls == [False]

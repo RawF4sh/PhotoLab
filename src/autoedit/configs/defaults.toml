@@ -42,16 +42,16 @@ analysis_long_edge = 1536  # segmentation/stats resolution; apply is full-res
 mask_cache = true          # keep raw masks in <out>/.autoedit-masks (not for the stub) so re-renders skip SAM
 
 [decode]
-# RAW development (camera RAW only; JPEG/TIFF ignore this block). "none" = the historical libraw
-# render (camera WB, no auto-bright, gamma only) — measured ~1.4–1.8 EV under the camera's own
-# JPEG on real CR2s. Candidates, ranked by `scripts/raw_benchmark.py` (a benchmark never flips
-# this default by itself):
+# RAW development (camera RAW only; JPEG/TIFF ignore this block). The default lifts a RAW file toward
+# the brightness of the camera's own picture, as far as its highlights allow (F146, the owner's vote).
+#   none                 the historical libraw render (camera WB, no auto-bright, gamma only), the
+#                        default up to 0.3.0: about 1.3 EV under the camera's picture on real CR2s
 #   libraw_auto          libraw's 1%-clip histogram stretch
 #   linear_srgb          linear demosaic, exact sRGB encoding, no exposure normalization
 #   preview_ev           lift the linear demosaic to the embedded camera preview's median
-#   preview_ev_headroom  same, capped so ≤ clip_budget of pixels reach white (recommended shape)
+#   preview_ev_headroom  same, capped so ≤ clip_budget of pixels reach white (the default)
 #   tone_target          ignore the camera; put the median at tone_target_p50, headroom-capped
-raw_mode = "none"
+raw_mode = "preview_ev_headroom"
 max_ev = 2.5               # never lift more than this many stops at decode
 clip_budget = 0.005        # headroom cap: fraction of pixels allowed to reach white
 tone_target_p50 = 0.40     # tone_target mode: median luma target (gamma-encoded)

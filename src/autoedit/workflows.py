@@ -251,7 +251,7 @@ class WorkflowEngine:
     def decode_options(self) -> dict:
         options = raw_opts_from(self.cfg)
         if self.workflow != "current":
-            if self._explicit_raw_mode or self.cfg.raw_mode == "none":
+            if self._explicit_raw_mode or self.cfg.raw_mode == RunConfig.model_fields["raw_mode"].default:
                 options["raw_mode"] = self.options["workflow"]["raw_mode"]
             options["raw_fallback_ev"] = self.cfg.raw_fallback_ev
             if self.preserve_exposure and options["raw_mode"] not in ("none", "linear_srgb"):

@@ -61,6 +61,24 @@ def test_planned_exposure_is_scaled_order_independent_and_local_to_each_block():
     assert region_settings["subject"]["whites"] == 0.0
 
 
+def test_depth_follows_a_lift_the_raw_decode_already_made():
+    """F146: the curve answers the exposure lift. A RAW development mode lifts before the rules look, so the picture
+    needs less exposure; `decode_ev` tells the curve, and depth comes back. Contrast stays faded by the headroom left:
+    told of the lift too, it pushed 9 of 110 RAW exports into clipping."""
+    rules = load_rules(config_path("rules.toml"))
+    def settings(scene, **over):
+        g = GlobalStatsModel(**{**dict(mean_lum=0.42, mean_sat=0.1, shadow_clip=0, highlight_clip=0, haze=0.1,
+                                       pro_stats_valid=1, fg_p50=0.42, headroom_ev=0.3, lum_p10=0.2, lum_p90=0.7), **over})
+        return apply(rules, scene, g, {}, {}, intensity=1.0)[0]
+    for scene in ("people", "landscape", "other"):
+        plain, lifted = settings(scene), settings(scene, decode_ev=0.8)
+        assert lifted["curve"] >= plain["curve"] + 20, scene          # 60 * 0.8 EV, less what the knee takes, at most 30
+        assert lifted["curve"] <= 30, scene
+        assert {**lifted, "curve": 0} == {**plain, "curve": 0}, scene
+        flat = settings(scene, decode_ev=0.8, lum_p10=0.07)           # a picture with buried blacks still gets no curve
+        assert flat["curve"] == 0, scene
+
+
 def test_whites_cannot_spend_headroom_already_used_by_exposure():
     """The failing neutral RAW has a dark foreground and about half a stop of headroom.
     It needs an exposure lift, but the later white-point adjustment must share that budget."""

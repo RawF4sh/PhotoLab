@@ -658,7 +658,7 @@ line that makes the change.
 | O21 | A photo whose AI refine falls back after the run started gets the offline reading of the prompt (F143) | As today: it does not | The F143 sub-spec, "The prompt on a fallback" | One condition in `pipeline.py` and a test |
 | O22 | The disclosure's words: the request also holds the prompt's text and the regions' names (F143) | Wording unchanged | The F143 sub-spec, "The words of the disclosure" | One clause in `decide.DISCLOSURE`, the README and three help texts |
 | O23 | Sending the measured noise (`noise_levels`) to the AI refine (F140) | Not sent: the request stays byte for byte what it was | The request pin in `tests/test_llm_refresh.py` | Drop the exclusion in `decide/llm_decider.py::_prompt` and re-pin |
-| O24 | The shadow lift passes on all of the lift the headroom denies, not half (F133, ticket 17) | Not changed; a candidate configs folder only | The F133 Result; `out-engine/bundle/runs/shadowpass/` | The factor 0.5 → 1.0 in three `shadows_ev` lines of `rules.toml`, after a judged sheet |
+| O24 | The shadow lift passes on all of the lift the headroom denies, not half (F133, ticket 17) | Not changed. Closed 2026-12-16: its gate passes, but judges cannot tell it from today's ([F146](F146-depth-follows-the-raw-lift.md)) | The F133 Result; `out-engine/bundle/runs/shadowpass/` | The factor 0.5 → 1.0 in three `shadows_ev` lines of `rules.toml`, after a judged sheet |
 
 ## Decisions taken without the owner
 
@@ -918,8 +918,27 @@ wrong. Neither holds.
   ("found" false), 11 have a best score at or above `min_score` (0.54 to 0.75, snow 6, grass 5).
   They fail `min_coverage` (or the mask is empty), not `min_score`. 4 are just under (3 of them
   the mirror was right, 1 not) and 1 has no instance at all. The rows do not hold the coverage,
-  so a `min_coverage` candidate cannot be sized from this data. Open: add `coverage` to the `masks`
-  rows, then one SAM 3 run on dolomites-raw and swiss-120 (a pending job, not queued here).
+  so a `min_coverage` candidate cannot be sized from this data. Closed on 2026-12-16 (next).
+
+*`min_coverage`, closed without a change (2026-12-16).* No new SAM 3 run was needed: the sidecars of
+the pinned SAM 3 runs already hold each rejected concept's score and coverage. On 391 photos, 116
+finds score 0.6 or more, cover 0.1 % of the frame or more, and fail `min_coverage` (held-back photos
+left out). 52 were drawn and judged blind as outlines (one Opus Checker):
+
+| Concept | Judged | Right | Right and worth editing |
+|---|---|---|---|
+| Skin | 12 | 10 | 9 |
+| Water | 12 | 8 | 4 |
+| Sky | 4 | 4 | 2 |
+| Snow | 12 | 4 | 1 |
+| Grass | 12 | 6 | 1 |
+
+So the limit is right about snow and grass, the two it was suspected for. Only faces looked like a
+loss: every one in this panel scoring 0.8 or more was right. A trial let a find in under `min_coverage` when it
+scored 0.8 and covered 0.5 %. It found the face on all 15 photos tried and changed 0.5 to 1.9 % of
+each export, by 1.5 to 4.2 levels on average there: less warmth on the face, the same brightness. Blind, the
+old export was better on 3, the new one on 0, and 12 looked the same. Two of the 15 were not a
+readable face (sea lions; children far away). The code was taken out again.
 
 **O9, the lifted picture: no, ticket 28 is `wontfix`.** Test one, RAW against its camera JPEG
 (dolomites, 110 photos) against the picture against its mirror: only snow is clearly lower. Median

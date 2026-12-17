@@ -602,9 +602,8 @@ class Pipeline:
         if candidate_regions is not None:
             coverage = {r.name: float(r.coverage) for r in candidate_regions.regions}
             candidate_stats = stats_mod.compute(proxy, candidate_regions.union, coverage)
-        gstats.noise_levels = source_noise
-        if candidate_stats is not None:
-            candidate_stats[0].noise_levels = source_noise
+        for g in (gstats, *(candidate_stats[:1] if candidate_stats is not None else ())):
+            g.noise_levels, g.decode_ev = source_noise, float(proxy.decode_ev)
         stage_timings["stats"] = (time.perf_counter() - stage_started) * 1000
         present = set(region_stats.keys())
         stage_started = time.perf_counter()

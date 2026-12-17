@@ -325,6 +325,19 @@ def test_a_picture_handed_in_is_not_measured(tmp_path):
     assert r.global_stats.noise_levels == 0.0
 
 
+def test_the_rules_are_told_the_lift_the_decode_made(tmp_path):
+    """F146: the stats carry the stops a RAW development mode lifted by; none for an ordinary file."""
+    from dataclasses import replace
+    from autoedit.imageio import load_image
+    src = str(tmp_path / "photo.jpg")
+    _iso_jpeg(src, iso=100)
+    pipe, image = Pipeline.build(RunConfig(backend="stub")), load_image(src)
+    _, plain = pipe.process_one(src, image=image)
+    _, lifted = pipe.process_one(src, image=replace(image, decode_ev=0.8))
+    assert plain.global_stats.decode_ev == 0.0
+    assert abs(lifted.global_stats.decode_ev - 0.8) < 1e-6
+
+
 def test_cli_carries_measured_noise(tmp_path):
     p = argparse.ArgumentParser()
     cli._add_run_flags(p)

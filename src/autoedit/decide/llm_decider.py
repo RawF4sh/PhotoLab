@@ -259,7 +259,7 @@ class LlmDecider:
         return (
             f"You are a photo-editing assistant adjusting one image to achieve a creative brief.\n"
             f"CREATIVE BRIEF (the look the user wants): {brief}\n"
-            f"Scene: {ctx.scene}. Global stats (0..1 unless noted): {_round(ctx.gstats.model_dump(exclude={'noise_levels'}))}.\n"
+            f"Scene: {ctx.scene}. Global stats (0..1 unless noted): {_round(ctx.gstats.model_dump(exclude={'noise_levels', 'decode_ev'}))}.\n"
             f"Rule baseline edits already computed: {baseline}.\n"
             f"Return {what} via the set_edits tool, using only the region names present in "
             f"the baseline, to move the image toward the brief. Edit ops: "

@@ -5,6 +5,14 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-16
+
+One darkroom workspace, Safelight: Projects, Folder and Photo in place of the Automatic edit, the
+Guided workspace and the Photo editor. Photo opens in Studio, with editable adjustment layers, and
+an export can go on to Artwork for type, paint, placed images and layered PSD files. RAW files come
+out brighter, closer to the camera's own picture. The automatic edit of a JPEG is unchanged: every
+other new engine setting below is off unless you turn it on.
+
 ### Added
 
 - A fit that holds without a price (F138, ticket 38, Auto only): `auto.toml` gets a `[fit]` table. `hold = "range"` asks nothing of a measure that starts inside its goal's range (no control is spent holding it where it began; one an earlier control carried out is brought back to the range edge); `loss = "width"` counts each distance in widths of the measure's own range (measured and not kept: the packaged value is `"plain"`, which reaches further toward contrast on the 31 daylight photos). Absent table or the values `"start"` and `"plain"` are the fit as before, to the bit; a saved Style's fit ignores the keys. The loader refuses any other key or value, and a `fit` that is not a table. Auto is unreleased (behind `auto_unreleased`): no default pixel changes; Simple is untouched.
@@ -49,6 +57,13 @@ All notable changes to this project are documented here. Format follows
 
 ### Changed
 
+- **RAW files are brighter by default** (F146). `raw_mode` is now `preview_ev_headroom`: a RAW file is
+  lifted toward the brightness of the camera's own picture, as far as its highlights allow. A lifted photo
+  keeps its depth: the curve rule now counts the lift (`decode_ev` in the sidecar's `global_stats`). JPEGs,
+  and RAW files with no room for a lift, are unchanged. A RAW photo edited by hand in an earlier version may
+  open brighter, with its sliders as they were. `raw_mode = "none"`, `--raw-mode none` or RAW method: None in Settings gives the old result.
+- "Recover blown highlights" works with the new RAW default: a photo that gets no lift is developed and
+  recovered as before.
 - Seven tuning values of the pipeline moved out of the code into config, at today's values, so no
   pixel changes: the banding remedy (`[banding.remedy]` of `rules.toml`: the two damping strengths,
   the two score caps and the long edge the banding is measured at), the neutral allowances of

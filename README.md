@@ -128,7 +128,7 @@ autoedit sync ./out/IMG_0012.jpg                                # copy one photo
 autoedit check ./photos                                         # what the photos may give away (needs SAM 3)
 autoedit train-aesthetic labels.csv ./images ./aesthetic.json       # train a lightweight taste scorer
 autoedit curate ./photos ./curated --mode aesthetic --aesthetic-model ./aesthetic.json
-autoedit run ./raws ./out --raw-mode preview_ev_headroom       # RAW development candidate (default: none)
+autoedit run ./raws ./out --raw-mode none                      # RAW files as dark as the plain decode (default: lifted toward the camera's picture)
 autoedit run ./photos ./out --metadata keep                    # keep GPS and serial numbers too (default shareable drops both; none writes no EXIF)
 autoedit run ./photos ./out --edit "brighten the jacket, darken the sky slightly"   # region instructions in words
 autoedit run ./photos ./out --edit "darken the sky by half a stop, warm the left tree by 15 %"   # numbers, and a side (the side needs SAM 3)

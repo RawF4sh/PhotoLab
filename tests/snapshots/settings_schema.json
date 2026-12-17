@@ -672,7 +672,7 @@
       "label": "RAW method",
       "group": "raw",
       "type": "choice",
-      "default": "none",
+      "default": "preview_ev_headroom",
       "choices": [
         "none",
         "libraw_auto",
@@ -681,7 +681,7 @@
         "tone_target",
         "linear_srgb"
       ],
-      "help": "How RAW files are brightened when opened. None keeps the standard camera-style result.",
+      "help": "How RAW files are brightened when opened. Preview ev headroom follows the camera's picture without losing highlights. None is darker.",
       "advanced": true
     },
     {
