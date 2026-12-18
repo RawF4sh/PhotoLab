@@ -10,7 +10,7 @@ import { exportsDir } from './share.js';
 import { getPhoto, updatePhoto, undoPhoto, redoPhoto, canUndo, canRedo, subscribeProject, persistProject, recordManualSave, folderSettingsChanged } from './project.js';
 import { createPhotoTools } from './photo_tools.js';
 import { recipesContent } from './presets.js';
-import { SCENES, noteScene, opName, regionColors } from './scenes.js';
+import { SCENES, noteScene, opName, regionColors, unlooked, roughOnly } from './scenes.js';
 
 const MAX_TEXT = 2000, MAX_MARKS = 20, MIN_SIDE = 0.01;
 const DATA = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/, PNG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
@@ -207,12 +207,14 @@ function setBusy(d) {
 }
 function metaLine(j) {
   const r = j.result || {}, rc = (r.audit || {}).run_config || {};
-  const finder = rc.backend === 'sam3' ? 'SAM 3' : rc.backend || state.finder;
+  const finder = rc.backend || state.finder, missed = (j.walkthrough || []).filter(w => notLooked(w, j)).map(w => w.label.replace(/^the /, ''));
   const n = (j.instruction_problems || []).length + (j.marks || []).reduce((a, m) => a + ((m.problems || []).length ? 1 : 0), 0);
   const u = v.u; u.status.className = 'pv-status'; u.status.replaceChildren(...[   // replaceChildren writes null as text
-    (r.scene || 'photo') + ' · regions by ' + finder,
+    (r.scene || 'photo') + ' · ' + (finder === 'stub' ? 'rough regions' : 'regions by ' + (finder === 'sam3' ? 'SAM 3' : finder)),
+    missed.length ? el('span', { class: 'warn' }, ' · not looked for: ' + missed.join(', ')) : null,
     r.needs_review ? el('span', { class: 'warn' }, ' · worth a look: ' + (r.review_reason || 'see the report')) : null,
     n ? el('span', { class: 'warn' }, ' · ' + n + ' not understood') : null].filter(Boolean));
+  u.setup.hidden = finder !== 'stub';
   v.scene = r.scene || ''; title();
   const info = r.audit?.auto, why = info?.reason;   // a fragment, as the sidecar puts it in brackets: a sentence here
   u.sceneNote.textContent = info ? [why && why[0].toUpperCase() + why.slice(1) + '.', info.note, info.fallback].filter(Boolean).join(' ') :'Only Auto uses the finer scenes. Here the scene tells people, landscape and other photos apart.';
@@ -481,10 +483,14 @@ function markState(c, info, finder) {   // the one quiet line under a mark chip 
   if (info.kind === 'area') return { text: 'the oval' + held + (finder === 'sam3' && c.kind === 'auto' ? '. Name the thing to follow its outline: this jacket' : '') };
   return {};
 }
+// A named thing that the rough finder cannot look for is not "not found" (F151).
+const notLooked = (w, j) => w.mask?.found === false && w.mask.kind === 'named' && unlooked(j.finds, w.target);
+const setupButton = cls => button('Set up object selection', () => openSettings('setup'), { class: cls });
 // What one change became: what was found, the parts, the control and value, anything held back. Chips and Explain.
-function walkLines(w) {
+function walkLines(w, j) {
   const out = [], line = text => out.push(el('p', null, text));
-  if (w.mask?.line) line(w.mask.line);
+  if (notLooked(w, j)) { line(roughOnly(j.finds)); out.push(setupButton('link')); }
+  else if (w.mask?.line) line(w.mask.line);
   if ((w.parts || []).length) line(w.parts.map(q => q.label + ' ' + pct(q.share)).join(' · '));
   (w.tools || []).forEach(t => (t.applied || []).forEach(a => line(
     (t.name || t.op) + ' asked ' + fmtVal(t.op, t.asked) + ': ' + a.part + ' ' + fmtVal(t.op, a.value) + (a.state === 'held' || a.state === 'blocked' ? ' (' + a.state + ')' : ''))));
@@ -509,7 +515,7 @@ function drawChips() {
       row.append(x); li.append(row);
       for (const w of a.walkthrough || []) {
         if (String(w.target).startsWith('mark:') || !(w.sources || []).some(s => t.includes(norm(s)))) continue;
-        li.append(el('div', { class: 'st' }, w.mask?.found === false ? el('p', { class: 'warn' }, 'not found · not applied') : null, ...walkLines(w)));
+        li.append(el('div', { class: 'st' }, w.mask?.found === false ? el('p', { class: 'warn' }, (notLooked(w, a) ? 'not looked for' : w.mask.small ? 'too small' : 'not found') + ' · not applied') : null, ...walkLines(w, a)));
       }
     } else {
       const info = (a.marks || [])[k++], st = markState(e, info, finder);
@@ -646,10 +652,10 @@ function paintHow() {
   walk.forEach(w => {
     const li = el('li', { tabIndex: 0 }), lab = el('p', { class: 'lab' }, w.label || niceName(w.target)), m = w.mask || {};
     (w.sources || []).forEach(s => lab.append(' ', el('q', null, s)));
-    const word = m.found === false ? 'not found' : STATUS_WORD[w.status] || w.status || '';
+    const word = notLooked(w, j) ? 'not looked for' : m.found === false ? (m.small ? 'too small' : 'not found') : STATUS_WORD[w.status] || w.status || '';
     if (word) lab.append(' · ' + word);
     li.append(lab);
-    li.append(...walkLines(w));
+    li.append(...walkLines(w, j));
     hover(li, () => {
       ghost(m.box); const marks = (j.mark_overlays || []).filter(o => o.target === w.target);
       if (marks.length) tint(marks, 'var(--mark)'); else tint((j.mask_overlays || []).filter(o => m.name && o.name === m.name), undefined, j.mask_overlays);
@@ -1489,6 +1495,7 @@ export const screen = {
       u.splitControl, el('div', { class: 'editor-split-labels', 'aria-hidden': 'true' }, u.splitBefore = el('span', null, 'Original'), u.splitAfter = el('span', null, 'Current edit')));
     u.canvas = el('div', { class: 'pv-canvas' }, u.frame);
     u.status = el('div', { class: 'pv-status', role: 'status' });
+    u.setup = setupButton('link'); u.setup.hidden = true;
     u.mark = el('button', { type: 'button', class: 'line', 'aria-pressed': 'false', title: 'Draw an oval, then say what changes in it (M)',
       on: { click: () => setMarking(!v.marking) } }, 'Mark');
     u.markTag = el('small', { class: 'mark-tag', hidden: true }, 'for the oval');
@@ -1497,7 +1504,7 @@ export const screen = {
       u.whichYours = button('Yours', () => { v.which = 'yours'; syncWhich(); showing(); }, { 'aria-pressed': 'true' }),
       u.whichEngine = button("AutoEdit's", () => { v.which = 'engine'; syncWhich(); showing(); }, { 'aria-pressed': 'false' }));
     const form = el('form', { class: 'pv-say', on: { submit: submitSay } }, u.mark, u.markTag, u.say);
-    const under = el('div', { class: 'pv-under', hidden: true }, el('div', { class: 'pv-line' }, u.status, u.which), form);
+    const under = el('div', { class: 'pv-under', hidden: true }, el('div', { class: 'pv-line' }, u.status, u.setup, u.which), form);
     u.sidebar = createEditorSidebar(el, selectSection);
     u.style = el('select', {id:'photo-local-style'}, el('option', {value:'standard'}, 'Simple'));
     u.sceneOverride = el('select', {id:'photo-scene', on:{change:e => {
@@ -1823,7 +1830,14 @@ export const screen = {
     document.getElementById('sheet').addEventListener('close', me.sheetClose);
     me.up = e => { if (e.key === ' ') setPan(false); if (e.key.toLowerCase() === 'b') setHold(false); };
     me.blur = () => { setPan(false); setHold(false); };
+    // SAM 3 was added or removed: the same request now has another answer. A billed one is not sent again.
+    me.finder = () => {
+      if (sends(previewBody())) return;
+      me.framings = {}; for (const f of Object.values(me.flights)) f.key = f.shown = '';
+      refresh();
+    };
     document.addEventListener('keyup', me.up); window.addEventListener('blur', me.blur);
+    document.addEventListener('regionfinder', me.finder);
     // A photo that waits for a look opens on its edit and the reason, as the Review queue steps through them.
     const existing = getPhoto(file.path);
     const arrival = tool || (existing.manual ? 'adjust' : 'ai');
@@ -1850,7 +1864,7 @@ export const screen = {
     document.getElementById('sheet').removeEventListener('close', v.sheetClose);
     if (v.ro) v.ro.disconnect();
     v.narrow?.removeEventListener('change', v.place);
-    document.removeEventListener('keyup', v.up); window.removeEventListener('blur', v.blur);
+    document.removeEventListener('keyup', v.up); document.removeEventListener('regionfinder', v.finder); window.removeEventListener('blur', v.blur);
     v = null;
   },
   key(e) {

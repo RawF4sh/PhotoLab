@@ -63,7 +63,7 @@ def _pct(x: float) -> str:
 def _mask(target, kind, label, found, plan, lessons) -> dict:
     mark = parse_mark(target)
     word = mark[2] if mark else ""
-    why = ""
+    why, small = "", False
     if not found:
         if kind == "thing":
             why = _WHY[plan.why.get(target, "nothing")].format(word=word)
@@ -74,9 +74,11 @@ def _mask(target, kind, label, found, plan, lessons) -> dict:
         else:
             pos = parse_position(target)
             name = f"{pos[0]} {pos[1]}" if pos else target
-            why = (f"The {name} is too small in this photo." if target in plan.present
-                   else f"No {name} was found in this photo.")
+            small = target in plan.present
+            why = f"The {name} is too small in this photo." if small else f"No {name} was found in this photo."
     m = {"kind": kind, "target": target, "found": found, "why": why, "line": why}
+    if small:
+        m["small"] = True
     if kind in ("thing", "area"):
         m["box"] = [float(v) for v in mark[1]]
     if kind == "thing":

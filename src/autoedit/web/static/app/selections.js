@@ -278,7 +278,7 @@ export async function openSelections({el, api, path, request, alive, getPhoto, u
     candidates=[];highlighted=-1;results.replaceChildren();render();note('Looking for '+term+'…');
     const data=await post('find',{name:term});searchTerm=term;
     if (!dlg.open) return;
-    if (data.approximate) results.append(el('p',{class:'fine'},'Simple finder · combined areas only'));
+    if (data.approximate) results.append(el('p',{class:'fine'},'Rough regions · whole areas only'));
     for (const [i,c] of data.candidates.entries()) {
       const img=await load(c.alpha);
       candidates.push({...c,img});
@@ -291,7 +291,7 @@ export async function openSelections({el, api, path, request, alive, getPhoto, u
     for (const c of data.rejected) results.append(el('p',{class:'fine'},'Skipped · '+percent(c.score)+' match · '+percent(c.area)+' area · '+c.reason));
     if (data.omitted) results.append(el('small',{},data.omitted+' more results omitted.'));
     results.querySelectorAll('button').forEach(btn=>btn.classList.add('line'));
-    note(candidates.length?'Choose an object on the image or in the list.':'No match for “'+term+'”. Try another name or draw.');
+    note(candidates.length?'Choose an object on the image or in the list.':'No match for “'+term+'”. '+(data.approximate?'Things you name need SAM 3: Settings › Object selection setup. Or draw it.':'Try another name or draw.'));
     tool.value='Pick';tool.onchange();
   }
   function combine(image){

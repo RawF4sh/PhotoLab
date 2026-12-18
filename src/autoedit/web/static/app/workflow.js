@@ -26,10 +26,13 @@ const REFUSED = {
 function cardLine(m) {
   const steps = m.steps || [];
   if (m.restart) return 'Restart AutoEdit to finish the selection setup';
-  if (steps.includes('packages')) return 'Precise selection needs setup: step 1 of 3, the packages';
-  if (steps.length) return 'Precise selection needs setup: step 2 of 3, the licence';
+  if (steps.length) return 'To edit a thing you name, such as “the red jacket”, set up object selection: '
+    + (steps.includes('packages') ? 'step 1 of 3, the packages' : 'step 2 of 3, the licence');
   return m.ready ? 'Object selection ready' : 'SAM 3 is installed but does not start here';
 }
+
+// An open photo asks for its edit again (photo.js): the region finder may be another one now.
+const finderChanged = () => { if (typeof document !== 'undefined') document.dispatchEvent(new Event('regionfinder')); };
 
 function startJob(kind, body) {
   job = { kind, line: kind === 'install' ? 'Starting pip…' : '', hadToken: 'token' in body };
@@ -44,6 +47,7 @@ function startJob(kind, body) {
       job = null;
       keep();
       views.forEach(v => v.read());
+      if (!message) finderChanged();
       if (![...views].some(v => v.list && seen(v))) toast(message || (kind === 'install' ? 'The SAM 3 packages are installed.' : 'The SAM 3 model is downloaded.'));
     });
 }
@@ -108,7 +112,7 @@ export function setupSteps() {
     if (!steps().includes('weights')) {
       return [line('Installed, ' + mb(m.size_bytes)), button('remove', 'Remove', async () => {
         if (!confirm('Remove the SAM 3 model from this computer?')) return;
-        try { await runTool('models_remove', {}); } catch (e) { toast(e.message); }
+        try { await runTool('models_remove', {}); finderChanged(); } catch (e) { toast(e.message); }
         read();
       })];
     }
@@ -159,11 +163,13 @@ export function setupSteps() {
 
 export function readinessCard(onSetup) {
   const detail = el('span', { role: 'status' }, 'Checking object selection…');
-  const card = el('div', { class: 'readiness-card' },
-    el('strong', null, 'Local editing ready'), detail,
-    el('button', { type: 'button', class: 'link', on: { click: onSetup } }, 'Selection setup'));
+  const setup = el('button', { type: 'button', class: 'link', on: { click: onSetup } }, 'Selection setup');
+  const card = el('div', { class: 'readiness-card' }, el('strong', null, 'Local editing ready'), detail, setup);
   const read = () => runTool('models_status', {}).then(model => {
-    if (card.isConnected) detail.textContent = cardLine(model);
+    if (!card.isConnected) return;
+    detail.textContent = cardLine(model);
+    const open = !!(model.steps || []).length;   // unfinished, it looks like something to do
+    setup.className = open ? 'line' : 'link'; setup.textContent = open ? 'Set up object selection' : 'Selection setup';
   }).catch(() => { if (card.isConnected) detail.textContent = 'Selection status unavailable'; });
   keep({ root: card, read });
   read();

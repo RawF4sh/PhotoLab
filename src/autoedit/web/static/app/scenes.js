@@ -115,3 +115,9 @@ export const opName = op => {
   const t = OP_NAMES[op] || String(op).replaceAll('_', ' ').replace(/^bw\b/, 'B&W');
   return t.charAt(0).toUpperCase() + t.slice(1);
 };
+
+// Without SAM 3 the finder looks for a few fixed areas and nothing else (F151). `finds` is the list of
+// them, null when it looks for any name. A name outside the list was not looked for: it may well be there.
+export const unlooked = (finds, name) => !!finds && !finds.includes(name);
+export const roughOnly = finds => 'Without SAM 3, AutoEdit finds only rough areas: '
+  + finds.slice(0, -1).join(', ') + ' and ' + finds.at(-1) + '.';

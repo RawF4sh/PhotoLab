@@ -274,6 +274,15 @@ def test_blocked_and_too_small():
     p = instructions.plan(adjs, _vocab(), [], ["tiny"], res, {}, {}, meta)
     notes = instructions.report(adjs, p, p.settings)
     assert adjs[0].status == "not_found" and "too small" in notes[0]
+    # A car the finder is sure of, under the size a typed thing needs, is there: too small, not "not found".
+    from autoedit import lessons
+    for score, word in ((0.86, "too small"), (0.2, "not found")):
+        car = RegionMask(name="car", mask=_mask(10, 14, 10, 14), score=score, coverage=0.0016)
+        adjs = [Adjustment(target="car", ops={"temp": 10}, source="warm the car")]
+        p = instructions.plan(adjs, _vocab(), [car], [], _resolved(n=100), {}, {}, meta)
+        assert p.hit["car"] == [] and word in instructions.report(adjs, p, p.settings)[0]
+        why = lessons._mask("car", "named", "the car", False, p, {})["why"]
+        assert why == ("The car is too small in this photo." if score > 0.5 else "No car was found in this photo.")
 
 
 def test_limits_and_direct_adjustments():

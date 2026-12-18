@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .concepts import ConceptMeta
+from .concepts import ConceptMeta, meta_for
 from .contract import Adjustment, DetectedConcept, Settings
 from .edit import glow_alpha, gradient_alpha, radial_alpha
 from .edit.ops import OP_BOUNDS, OP_NAMES
@@ -687,7 +687,7 @@ class Plan:
     hit: dict[str, list[str]]               # target -> cell names it reached ([] = not found)
     limited: set[tuple[str, str]]           # (target, op) clamped by [limits] or OP_BOUNDS
     before: dict[str, Settings]             # settings as planned, before the policies ran
-    present: set[str]                       # targets that have a mask in this photo
+    present: set[str]                       # targets seen in this photo: with a mask, or found but under their min_coverage
     touched: list[bool]                     # per group: a layer reached one of its cells
     layers: dict[str, Settings] = field(default_factory=dict)  # place name -> delta, one compositional layer each (F18)
     sizes: dict[str, float] = field(default_factory=dict)      # place name -> size factor of its layer (F20); the last adjustment on the place wins
@@ -942,12 +942,16 @@ def plan(adjustments: list[Adjustment], vocab: Vocab, raw: list[RegionMask], con
             settings[cell.name] = _add(settings.get(cell.name, {}), delta)
             visual_hit[region.name].append(cell.name)
         touched[gi] = True
+    detected = list(ext.detected) if ext else []
+    # Found for sure and dropped for its size alone: "too small", not "not found" (F151).
+    small = {d.name for d in [*resolved.detected, *detected]
+             if not d.present and d.coverage > 0 and d.score >= meta_for(d.name, gate).min_score}
     return Plan(groups=[[(cell, fmask) for cell, fmask, _own in group] for group in groups],
                 feather=feather, settings=settings,
                 owners={cell.name: own for group in groups for cell, _f, own in group},
-                detected=list(ext.detected) if ext else [], hit=hit, limited=limited,
+                detected=detected, hit=hit, limited=limited,
                 before={name: dict(s) for name, s in settings.items()},
-                present={t for t in asked if t in union}, touched=touched, layers=layers, sizes=sizes,
+                present={t for t in asked if t in union or t in small}, touched=touched, layers=layers, sizes=sizes,
                 why=why, asked=asked, inside=inside,
                 visual_hit=visual_hit, visual_asked=visual_asked, visual_limited=visual_limited)
 

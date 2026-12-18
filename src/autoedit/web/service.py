@@ -20,7 +20,7 @@ from dataclasses import replace
 import numpy as np
 from PIL import Image as PILImage
 
-from .. import batch, curate, emit, geometry, history, instructions, lessons, looks as looks_mod, paths, teach, variants
+from .. import batch, curate, emit, geometry, history, instructions, lessons, looks as looks_mod, paths, segment, teach, variants
 from ..concepts import load_concepts
 from ..contract import Adjustment, RunConfig
 from ..imageio import analysis_opts, downscale_long_edge, is_raw, is_supported, load_image, raw_opts_from
@@ -86,7 +86,6 @@ def make_cfg(opts: dict, configs_dir: str | None = None, profile: str | None = N
         raise ValueError('"surprise" is not a look: POST /api/v1/variants with "surprise": true, '
                          'then send the name of the look that was picked')
     if cfg.backend == "auto":   # the service builds its own segmenter, so it needs the real name
-        from .. import segment
         cfg = cfg.model_copy(update={"backend": segment.resolve_backend("auto")})
     return cfg
 
@@ -721,6 +720,8 @@ def preview(image_path: str, opts: dict, configs_dir: str | None = None, max_px:
         "coordinate_space": "source" if opts.get("preview_unframed") or geo is None else "framed",
         "source": {"width": r["work"].width, "height": r["work"].height},
         "objects": [_selection_info(c, actual, r["pipe"].meta) for c in r["result"].concepts],
+        # the only names this finder looks for; null = any name (SAM 3). Another name was not looked for (F151).
+        "finds": sorted(names) if (names := segment.finds(r["pipe"].segmenter)) is not None else None,
         "editor": {"totals": {"global": opts.get("photo_settings") or {}, "regions": opts.get("region_settings") or {}},
                    "clamped": limited, "sliders": [{"op": op, "min": lo, "max": hi, "step": st,
                                   "value": saved_sliders.get(op, 0.0), **lessons._lines(les, "op", op)}

@@ -5,6 +5,21 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Without SAM 3 the app now shows the way to it (F151). Every photo edited without it reads "rough regions",
+  with **Set up object selection** beside it; the same button is on the Projects page and, after a run that
+  asked for a thing by name, in Folder's result line. When the setup is done, the open photo is edited again
+  with SAM 3 by itself, except a preview that Cloud refine would bill.
+
+### Fixed
+
+- The app said "No car was found in this photo" when it had never looked (F151). Without SAM 3 it looks only
+  for foliage, skin, sky, subject and water. Any other name now reads "not looked for", with that reason, in
+  Photo, Explain, Regions, adjustment layers and Folder. A thing SAM 3 did find but that is smaller than a typed change
+  needs (0.3 % of the picture) now reads "too small" instead of "not found", in the app and in the command line's notes.
+  No edit changes.
+
 ## [0.4.2] — 2026-12-16
 
 ### Fixed

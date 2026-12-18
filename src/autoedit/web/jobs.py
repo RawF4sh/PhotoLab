@@ -16,7 +16,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 
-from .. import consistency, emit, instructions
+from .. import consistency, emit, instructions, segment
 from ..imageio import is_supported
 from ..segment.base import parse_mark
 from . import edit_steps
@@ -63,6 +63,7 @@ class Job:
     cancelled: bool = False
     avg_ms: float = 0.0
     created: float = 0.0
+    not_looked_for: set = field(default_factory=set)   # of those, the names this run's finder cannot look for (F151)
     photo_edits: dict | None = None  # abspath of a photo -> its follow-up text (F19)
     photo_marks: dict | None = None  # abspath of a photo -> its checked marks (F37)
     photo_hide: dict | None = None   # abspath of a photo -> {"hide": [kinds], "hide_method": m}: what the Hide control asked for (F22)
@@ -671,6 +672,11 @@ def _run(job: Job, configs_dir, profile=None, ai=None) -> None:
                 item.not_found = sorted({instructions.shown(a.target) for a in result.adjustments
                                          if a.source and a.scope != "look" and not a.resolved_only
                                          and a.status == "not_found" and not parse_mark(a.target)})
+                names = segment.finds(pipe_i.segmenter)
+                if names is not None:
+                    job.not_looked_for |= {instructions.shown(a.target) for a in result.adjustments
+                                           if a.target not in names and not instructions.is_place(a.target)
+                                           and instructions.shown(a.target) in item.not_found}
                 if change_notes:
                     item.object_checks = {adj.target: adj.status != "not_found" for adj in result.adjustments
                                           if adj.resolved_only and adj.status and adj.target in region_offsets}
@@ -726,6 +732,7 @@ def snapshot(job: Job) -> dict:
         "total": len(job.items), "processed": processed,
         "done": done, "review": review, "failed": failed,
         "current": job.cur, "eta_s": eta,
+        **({"not_looked_for": sorted(job.not_looked_for)} if job.not_looked_for else {}),
         "items": [{"name": i.name, "status": i.status, "src": i.src, "out": i.out,
                    "scene": i.scene, "scene_how": i.scene_how, "warn": i.warn, "quality_warn": i.quality_warn,
                    "object_checks": i.object_checks, "error": i.error,
