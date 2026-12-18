@@ -122,7 +122,7 @@ async function open(saved, job, listed = [], presets = './presets.js') {
     'd.jpg': ['mist', 'neighbours'], 'e.jpg': ['landscape', 'broader'] };
   // The stand-in server answers a batch at once, with what jobs.py would say for each photo. The photo
   // named in `toLook` comes back to look at, exported all the same, as after a failed quality check.
-  let toLook = '';
+  let toLook = '', blind = false;   // blind: the run had no SAM 3
   const done = sent => {
     const items = sent.files.map(src => {
       const name = src.split('/').pop(), chosen = sent.photo_options?.[src]?.scene, look = name === toLook;
@@ -131,7 +131,8 @@ async function open(saved, job, listed = [], presets = './presets.js') {
     });
     const review = items.filter(i => i.status === 'review').length;
     return { id: 'job', status: 'done', total: items.length, processed: items.length, done: items.length - review, review, failed: 0,
-      out_dir: dir + '/AutoEdit Exports', items };
+      out_dir: dir + '/AutoEdit Exports', items: blind ? items.map(i => ({ ...i, not_found: ['car', 'water'] })) : items,
+      ...(blind ? { not_looked_for: ['car'] } : {}) };
   };
   // With `hold` the batch stays running until a control call (Pause, here) brings its last snapshot.
   let hold = false, last = null;
@@ -165,6 +166,14 @@ async function open(saved, job, listed = [], presets = './presets.js') {
   assert.match(page.note(), /^Done: 2 photos in AutoEdit Exports .* · took \d+ s$/);
   await page.button('Clear').click();
   assert.deepEqual(ticked(), [false, false, false, false, false]);
+  // Without SAM 3: a name the finder cannot look for is told apart from one it did not see, with the way to the setup (F151).
+  blind = true;
+  await page.button('Edit 5 photos').click();
+  blind = false;
+  assert.match(page.note(), / · water not found in 5 photos · not looked for, as that needs SAM 3: car · /);
+  assert.equal(page.button('Set up object selection').hidden, false);
+  await page.button('Edit 5 photos').click();
+  assert.equal(page.button('Set up object selection').hidden, true, 'the button goes with its note');
   // Start again from an untouched folder for what follows.
   page = await open(null, job);
   scene = page.select('scene-filter');

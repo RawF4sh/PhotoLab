@@ -97,7 +97,7 @@ export function row(s, prefix = '') {   // a prefix keeps the ids apart: Photo's
     s.help ? el('span', { id: helpId, class: s.key === 'hide_method' ? 'help' : 'help hint' }, s.help) : null);
 }
 
-const FINDER = { auto: 'Auto (SAM 3 when it is installed)', sam3: 'SAM 3', stub: 'Stub (no model)' };
+const FINDER = { auto: 'Auto (SAM 3 when it is installed)', sam3: 'SAM 3', stub: 'Rough regions (no model)' };
 
 function finderSection(by) {
   const b = by.backend || {};

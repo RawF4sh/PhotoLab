@@ -1,7 +1,7 @@
 // Opening, recent folders and the Folder screen: grid, side panel, the batch job and its event stream.
 // Note: main.js and this file import each other; nothing here may use main.js at load time, only inside functions.
 import { el, api, state, store, nice, thumbUrl, joinPath, baseName, getSchema, go, toast, openSheet, setBar, actOn } from './main.js';
-import { runOptions, row, keep } from './settings.js';
+import { runOptions, row, keep, openSettings } from './settings.js';
 import { loadEntries, textOf, marksOf, hideRequest } from './photo.js';
 import { runTool } from './tools.js';
 import { exportsDir } from './share.js';
@@ -348,7 +348,9 @@ function summarize(s, sheet) {
     if (simple) bits.push('Auto used Simple for ' + photos(simple));
     const missing = {};
     for (const i of s.items || []) for (const t of i.not_found || []) missing[t] = (missing[t] || 0) + 1;
-    for (const [t, n] of Object.entries(missing)) bits.push(t + ' not found in ' + photos(n));
+    const blind = s.not_looked_for || [];   // without SAM 3: names the rough finder cannot look for (F151)
+    for (const [t, n] of Object.entries(missing)) if (!blind.includes(t)) bits.push(t + ' not found in ' + photos(n));
+    if (blind.length) bits.push('not looked for, as that needs SAM 3: ' + blind.join(', '));
     if (receipt) bits.push(receipt);
     if (view.took) bits.push('took ' + view.took);
     // A photo to look at is exported too (jobs.py counts it under review, not done), as Automatic counts it.
@@ -356,6 +358,7 @@ function summarize(s, sheet) {
     const destination = 'AutoEdit Exports' + (sheet ? ' › ' + baseName(s.out_dir) : '');
     const result = exported ? photos(exported) + ' in ' + destination : 'No photos exported';
     view.note = (s.failed ? '' : 'Done: ') + [result, ...bits].join(' · ');
+    view.setup = blind.length ? view.note : '';   // the button goes with this note, not with the next one
   } else if (s.status === 'cancelled') view.note = 'Stopped after ' + s.processed + ' of ' + s.total + '.' + (receipt ? ' ' + receipt : '');
   else if (s.status === 'error' || s.status === 'failed') {
     const bad = (s.items || []).find(i => i.error); view.kind = 'bad';
@@ -602,6 +605,7 @@ function paintAll() {
   const offer = view.resume && !running() && !view.note;
   u.finish.hidden = u.forget.hidden = !offer;
   u.note.textContent = offer ? 'A batch stopped after ' + view.resume.done + ' of ' + photos(view.resume.total) + '.' : view.note;
+  u.setup.hidden = !view.setup || view.setup !== view.note;
   u.line.className = 'statusline' + (view.kind ? ' ' + view.kind : '');
   u.line.title = view.out;
   u.findNote.textContent = view.findNote; u.clear.hidden = !view.hits;
@@ -995,12 +999,13 @@ export const folder = {
     const clear = el('button', { type: 'button', class: 'link', hidden: true, 'aria-label': 'Clear find', on: { click: () => clearFind(findBox) } }, 'Clear');
     const pause = el('button', { type: 'button', hidden: true, on: { click: () => control(state.job.status === 'paused' ? 'resume' : 'pause') } }, 'Pause');
     const cancel = el('button', { type: 'button', hidden: true, on: { click: () => control('cancel') } }, 'Cancel');
+    const setup = el('button', { type: 'button', hidden: true, on: { click: () => openSettings('setup') } }, 'Set up object selection');
     const undo = el('button', { type: 'button', hidden: true, 'aria-label': 'Undo set scene', on: { click: undoSetScene } }, 'Undo');
     const finish = el('button', { type: 'button', hidden: true, on: { click: finishBatch } }, 'Finish it');
     const forget = el('button', { type: 'button', hidden: true, on: { click: forgetBatch } }, 'Forget it');
     const showExports = button('Show exports', () => runTool('reveal', { path: view.out || exportsDir() }).catch(e => toast(e.message)), { hidden: true });
     const outName = el('span', { class: 'mono', hidden: true });
-    const line = el('div', { class: 'statusline' }, note, undo, finish, forget, pause, cancel, showExports, outName);
+    const line = el('div', { class: 'statusline' }, note, setup, undo, finish, forget, pause, cancel, showExports, outName);
     const setSceneButton = el('button', { type: 'button', class: 'line', on: { click: () => {
       const one = view.ui.form === 'photo';
       openSetScene(one ? [view.sel] : sceneTargets(), one);
@@ -1026,7 +1031,7 @@ export const folder = {
         grid, empty, pager),
       side, line));
     view.ui = { ...inspector, tickAll, ticked, untick, chips, queue, original, edit, show: showExports, outName, note, line, pause, cancel, findNote, clear, review, grid, empty, pageText, prev, next, pager,
-      setScene: setSceneButton, undo, scene, sceneField, finish, forget };
+      setScene: setSceneButton, setup, undo, scene, sceneField, finish, forget };
     view.why = new Map();   // Photo may have exported since
     if (!view.watching) { view.watching = true; document.querySelector('#sheet').addEventListener('close', () => paintAll()); }
     paintAll();

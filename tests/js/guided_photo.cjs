@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 async function check() {
   const requests = [], timers = new Map(), nodes = [], stored = new Map();
-  let activePhoto = {sliders:{exposure:0.4}}, timer = 0, projectEvent, onGo, undo, stylesFail = false, narrowChange, destination = '', pointerCapture, previewResult = {}, walkthrough, stepsAnswer, rated = false;
+  let activePhoto = {sliders:{exposure:0.4}}, timer = 0, projectEvent, onGo, undo, stylesFail = false, narrowChange, destination = '', pointerCapture, previewResult = {}, walkthrough, finds, stepsAnswer, rated = false;
   const toasts = [], writes = [], recipeTabs = [];
   let opened, saveSucceeded = true;
   let focused;
@@ -47,7 +47,7 @@ async function check() {
     location: { assign: value => { destination = value; } },
   });
   const routes = {
-    './main.js': { el, api: async (url, body) => { requests.push([url, body]); if (url === '/local-styles' && stylesFail) throw Error('no list'); return url === '/local-styles' ? {styles:[{id:'standard',label:'Simple'},{id:'auto',label:'Auto'},{id:'mine',label:'Mine',saved:true}]} : url === '/run-one' ? {image_out:'/out/next.jpg', result:{scene:'people'}, scene:'people', scene_how:'user'} : {result:{...previewResult}, walkthrough, ...(body?.steps && stepsAnswer ? stepsAnswer : {})}; },
+    './main.js': { el, api: async (url, body) => { requests.push([url, body]); if (url === '/local-styles' && stylesFail) throw Error('no list'); return url === '/local-styles' ? {styles:[{id:'standard',label:'Simple'},{id:'auto',label:'Auto'},{id:'mine',label:'Mine',saved:true}]} : url === '/run-one' ? {image_out:'/out/next.jpg', result:{scene:'people'}, scene:'people', scene_how:'user'} : {result:{...previewResult}, walkthrough, finds, ...(body?.steps && stepsAnswer ? stepsAnswer : {})}; },
       state: { files, settings: {}, folderSliders: {} }, store: { get: (key, fallback) => key === 'labels' ? rated : fallback }, nice: String,
       thumbUrl: path => path, baseName: String, loadPhotoPath: noop, go: (screen,params) => { destination = [screen,params?.index].join('/'); onGo?.(); }, toast: text => toasts.push(text), getSchema: () => schema, setBar: noop, backButton: noop, gearButton: noop,
       openSheet: (title, build) => { const body = el('div'); opened = {title, body, closed: false}; build(body, () => { opened.closed = true; }); } },
@@ -826,7 +826,36 @@ async function check() {
   delete folder.grain;
   assert.equal(find(n => n.htmlFor === 'strength').textContent, 'Look strength');
   assert(inside(find(n => n.id === 'editor-panel-ai')).some(n => n.id === 'look'), 'Look is in AI Edit');
-  screen.unmount(); walkthrough = undefined; previewResult = {};
+  screen.unmount();
+  // Without SAM 3 a name outside the finder's few areas was not looked for, which is not "not found" (F151).
+  activePhoto = {entries:['warm the car', 'darken the water']}; finds = ['sky', 'water'];
+  previewResult = {scene:'landscape', audit:{run_config:{backend:'stub'}}};
+  walkthrough = [['car', 'warm the car'], ['water', 'darken the water']].map(([target, source]) => ({target, label:'the ' + target, sources:[source],
+    mask:{found:false, kind:'named', line:'No ' + target + ' was found in this photo.'}}));
+  walkthrough.push({target:'sky', label:'the sky', sources:['dim the sky'], mask:{found:false, kind:'named', small:true, line:'The sky is too small in this photo.'}});
+  activePhoto.entries.push('dim the sky');
+  screen.mount(root, { index: 1 }); await settle(); await flush();
+  const status = () => text(find(n => n.role === 'status' && n.class === 'pv-status'));
+  assert.match(status(), /landscape · rough regions/); assert.match(status(), /not looked for: car$/);
+  assert(chip('warm the car').includes('not looked for · not applied') && !chip('warm the car').includes('No car was found'));
+  assert(chip('warm the car').includes('finds only rough areas: sky and water.') && chip('warm the car').includes('Set up object selection'));
+  assert(chip('darken the water').includes('not found · not applied') && !chip('darken the water').includes('Set up'));
+  assert(chip('dim the sky').includes('too small · not applied'));
+  const offer = () => inside(find(n => n.class === 'pv-line')).find(n => n.tag === 'button' && text(n) === 'Set up object selection');
+  assert.equal(offer().hidden, false);
+  // SAM 3 arrives while the photo is open: the same request is asked again, and its answer replaces the words.
+  requests.length = 0; finds = null; walkthrough = []; previewResult = {scene:'landscape', audit:{run_config:{backend:'sam3'}}};
+  await doc.fire('regionfinder'); await settle(); await flush();
+  assert(previews().length > 0, 'the preview is asked again');
+  assert.match(status(), /landscape · regions by SAM 3/); assert.equal(offer().hidden, true);
+  // A billed preview is never sent again by itself.
+  Object.assign(folder, {decider:'llm', allow_cloud:true}); requests.length = 0;
+  await button('Run AI Edit').fire('click'); await settle(); await flush();
+  assert(previews().some(b => b.allow_cloud), 'Run AI Edit sends'); requests.length = 0;
+  await doc.fire('regionfinder'); await settle();
+  assert.equal(previews().length, 0);
+  delete folder.decider; delete folder.allow_cloud;
+  screen.unmount(); walkthrough = finds = undefined; previewResult = {};
   // Narrow, the Tab order is the visual order.
   const order = () => find(n => n.class === 'pv unified-editor').children.map(n => n.class);
   const wide = ['editor-rail', 'editor-compare', 'pv-stage', 'side editor-sidebar', 'pv-under', 'editor-edits', 'editor-filmstrip'];
@@ -891,7 +920,11 @@ async function check() {
     return inside(made.panels[1]).find(n => n.role === 'status').textContent;
   };
   assert.match(emptyRegions('sam3'), /try another name/i);
-  assert.match(emptyRegions('stub'), /demo/i);
+  assert.match(emptyRegions('stub'), /no rough regions/i);
+  made.acceptPreview({ finds: ['sky', 'water'], result: { audit: { run_config: { backend: 'stub' } } }, objects: [{ name: 'car', found: false }, { name: 'water', found: false, detection: {} }] });
+  const missRows = inside(made.panels[1]).filter(n => n.class === 'editor-missed').map(n => inside(n).map(x => x.textContent || x.children).flat().filter(x => typeof x === 'string').join('|'));
+  assert.match(missRows[0], /car · not looked for.*finds only rough areas: sky and water\./); assert(!missRows[0].includes('Try another name'));
+  assert.match(missRows[1], /water · no mask/); assert(missRows[1].includes('Try another name'));
   made.startBrush('add');
   assert.equal(made.mode, 'select', 'a missing region cannot be painted');
   const {missedReason} = tools.namespace;

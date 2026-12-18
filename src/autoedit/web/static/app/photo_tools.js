@@ -2,7 +2,7 @@
 import { el, api, state, nice, openSheet, toast } from './main.js';
 import { getPhoto, updatePhoto } from './project.js';
 import { changesPanel, checkStepCapacity, selectedChanges } from './edit_steps.js';
-import { opName, regionColors, regionPin } from './scenes.js';
+import { opName, regionColors, regionPin, unlooked, roughOnly } from './scenes.js';
 import { assistantOptions, openSettings, setAssistantConsent, setAssistantKey } from './settings.js';
 
 const IMAGE = /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/;
@@ -261,22 +261,24 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
     const ignored = getPhoto(path).mask_refinements || {};
     for (const object of objects.filter(o => o.found === false && ignored[o.name]?.at(-1)?.mode !== 'ignore')) {
       const name = nice(object.label || object.name);
-      const reason = usingStub() ? 'The demo finder only checks a few object names.' : missedReason(object.detection);
+      const blind = unlooked(answer?.finds, object.name), reason = blind ? roughOnly(answer.finds) : missedReason(object.detection);
       ui.objectList.append(el('details', {class:'editor-missed',data:{name:object.name},open:expanded.has(object.name)},
-        el('summary', null, name + ' · no mask'),
+        el('summary', null, name + (blind ? ' · not looked for' : ' · no mask')),
         el('p',{class:'fine'},reason),
         el('div',{class:'editor-history'},
-          button('Try another name',()=>retry(object),{class:'line','aria-label':'Try another name for '+name}),
+          blind ? null : button('Try another name',()=>retry(object),{class:'line','aria-label':'Try another name for '+name}),
           button('Draw oval',()=>{setMode('mark');note('Drag across the area, then describe the change below the photo.');},
             {class:'line','aria-label':'Draw an oval instead of '+name}))));
     }
     const chosen = objects.find(o => o.name === selected);
     ui.draw.hidden = !((selected && chosen?.found === false) || !objects.some(o => o.found !== false));
-    if (selected && chosen?.found === false) note(nice(selected) + ' was not found. Try another name or draw an oval selection.');
+    if (selected && chosen?.found === false && unlooked(answer?.finds, selected))
+      note('Did not look for ' + nice(selected).toLowerCase() + '. ' + roughOnly(answer.finds) + ' Set up object selection, or draw an oval selection.');
+    else if (selected && chosen?.found === false) note(nice(selected) + ' was not found. Try another name or draw an oval selection.');
     else if (selected && chosen?.found !== false && chosen) note(nice(selected) + ' selected. Adjust it or refine its outline.');
     else if (finding) note('Finding ' + finding + ' in this photo…');
     else if (!objects.some(o => o.found !== false)) note(usingStub()
-      ? 'No demo regions were found. Set up object selection or draw an oval selection.'
+      ? 'No rough regions were found. Set up object selection or draw an oval selection.'
       : 'No matching objects were found. Try another name or draw an oval selection.');
     else note('Choose a detected object below, or select it on the uncropped photo.');
   }
@@ -372,7 +374,7 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
       finding = '';
     }
     const stub = usingStub();
-    ui.objectModeNote.hidden = ui.setup.hidden = !stub; ui.objectModeNote.textContent = stub ? 'These are approximate demo regions. Precise object outlines need the local model.' : '';
+    ui.objectModeNote.hidden = ui.setup.hidden = !stub; ui.objectModeNote.textContent = stub ? 'These are rough regions. Precise outlines, and things you name, need SAM 3 on this computer.' : '';
     regionControls(); paintObjectList(); sync();
     decodeObjects(objects, ++decodeGeneration);
     if (sourceMode() && !sourceReady) note('Opening the uncropped photo…');

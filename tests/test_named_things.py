@@ -94,14 +94,29 @@ def test_folder_job_lists_what_it_did_not_find(tmp_path):
     d.mkdir()
     _jpg(d / "a.jpg")
     src = str(d / "a.jpg")
-    job = jobs.start(str(d), [src], str(tmp_path / "o"), {"backend": "stub", "style": "natural", "edit": "brighten the lake"})
+    job = jobs.start(str(d), [src], str(tmp_path / "o"), {"backend": "stub", "style": "natural",
+                                                          "edit": "brighten the lake, darken the water"})
     t0 = time.time()
     while job.status not in ("done", "cancelled", "error") and time.time() - t0 < 30:
         time.sleep(0.05)
     assert job.status == "done", [i.error for i in job.items]
     snap = jobs.snapshot(job)
-    assert [i["not_found"] for i in snap["items"]] == [["lake"]]
+    assert [i["not_found"] for i in snap["items"]] == [["lake", "water"]]
+    assert snap["not_looked_for"] == ["lake"]       # the stub looks for water and saw none; it knows no lake (F151)
     assert all(i["status"] != "review" for i in snap["items"])
+
+
+def test_preview_says_which_names_its_finder_looks_for(tmp_path):
+    from autoedit.web import service
+
+    _jpg(tmp_path / "a.jpg")
+    opts = {"backend": "stub", "photo_edit": "brighten the lake"}
+    answer = service.preview(str(tmp_path / "a.jpg"), opts)
+    assert answer["finds"] == sorted(segment.finds(StubSegmenter()))
+    lake = next(w for w in answer["walkthrough"] if w["target"] == "lake")
+    assert lake["mask"]["kind"] == "named" and not lake["mask"]["found"] and "lake" not in answer["finds"]
+    with patch.object(StubSegmenter, "open_vocabulary", True):      # as SAM 3: any name is looked for
+        assert service.preview(str(tmp_path / "a.jpg"), opts)["finds"] is None
 
 
 def test_failing_package_is_named(tmp_path):

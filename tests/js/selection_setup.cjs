@@ -140,20 +140,33 @@ const TOKEN = 'hf_' + 'Zq9'.repeat(11);
   assert.equal(writes.length, 0, 'nothing written to storage or the console');
   assert(!text(root).includes(TOKEN));
 
+  // A finished download tells an open photo that the finder changed; a refused or failed one does not (F151).
+  let changed = 0;
+  context.Event = class { constructor(type) { this.type = type; } };
+  context.document = { activeElement: null, dispatchEvent: e => { if (e.type === 'regionfinder') changed++; } };
+  click(btn(root, 'Download')); await flush(); await flush();
+  assert.equal(changed, 0, 'refused');
+  tool.models_download = async () => ({ path: '/weights' });
+  click(btn(root, 'Download')); await flush(); await flush();
+  assert.equal(changed, 1);
   // Done: the real size and Remove, which asks first.
   tool.models_remove = async () => ({});
   root = await show({ ...base, steps: [], cached: true, size_bytes: 3444996474, ready: true });
   assert(text(root).includes('Installed, 3.4 GB') && text(root).includes('Done.'));
   click(btn(root, 'Remove')); await flush();
-  assert(calls.some(([n]) => n === 'models_remove'));
+  assert(calls.some(([n]) => n === 'models_remove')); assert.equal(changed, 2);
   root = await show({ ...base, steps: [], cached: true, size_bytes: 3444996474, ready: false });
   assert(text(root).includes('does not start on this computer'));
 
   // The card's four lines.
   const line = async s => { status = s; const c = readinessCard(() => {}); await flush(); return text(all(c, n => n.role === 'status')[0]); };
   assert.equal(await line({ ...base, restart: true }), 'Restart AutoEdit to finish the selection setup');
-  assert.equal(await line(base), 'Precise selection needs setup: step 1 of 3, the packages');
-  assert.equal(await line({ ...base, steps: ['licence', 'weights'] }), 'Precise selection needs setup: step 2 of 3, the licence');
+  assert.equal(await line(base), 'To edit a thing you name, such as “the red jacket”, set up object selection: step 1 of 3, the packages');
+  assert.equal(await line({ ...base, steps: ['licence', 'weights'] }), 'To edit a thing you name, such as “the red jacket”, set up object selection: step 2 of 3, the licence');
+  // Unfinished, the way to the setup is a button that says so; finished, a quiet link.
+  const way = async s => { status = s; const c = readinessCard(() => {}); await flush(); const b = all(c, n => n.tag === 'button')[0]; return [b.className, b.textContent]; };
+  assert.deepEqual(await way(base), ['line', 'Set up object selection']);
+  assert.deepEqual(await way({ ...base, steps: [], ready: true }), ['link', 'Selection setup']);
   assert.equal(await line({ ...base, steps: [], ready: false }), 'SAM 3 is installed but does not start here');
   assert.equal(await line({ ...base, steps: [], ready: true }), 'Object selection ready');
   assert.equal(writes.length, 0);

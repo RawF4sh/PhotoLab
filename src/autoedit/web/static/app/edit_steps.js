@@ -1,7 +1,7 @@
 // Bounded, named contributions to the normal manual controls.
 import { el, nice, toast } from './main.js';
 import { getPhoto, updatePhoto } from './project.js';
-import { opName } from './scenes.js';
+import { opName, unlooked } from './scenes.js';
 
 export const MAX_EDIT_STEPS = 24;
 
@@ -89,7 +89,9 @@ export function changesPanel(path) {
       if (!row.amount.matches(':active')) row.amount.value = step.amount;
       row.paint(); row.remove.setAttribute('aria-label', 'Remove ' + step.label);
       const missingNames = found && step.on && step.amount ? Object.keys(step.regions).filter(name => !found.has(name)) : [];
-      row.missing.textContent = missingNames.length ? missingNames.map(nice).join(', ') + ' not found in this photo.' : '';
+      const blind = missingNames.filter(name => unlooked(preview.finds, name)), gone = missingNames.filter(name => !blind.includes(name));
+      row.missing.textContent = [gone.length ? gone.map(nice).join(', ') + ' not found in this photo.' : '',
+        blind.length ? blind.map(nice).join(', ') + ' not looked for: that needs SAM 3.' : ''].filter(Boolean).join(' ');
       row.missing.hidden = !missingNames.length;
     }
     const clamped = preview?.editor?.clamped || [];
