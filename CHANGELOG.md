@@ -5,6 +5,8 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
+## [0.4.3] — 2026-12-17
+
 ### Changed
 
 - Without SAM 3 the app now shows the way to it (F151). Every photo edited without it reads "rough regions",

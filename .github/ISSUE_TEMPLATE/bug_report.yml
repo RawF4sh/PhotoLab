@@ -6,7 +6,7 @@ body:
     id: version
     attributes:
       label: AutoEdit version
-      placeholder: "e.g. 0.4.2 (autoedit --help / pip show autoedit)"
+      placeholder: "e.g. 0.4.3 (autoedit --help / pip show autoedit)"
     validations:
       required: true
   - type: dropdown
