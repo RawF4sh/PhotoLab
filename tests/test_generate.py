@@ -392,7 +392,8 @@ def test_the_key_and_the_prompt_appear_nowhere(tmp_path):
     photo, fake, r = _fast_run(tmp_path)
     with _client(Fake(error=Unavailable("provider", "Gemini API key invalid"))), _patched(transfer, "available", lambda: True):
         refused_job = _go("generate", _body(photo))
-    missing_job = _go("generate", _body(str(tmp_path / "photos" / "missing.jpg")))     # the render fails
+        # Still inside: without OpenCV (CI) the run would otherwise stop at "not available" before the render.
+        missing_job = _go("generate", _body(str(tmp_path / "photos" / "missing.jpg")))     # the render fails
     assert missing_job.status == "error"
     jobs = [refused_job, missing_job] + [tools_jobs.get(j) for j in list(tools_jobs._JOBS) if tools_jobs.get(j).name.startswith("generate")]
     text = json.dumps(r) + "".join(json.dumps(tools_jobs.snapshot(j)) for j in jobs)
