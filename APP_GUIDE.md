@@ -848,6 +848,13 @@ and repeated patterns can affect the estimate. These readings do not change edit
 - **Ask Gemini** returns up to six named adjustments, and sends a small preview only after explicit
   permission: **Ask for suggestions** is off until the box is ticked and there is a key. Tick the ones
   you want and choose **Apply selected**. They appear under **Your changes**.
+- **Generate a new version**, below it, asks Gemini's image model for a new picture of your edit from a
+  prompt you write, then carries that change onto the full-size photo on this computer. Compare **Your
+  edit**, **Gemini's picture** and **Full-size transfer** on the stage, then save a copy beside your
+  exports; nothing is overwritten. Each request is paid on your key, needs its own tick, and sends one
+  copy of at most 2560 pixels without metadata. At most 10 requests an app session. **Update the
+  transfer** runs locally and sends nothing. When the transfer refuses a picture that no longer matches
+  the photo, Gemini's own picture is kept. Needs OpenCV; the installers do not carry it yet.
   If the photo changes before you apply a suggestion, request a fresh one. The accepted changes
   render locally after reopening.
 - **Say what to change** in the box under the photo ("warm the grass a little"), once the edit is
@@ -918,6 +925,10 @@ sends a stripped thumbnail no larger than 512 pixels and numeric editing context
 photos, local paths, project data and source metadata are excluded. Missing keys, invalid
 responses, timeouts and session budget limits leave the current local edit intact.
 
+**Generate a new version** is stricter about the key and looser about size. It uses only the key typed
+into the field, never `GEMINI_API_KEY`. It sends one JPEG of at most 2560 pixels on its longest side,
+with no EXIF, GPS or other metadata, and the prompt. A request is sent once and never retried.
+
 #### Share sheet
 After a run: **Check before sharing** (findings per photo, such as location or a serial number
 left in), **Create edit declaration** (what was changed, with hashes), **Write keyword files (.xmp)**,
@@ -976,6 +987,8 @@ route list is pinned by `tests/snapshots/api_v1.json`.
 | `POST /api/v1/preview` | Proxy before/after (lossless WebP), actual object masks + decision sidecar. |
 | `POST /api/v1/detail` | Local full-resolution render, matched native crops and true dimensions. |
 | `POST /api/v1/assist` | Explicit opt-in Gemini proposal; does not apply or save adjustments. |
+| `POST /api/v1/tools/generate`, `generate_transfer`, `generate_save`, `generate_status` | A new version from Gemini's image model and its local full-size transfer (F152), as polled tool jobs. |
+| `GET /api/v1/generate/{run}/{kind}` | One picture of a run (`source`, `generated`, `transferred`); kept for the app session only. |
 | `GET /api/v1/editor/status`, `POST /api/v1/editor/install` | Check or install the pinned local LightCraft release. |
 | `GET /api/v1/editor/original?path=`, `POST /api/v1/editor/native` | Open a picker-approved original or launch the installed desktop editor. |
 | `GET /api/v1/local-styles` | Locally available photographic styles. |
@@ -1019,6 +1032,8 @@ Your own differences can live in a **profile** folder (`--profile DIR`, `AUTOEDI
 ## 13. Privacy & safety summary
 
 - Runs fully on-device with the default settings; full-resolution pixels never leave the machine.
+  The largest thing that can leave is the copy of at most 2560 pixels that **Generate a new version**
+  sends, on its own tick for each request.
 - Nothing reaches the network by itself. The paths, each behind a click or a consent: the **LLM
   decider** (off by default, explicit consent + a BYO API key, only a thumbnail + stats, degrades to
   rules otherwise), Gemini suggestions (the same consent), the editor's download, and the selection

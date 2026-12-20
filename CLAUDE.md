@@ -31,7 +31,10 @@ auto-mask fixed regions).
    unchanged (a test guards this). Each op is gated on a non-zero amount.
 6. **The LLM path degrades safely.** Missing `anthropic` / no API key / budget cap / any
    error → fall back to the rules baseline. Off by default. Only a thumbnail + stats leave
-   the machine, never full-res pixels.
+   the machine, never full-res pixels. One exception, the owner's decision of 2026-12-18 (F152):
+   **Generate a new version** sends one metadata-free copy of at most 2560 pixels and the prompt to
+   Google, behind its own consent tick per request and a key typed for that app session (never read
+   from the environment or a file, never stored). The transfer to full size runs locally.
 7. **Weights are never committed.** SAM weights fetch from Hugging Face on first run.
 
 ## Conventions

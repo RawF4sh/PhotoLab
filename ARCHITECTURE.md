@@ -821,7 +821,8 @@ autoedit styles | presets | exports | settings [--json]   # list profiles / pres
    regions; globals apply everywhere.
 5. **Identity is a strict no-op** — `apply_ops({})` returns the input unchanged (test-guarded).
 6. **The LLM path degrades safely** — any failure → rules baseline; off by default; only a
-   thumbnail + stats ever leave the machine.
+   thumbnail + stats ever leave the machine. The one exception is **Generate a new version** (F152):
+   one metadata-free copy of at most 2560 pixels and the prompt, behind its own consent per request.
 7. **Weights are never committed** — SAM weights fetch from Hugging Face on first run.
 
 ---

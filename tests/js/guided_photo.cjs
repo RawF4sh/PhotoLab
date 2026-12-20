@@ -902,6 +902,7 @@ async function check() {
   // Ask Gemini says what is missing, names what is sent, and leaves a key being typed alone.
   const assistant = { api_key: '', allow_cloud: false };
   Object.assign(routes, {
+    './generate.js': { generateSection: () => el('div') },
     './edit_steps.js': { changesPanel: () => ({ panel: el('div'), sync: noop }), checkStepCapacity: noop, selectedChanges: noop },
     './settings.js': { assistantOptions: () => ({ ...assistant }), openSettings: noop,
       setAssistantConsent: on => { assistant.allow_cloud = on; }, setAssistantKey: key => { assistant.api_key = key; } },
