@@ -71,6 +71,14 @@
     "query": [],
     "body": false
   },
+  "GET /api/v1/generate/{run_id}/{kind}": {
+    "path": [
+      "kind",
+      "run_id"
+    ],
+    "query": [],
+    "body": false
+  },
   "GET /api/v1/genres": {
     "path": [],
     "query": [],

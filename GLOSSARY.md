@@ -14,6 +14,16 @@ _Avoid_: image type, category, genre, kind
 
 ## Editing
 
+**Generation**:
+One request to Gemini's image model: a reduced copy of the photo's current edit and a prompt go out, one
+new picture comes back. Paid, counted for the app session, and never repeated by itself.
+_Avoid_: AI edit (that is the local edit), render
+
+**Transfer**:
+Carrying the change of a generated picture onto the full-size photo, on this computer. It can refuse a
+picture that no longer matches the photo.
+_Avoid_: upscale, export
+
 **Goal**:
 How a finished photo of one scene should look, held as measurements (brightness, contrast, sky and
 shadow colour, saturation), not as slider values. Each photo is moved toward it by as much as it needs.

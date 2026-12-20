@@ -5,6 +5,12 @@ explicit cloud consent and a key; it sends a thumbnail and image statistics. SAM
 are downloaded separately from Hugging Face. Those provider requests are subject to the
 provider's policies.
 
+**Generate a new version** (Photo › Gemini) is the one command that sends more than a thumbnail: one
+copy of the photo of at most 2560 pixels, with no metadata, and your prompt go to Google's image model.
+It asks for its own consent before every request, and it uses only a key typed into the app for that
+session. The key is never read from the environment or a file, and it is not stored, logged or written
+to any file. The picture that comes back is carried onto the full-size photo on this computer.
+
 Selection setup (Settings › Object selection setup) reaches the network on two clicks. **Install**
 runs pip in the app's own environment with a fixed list of packages; pip contacts the package
 index it is configured for, with any credentials your pip configuration holds for it, and sends

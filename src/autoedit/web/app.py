@@ -21,7 +21,7 @@ def create_app(configs_dir: str | None = None, local_only: bool = True, profile:
 
     from fastapi import APIRouter, Body, FastAPI, Request, Response
     from fastapi.exceptions import RequestValidationError
-    from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+    from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 
     from .. import paths
     configs_dir = configs_dir or paths.configs_dir()
@@ -426,6 +426,15 @@ def create_app(configs_dir: str | None = None, local_only: bool = True, profile:
     @api.get("/tools/jobs/{job_id}")
     def tool_status(job_id: str):
         return guard(lambda: tools_jobs.snapshot(tools_jobs.get(job_id) or _unknown("unknown tool job")))
+
+    # ── F152: the pictures of a Gemini run (made by the generate tools); kept only for this session ──
+    @api.get("/generate/{run_id}/{kind}")
+    def generate_picture(run_id: str, kind: str):
+        from . import generate
+        found = generate.picture(run_id, kind)
+        if found is None:
+            return _err(404, "not_found", "unknown picture")
+        return FileResponse(found[0], media_type=found[1], headers={"Cache-Control": "no-store"})
 
     # ── review labels (M2): persist human verdicts for training ──
     @api.post("/review/labels")

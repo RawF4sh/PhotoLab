@@ -3,6 +3,8 @@ import { el, api, state, nice, openSheet, toast } from './main.js';
 import { getPhoto, updatePhoto } from './project.js';
 import { changesPanel, checkStepCapacity, selectedChanges } from './edit_steps.js';
 import { opName, regionColors, regionPin, unlooked, roughOnly } from './scenes.js';
+import { runTool } from './tools.js';
+import { generateSection } from './generate.js';
 import { assistantOptions, openSettings, setAssistantConsent, setAssistantKey } from './settings.js';
 
 const IMAGE = /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/;
@@ -30,7 +32,7 @@ export function missedReason(d) {
   return reasons.join(' ') || 'No selection was returned for this name.';
 }
 
-export function createPhotoTools({ path, frame, displayImage, request, alive, onMode, refresh, onMasks, onSelection }) {
+export function createPhotoTools({ path, frame, displayImage, request, alive, onMode, refresh, onMasks, onSelection, exportDir }) {
   let mode = 'none', selected = '', finding = '', answer = null, definitions = [], objects = [], decoded = new Map();
   let decodeGeneration = 0, sourceReady = false, stroke = null, cropStart = null, cropDraft = null, aspect = 0;
   let nativeController = null, assistController = null, proposal = null, proposalSignature = '', appliedSuggestion = null, disposed = false;
@@ -603,7 +605,7 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
       finally { if (active() && controller === assistController) { asking = false; paintAsk(); } }
     }, { class: 'line', disabled: true });
     catalog();
-    return el('section', { class: 'editor-tool' }, el('h3', null, '☁ Ask Gemini'),
+    const ask = el('section', { class: 'editor-tool' }, el('h3', null, '☁ Ask Gemini'),
       el('p', { class: 'fine' }, 'Sent: a stripped preview of at most 512 pixels, your typed direction and the chosen brief, the names of the objects found, and numbers about the edit.'),
       el('p', { class: 'fine' }, 'Never sent: full-resolution photos, paths, project data, the photo’s metadata.'),
       el('p', { class: 'fine' }, 'A failure leaves your edit as it is.'),
@@ -611,6 +613,16 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
       el('label',{htmlFor:'assist_prompt'},'Your direction (optional)'), ui.assistPrompt,
       el('label',{htmlFor:'gemini-session-key'},'Gemini API key'), key,
       el('label', { class: 'check' }, ui.consent, ' Send a small preview and editing measurements to Gemini when I ask, for this session'), ui.ask, ui.missing, ui.assistStatus, ui.proposal);
+    return el('div', null, ask, generateSection({ el, tools: runTool, path, getOptions: request, getKey: () => assistantOptions().api_key || '',
+      onKey: fn => key.addEventListener('input', fn), exportDir, show: showOnStage }));
+  }
+  // A generated picture over the stage, fitted, with its caption and a way back. null removes it.
+  function showOnStage(url, caption, alt) {
+    ui.stage?.remove(); ui.stage = null;
+    if (!url) return;
+    const back = button('Back to your edit', () => showOnStage(null), { class: 'line' });
+    ui.stage = el('figure', { class: 'generate-stage' }, el('img', { src: url, alt }), el('figcaption', null, caption, ' ', back));
+    frame.append(ui.stage);
   }
 
   const panels = [changes.panel, objectPanel(), framingPanel(), assistPanel()];
@@ -649,7 +661,7 @@ export function createPhotoTools({ path, frame, displayImage, request, alive, on
     get mode() { return mode; }, get ready() { return !sourceMode() || sourceReady; },
     detailButton: () => button('Native detail', () => openDetail(), { class: 'line', title: 'Inspect matched original and edited pixels at native resolution' }),
     dispose() {
-      disposed = true; decodeGeneration++; resized?.disconnect(); nativeController?.abort(); assistController?.abort();
+      disposed = true; ui.stage?.remove(); decodeGeneration++; resized?.disconnect(); nativeController?.abort(); assistController?.abort();
       for (const [name, fn] of [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', cancel], ['keydown', keys]]) frame.removeEventListener(name, fn, true);
     },
   };

@@ -225,6 +225,12 @@ sent as text to the cloud sentence reader, unless **Let cloud refine read instru
 or **Understand free text on this computer** is set to local. **Copy to similar** is refused after
 such an export. Opening or browsing photos, or turning the setting on, sends nothing.
 
+Photo also offers **Generate a new version**: Gemini's image model makes a new picture from your edit
+and your prompt, and AutoEdit carries that change onto the full-size photo on this computer. Each
+request is paid on your own key, needs its own tick, and sends one copy of at most 2560 pixels without
+metadata. The key is typed for the session and never stored. The full-size step needs OpenCV
+(`pip install 'autoedit[accel]'`); the installers do not carry it yet.
+
 Photo also offers an optional **Gemini assistant**. Enable it explicitly in Settings
 and supply a session-only key or `GEMINI_API_KEY`. Each request sends a stripped thumbnail
 (at most 512 pixels) and numeric editing context to Google. Review the proposed adjustments

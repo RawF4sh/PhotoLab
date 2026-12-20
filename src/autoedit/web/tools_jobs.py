@@ -19,7 +19,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 
 from .. import paths
-from . import recipe_plan, service
+from . import generate, recipe_plan, service
 
 # ponytail: one heavy job at a time; per-kind locks if that ever hurts
 _SLOW = threading.Lock()
@@ -28,7 +28,7 @@ _LOCK = threading.Lock()
 
 # Keys that name a path: each is checked against the approved folders before a job starts.
 PATH_KEYS = ("folder", "target", "path", "out", "file", "photos", "dataset", "out_model", "input",
-             "aesthetic_model", "reference", "recipe_model", "lut", "image", "finished")
+             "aesthetic_model", "reference", "recipe_model", "lut", "image", "finished", "dir", "out_dir")
 
 
 @dataclass
@@ -501,6 +501,8 @@ TOOLS = {
     "models_remove": (models_remove, True), "doctor": (doctor, True),
     "rank_variants": (rank_variants, True), "train_recipe": (train_recipe, True), "reveal": (reveal, False),
     "style_check": (style_check, False), "style_save": (style_save, True), "style_delete": (style_delete, False),
+    "generate": (generate.run, True), "generate_transfer": (generate.redo, True),     # F152
+    "generate_save": (generate.save, False), "generate_status": (generate.status, False),
 }
 
 # Fields a tool cannot run without: checked before the job starts, so a bad body is a 400, not a failed job.
@@ -510,7 +512,8 @@ REQUIRED = {"plan-recipes": ("folder", "recipes"), "find": ("folder", "words"), 
             "looks_export": ("name", "out"), "looks_import": ("file",), "looks_card": ("name", "out"),
             "calibrate_start": ("photos", "out"), "calibrate_advance": ("out",), "rank_variants": ("input",),
             "train_recipe": ("dataset", "out_model"), "reveal": ("path",),
-            "style_check": ("folder",), "style_save": ("name", "folder"), "style_delete": ("name",)}
+            "style_check": ("folder",), "style_save": ("name", "folder"), "style_delete": ("name",),
+            "generate": ("file",), "generate_transfer": ("id",), "generate_save": ("id", "kind", "out_dir")}
 
 
 _STR = PATH_KEYS[:5] + PATH_KEYS[6:] + ("name", "backend", "style", "look", "palette", "new_name", "mode",

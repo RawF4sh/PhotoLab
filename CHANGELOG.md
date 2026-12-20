@@ -5,6 +5,16 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Generate a new version** on the Photo screen, under Gemini (F152). Gemini's image model makes a new
+  picture from your edit and a prompt you write; AutoEdit then carries that change onto the full-size
+  photo on this computer, and you save the result as a new file. Each request is paid on your own key,
+  needs its own tick, and sends one copy of at most 2560 pixels without metadata. The key is typed for
+  the session, never read from the environment and never stored. At most 10 requests an app session.
+  The full-size step needs OpenCV (`autoedit[accel]`); the installers do not carry it yet. The Gemini
+  client and the transfer engine come from the owner's PhotoLab editor.
+
 ## [0.4.3] — 2026-12-17
 
 ### Changed

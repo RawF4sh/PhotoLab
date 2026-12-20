@@ -1763,7 +1763,7 @@ export const screen = {
     function startEditing() {
       if (v !== me || me.editing) return;
       me.editing = true; me.list = loadEntries(file.path); me.ai = !!getPhoto(file.path).ai_enabled;
-      me.tools = createPhotoTools({ onSelection:() => me.studio.sync(), path: file.path, frame: u.frame, displayImage: u.after, request: previewBody, alive: () => v === me, refresh: schedulePreview, onMasks: toggleMasks,
+      me.tools = createPhotoTools({ onSelection:() => me.studio.sync(), path: file.path, frame: u.frame, displayImage: u.after, request: previewBody, alive: () => v === me, refresh: schedulePreview, onMasks: toggleMasks, exportDir: exportsDir,
         onMode: (mode, unframed) => {
           me.studio.display();
           me.marking = mode === 'mark'; me.picking = mode === 'neutral';
